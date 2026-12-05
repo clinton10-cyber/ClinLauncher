@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private var night = false
     private var lastTop = 0
     private var lastBottom = 0
+    var statusHidden = true
     private val origin = "clin.local"
     private val iconCache = LruCache<String, ByteArray>(160)
     @Volatile private var otaPending = false
@@ -60,6 +61,12 @@ class MainActivity : Activity() {
         startedAt = System.currentTimeMillis()
         OtaUpdater.onAppStart(this)
 
+        statusHidden = getSharedPreferences("clin", Context.MODE_PRIVATE).getBoolean("csb", true)
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.also {
+                it.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         window.statusBarColor = 0
         window.navigationBarColor = 0
@@ -174,12 +181,23 @@ class MainActivity : Activity() {
 
     private fun pushInsets() {
         val d = resources.displayMetrics.density
-        val t = (lastTop / d).toInt()
+        val raw = (lastTop / d).toInt()
+        val t = raw + if (statusHidden) 24 else 0   // room for Clin's own status bar
         val b = (lastBottom / d).toInt()
         js(
             "(function(){var r=document.documentElement.style;" +
+                "r.setProperty('--rst','${raw}px');" +
                 "r.setProperty('--st','${t}px');r.setProperty('--sb','${b}px');})()"
         )
+    }
+
+    /** Hide Android's own status bar (time, network, battery) so Clin's bar replaces it. */
+    fun setStatusHidden(h: Boolean) {
+        statusHidden = h
+        getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("csb", h).apply()
+        applySystemUi()
+        window.decorView.requestApplyInsets()
+        pushInsets()
     }
 
     fun setNight(n: Boolean) {
@@ -195,6 +213,7 @@ class MainActivity : Activity() {
         if (!night) {
             f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         }
+        if (statusHidden) f = f or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         window.decorView.systemUiVisibility = f
         val bg = if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt()
         window.setBackgroundDrawable(ColorDrawable(bg))

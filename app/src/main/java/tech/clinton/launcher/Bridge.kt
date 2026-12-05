@@ -195,6 +195,23 @@ class Bridge(private val a: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setStatusHidden(h: Boolean) { ui { a.setStatusHidden(h) } }
+
+    /** "wifi", "cell" or "none" for the custom status bar. */
+    @JavascriptInterface
+    fun getNet(): String = try {
+        val cm = a.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val c = cm.getNetworkCapabilities(cm.activeNetwork)
+        when {
+            c == null -> "none"
+            c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "cell"
+            c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "wifi"
+            else -> "none"
+        }
+    } catch (_: Throwable) { "none" }
+
+    @JavascriptInterface
     fun setNight(night: Boolean) {
         ui { a.setNight(night) }
     }
