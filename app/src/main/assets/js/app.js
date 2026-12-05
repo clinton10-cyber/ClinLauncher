@@ -153,9 +153,10 @@
   }
   function closeAll() { stack.slice().forEach(close); hideSheet(); }
 
-  function showGlance() { closeAll(); body.classList.add('cover'); $('#glance').classList.remove('gone'); renderGlance(); }
+  function showGlance() { lockPass = false; lkClose(); closeAll(); body.classList.add('cover'); $('#glance').classList.remove('gone'); renderGlance(); }
   function hideGlance() {
     if ($('#glance').classList.contains('gone')) return;
+    if (!lockPass && lockOn()) { lkOpen('unlock', N.lockState().type, 'Unlock', null); return; }
     flash(); buzz(); body.classList.remove('cover'); $('#glance').classList.add('gone');
     if (cfg.ui.islGreet && cfg.ui.isl !== 'off') setTimeout(greetIsland, 620);
     if (!cfg.seen) { cfg.seen = true; save(); if (N.real) setTimeout(() => toast('Tip: make Clin your default home app in Profile'), 900); }
@@ -347,6 +348,80 @@
     $('#ag-body').innerHTML = h; renderSummary();
   }
 
+  /* ================= launcher lock (glance screen) ================= */
+  const lk = { mode: 'unlock', type: 'pin', buf: '', first: '', then: null, bioWant: false, pat: [], drawing: false };
+  const lockOn = () => { try { return !!N.lockState().set; } catch (e) { return false; } };
+  let lockPass = false;
+  function lkDots() { $('#lk-d').innerHTML = lk.type === 'pin' ? Array.from({ length: Math.max(4, lk.buf.length) }, (_, i) => `<i class="${i < lk.buf.length ? 'on' : ''}"></i>`).join('') : ''; }
+  function lkErr(m) { $('#lk-e').textContent = m || ''; if (m) buzz(); }
+  function lkReset() { lk.buf = ''; lk.pat = []; lkDots(); drawPat(); }
+  function lkOpen(mode, type, title, then) {
+    Object.assign(lk, { mode, type, then, buf: '', pat: [] });
+    $('#lk-t').textContent = title; lkErr('');
+    $('#lk-pat').hidden = type !== 'pattern'; $('#lk-pad').hidden = type !== 'pin'; $('#lk-d').style.display = type === 'pin' ? '' : 'none';
+    $('#lk-x').hidden = mode === 'unlock';
+    const st = N.lockState(); $('#lk-bio').hidden = !(mode === 'unlock' && st.bio);
+    lkDots(); drawPat(); $('#lockscr').classList.add('open');
+    if (mode === 'unlock' && st.bio) setTimeout(() => N.lockBio(), 350);
+  }
+  function lkClose() { $('#lockscr').classList.remove('open'); }
+  function lkSubmit(secret) {
+    const m = lk.mode;
+    if (m === 'set1') { lk.first = secret; lkOpen('set2', lk.type, lk.type === 'pin' ? 'Repeat the PIN' : 'Draw it again', lk.then); return; }
+    if (m === 'set2') {
+      if (secret !== lk.first) { lkOpen('set1', lk.type, lk.type === 'pin' ? 'Choose a PIN' : 'Draw a new pattern', lk.then); lkErr('Did not match'); return; }
+      N.lockSet(lk.type, secret, lk.bioWant); lkClose(); toast('Launcher lock is on'); if (stack.includes('profile')) renderProfile(); return;
+    }
+    const r = N.lockVerify(secret);
+    if (!r.ok) { lkReset(); lkErr(r.wait ? 'Too many tries · wait ' + r.wait + 's' : 'Wrong ' + (lk.type === 'pin' ? 'PIN' : 'pattern')); return; }
+    lkClose();
+    if (m === 'unlock') { lockPass = true; hideGlance(); }
+    else if (lk.then) lk.then(secret);
+  }
+  $('#lk-pad').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-d="${d}">${d}</button>`).join('') + '<button data-d="b" aria-label="Delete">⌫</button><button data-d="0">0</button><button data-d="go" class="go" aria-label="Confirm">✓</button>';
+  $('#lk-pad').addEventListener('click', e => {
+    const b = e.target.closest('button[data-d]'); if (!b) return; const d = b.dataset.d; lkErr('');
+    if (d === 'b') lk.buf = lk.buf.slice(0, -1);
+    else if (d === 'go') { if (lk.buf.length < 4) { lkErr('At least 4 digits'); return; } const v = lk.buf; lk.buf = ''; lkDots(); lkSubmit(v); return; }
+    else if (lk.buf.length < 8) lk.buf += d;
+    lkDots();
+  });
+  const PN = Array.from({ length: 9 }, (_, i) => [45 + (i % 3) * 90, 45 + Math.floor(i / 3) * 90]);
+  function drawPat(cur) {
+    const pts = lk.pat.map(i => PN[i].join(',')).concat(cur ? [cur] : []).join(' ');
+    $('#lk-svg').innerHTML = (pts && lk.pat.length ? `<polyline points="${pts}"/>` : '') + PN.map((p, i) => `<circle class="n ${lk.pat.includes(i) ? 'on' : ''}" cx="${p[0]}" cy="${p[1]}" r="${lk.pat.includes(i) ? 12 : 9}"/>`).join('');
+  }
+  (function patternInput() {
+    const box = $('#lk-pat');
+    const pos = e => { const r = box.getBoundingClientRect(), t = e.touches ? e.touches[0] : e; return [(t.clientX - r.left) * 270 / r.width, (t.clientY - r.top) * 270 / r.height]; };
+    const hit = ([x, y]) => PN.findIndex((p, i) => !lk.pat.includes(i) && Math.hypot(p[0] - x, p[1] - y) < 30);
+    const move = e => { if (!lk.drawing) return; const q = pos(e), h = hit(q); if (h >= 0) { lk.pat.push(h); buzz(); } drawPat(q.join(',')); if (e.cancelable) e.preventDefault(); };
+    box.addEventListener('touchstart', e => { lk.drawing = true; lk.pat = []; lkErr(''); move(e); }, { passive: false });
+    box.addEventListener('touchmove', move, { passive: false });
+    const end = () => { if (!lk.drawing) return; lk.drawing = false; const p = lk.pat.slice(); drawPat(); if (!p.length) return; if (p.length < 4) { lk.pat = []; drawPat(); lkErr('Connect at least 4 dots'); return; } lkSubmit(p.join('')); lk.pat = []; };
+    box.addEventListener('touchend', end); box.addEventListener('touchcancel', end);
+  })();
+  $('#lk-x').addEventListener('click', lkClose);
+  $('#lk-bio').addEventListener('click', () => N.lockBio());
+  window.__bioOk = function () { if (!$('#lockscr').classList.contains('open') || lk.mode !== 'unlock') return; lkClose(); lockPass = true; hideGlance(); };
+  function lockMenu() {
+    const st = N.lockState();
+    if (!st.set) {
+      $('#sheet').innerHTML = `<div class="sh"><span class="ri" style="width:44px;height:44px">${ico('lock')}</span><div><b>Launcher lock</b><small>Asked on the Glance screen before home opens</small></div></div><button class="act" data-sa="lk-new-pattern"><span class="ic-wrap">${ico('lock')}</span>Use a pattern</button><button class="act" data-sa="lk-new-pin"><span class="ic-wrap">${ico('lock')}</span>Use a PIN</button>`;
+    } else {
+      $('#sheet').innerHTML = `<div class="sh"><span class="ri" style="width:44px;height:44px">${ico('lock')}</span><div><b>Launcher lock · ${st.type === 'pin' ? 'PIN' : 'Pattern'}</b><small>Fingerprint shortcut: ${st.bio ? 'on' : st.bioAvail ? 'off' : 'not available'}</small></div></div>`
+        + (st.bioAvail ? `<button class="act" data-sa="lk-bio"><span class="ic-wrap">${ico('lock')}</span>${st.bio ? 'Turn fingerprint off' : 'Turn fingerprint on'}</button>` : '')
+        + `<button class="act" data-sa="lk-change"><span class="ic-wrap">${ico('lock')}</span>Change pattern or PIN</button><button class="act" data-sa="lk-remove"><span class="ic-wrap">${ico('trash')}</span>Turn lock off</button>`;
+    }
+    $('#sheet').dataset.p = ''; $('#scrim').classList.add('open'); $('#sheet').classList.add('open');
+  }
+  function lockSetup(type) {
+    const st = N.lockState(); lk.bioWant = st.set ? st.bio : st.bioAvail;
+    lkOpen('set1', type, type === 'pin' ? 'Choose a PIN (4–8 digits)' : 'Draw a new pattern', null);
+  }
+  function lockMenuNew() { $('#sheet').innerHTML = `<div class="sh"><span class="ri" style="width:44px;height:44px">${ico('lock')}</span><div><b>New lock</b></div></div><button class="act" data-sa="lk-new-pattern"><span class="ic-wrap">${ico('lock')}</span>Use a pattern</button><button class="act" data-sa="lk-new-pin"><span class="ic-wrap">${ico('lock')}</span>Use a PIN</button>`; $('#sheet').dataset.p = ''; $('#scrim').classList.add('open'); $('#sheet').classList.add('open'); }
+  function lockVerifyThen(title, fn) { const st = N.lockState(); lkOpen('verify', st.type, title, fn); }
+
   /* ================= recent apps ================= */
   const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   let rcGone = new Set();
@@ -508,6 +583,7 @@
       <div class="set">
         <button class="it" data-act="hidepick"><span class="lt">Hide apps<small>Keep chosen apps out of home, drawer, search &amp; notifications</small></span><span class="val">${hid.length} ›</span></button>
         <button class="it" data-act="vault"><span class="lt">Open vault<small>Where hidden apps live</small></span><span class="val">OPEN ›</span></button>
+        ${real || true ? `<button class="it" data-act="lock-menu"><span class="lt">Launcher lock<small>Pattern or PIN (+ fingerprint) on the Glance screen</small></span><span class="val">${lockOn() ? 'ON ›' : 'SET ›'}</span></button>` : ''}
         <button class="it" data-act="pin-menu"><span class="lt">Vault PIN<small>Ask for a 4-digit PIN before opening the vault</small></span><span class="val">${N.getPref('pin') ? 'ON' : 'SET ›'}</span></button>
       </div>
       <div class="about"><span class="bm-wrap lg" data-brand></span><div class="brand">Clinton Tech</div><div class="eyebrow">Personal Launcher</div><p>Designed &amp; built by Clinton Tech<br>v${esc(N.getVersion())}</p></div>`;
@@ -1000,6 +1076,7 @@
       case 'iconlist': open('iconlist'); break;
       case 'aikeys': open('aikeys'); break;
       case 'clinset': if (stack.includes('spot')) close('spot'); open('clinset'); break;
+      case 'lock-menu': lockMenu(); break;
       case 'pin-menu': if (!N.getPref('pin')) setPinFlow(); else showPinSheet(); break;
     }
   }
@@ -1030,6 +1107,11 @@
       case 'pin': cfg.pinned = cfg.pinned || []; if (cfg.pinned.includes(p)) cfg.pinned = cfg.pinned.filter(x => x !== p); else cfg.pinned.push(p); save(); renderHome(); toast(cfg.pinned.includes(p) ? 'Added to home' : 'Removed from home'); break;
       case 'hide': cfg.hidden.push(p); save(); S.notifs = S.notifs.filter(n => n.pkg !== p); S.badges.delete(p); renderHome(); renderDock(); if (stack.includes('drawer')) drawList($('#d-q').value); toast('Hidden · find it in the vault'); break;
       case 'unhide': cfg.hidden = cfg.hidden.filter(x => x !== p); save(); loadState(); renderHome(); renderDock(); if (stack.includes('vault')) renderVault(); toast('Unhidden'); break;
+      case 'lk-new-pattern': hideSheet(); lockSetup('pattern'); break;
+      case 'lk-new-pin': hideSheet(); lockSetup('pin'); break;
+      case 'lk-bio': N.lockSetBio(!N.lockState().bio); hideSheet(); toast('Fingerprint shortcut ' + (N.lockState().bio ? 'on' : 'off')); break;
+      case 'lk-change': hideSheet(); lockVerifyThen('Enter current ' + (N.lockState().type === 'pin' ? 'PIN' : 'pattern'), () => lockMenuNew()); break;
+      case 'lk-remove': hideSheet(); lockVerifyThen('Enter current ' + (N.lockState().type === 'pin' ? 'PIN' : 'pattern'), () => { N.lockClear(); toast('Launcher lock is off'); if (stack.includes('profile')) renderProfile(); }); break;
       case 'pin-change': askPin('Current PIN', async v => { if (await hashPin(v) === N.getPref('pin')) setPinFlow(); else pinError(); }); break;
       case 'pin-remove': askPin('Current PIN', async v => { if (await hashPin(v) === N.getPref('pin')) { N.setPref('pin', ''); close('pin'); toast('Vault PIN removed'); if (stack.includes('profile')) renderProfile(); } else pinError(); }); break;
       case 'icon': openEditor(p); break;
@@ -1070,7 +1152,7 @@
   (function twoFinger() { let y0 = null; const h = $('#home'); h.addEventListener('touchstart', e => { y0 = e.touches.length === 2 ? e.touches[0].clientY : null; }, { passive: true }); h.addEventListener('touchend', e => { if (y0 !== null && e.changedTouches[0].clientY - y0 < -70) open('recents'); y0 = null; }, { passive: true }); })();
 
   /* ================= native callbacks ================= */
-  window.__back = function () { if ($('#sheet').classList.contains('open')) { hideSheet(); return true; } if (stack.length) { close(stack[stack.length - 1]); return true; } return true; };
+  window.__back = function () { if ($('#lockscr').classList.contains('open')) { if (lk.mode !== 'unlock') lkClose(); return true; } if ($('#sheet').classList.contains('open')) { hideSheet(); return true; } if (stack.length) { close(stack[stack.length - 1]); return true; } return true; };
   window.__home = function () {
     if (!$('#glance').classList.contains('gone')) return;
     if (stack.length || $('#sheet').classList.contains('open')) { closeAll(); return; }

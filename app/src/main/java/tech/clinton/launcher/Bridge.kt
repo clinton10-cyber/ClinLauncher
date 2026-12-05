@@ -80,6 +80,15 @@ class Bridge(private val a: MainActivity) {
         return arr.toString()
     }
 
+    // ---- Launcher lock (pattern / PIN + fingerprint shortcut) ------------------------------
+    private val lock by lazy { LauncherLock(a) }
+    @JavascriptInterface fun lockState(): String = lock.state()
+    @JavascriptInterface fun lockSet(type: String, secret: String, bio: Boolean) { lock.set(type, secret, bio) }
+    @JavascriptInterface fun lockSetBio(on: Boolean) { lock.setBio(on) }
+    @JavascriptInterface fun lockVerify(secret: String): String = lock.verify(secret)
+    @JavascriptInterface fun lockClear() { lock.clear() }
+    @JavascriptInterface fun lockBio() { lock.bioPrompt() }
+
     @JavascriptInterface
     fun otaInfo(): String = OtaUpdater.info(a)
 

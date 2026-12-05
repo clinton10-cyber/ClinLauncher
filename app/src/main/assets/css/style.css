@@ -444,3 +444,13 @@ body.kb .scroll::after{content:'';display:block;height:calc(var(--kbh,300px) + 1
 .rc-card .rx{position:absolute;top:8px;right:12px;font-family:var(--mono);font-size:.6rem;letter-spacing:.18em;color:var(--ink3)}
 .rc-card.gone{opacity:0;transform:translateY(-120%) rotate(-4deg)}
 .rc-hint{text-align:center;font-family:var(--mono);font-size:.62rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ink3);padding:0 0 calc(var(--sb) + 18px)}
+
+/* launcher lock ---------------------------------------------------------- */
+#lockscr{z-index:50;background:var(--paper);transform:translateY(6%)}
+.lk-pat{position:relative;width:270px;height:270px;touch-action:none;margin:6px 0 10px}
+.lk-pat svg{width:100%;height:100%;display:block}
+.lk-pat circle.n{fill:var(--paper);stroke:var(--ink);stroke-width:2}
+.lk-pat circle.n.on{fill:var(--ink)}
+.lk-pat polyline{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.lk-row{display:flex;gap:22px;margin-top:14px;min-height:34px}
+.pin-pad.ok button.go{font-size:1.3rem}

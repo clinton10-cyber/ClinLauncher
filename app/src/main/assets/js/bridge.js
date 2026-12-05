@@ -31,6 +31,9 @@
       requestPerm: n => B.requestPerm(n),
       getEvents: () => J(B.getEvents(), null),
       getRecents: () => J(B.getRecents(), null),
+      lockState: () => J(B.lockState(), { set: false }),
+      lockSet: (t, s, b) => B.lockSet(t, s, !!b), lockSetBio: o => B.lockSetBio(!!o),
+      lockVerify: s => J(B.lockVerify(s), { ok: false, wait: 0 }), lockClear: () => B.lockClear(), lockBio: () => B.lockBio(),
       hasUsageAccess: () => B.hasUsageAccess(),
       getLocation: () => J(B.getLocation(), null),
       getClipboard: () => B.getClipboard(),
@@ -55,6 +58,7 @@
   const now = Date.now(), at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.getTime(); };
   const names = ['Phone','Messages','Camera','Gallery','Music','Settings','Chrome','WhatsApp','Maps','Calendar','Notes','Calculator','Clock','Files','YouTube','Instagram','Gmail','Play Store','Telegram','Spotify','Photos','Drive','Weather','Wallet','Contacts','Translate'];
   const pk = { Phone:'com.google.android.dialer', Messages:'com.google.android.apps.messaging', Camera:'com.android.camera', Gallery:'com.android.gallery3d', Music:'com.google.android.music', Settings:'com.android.settings', Chrome:'com.android.chrome', WhatsApp:'com.whatsapp', Maps:'com.google.android.apps.maps', Calendar:'com.google.android.calendar', Notes:'com.google.android.keep', Calculator:'com.google.android.calculator', Clock:'com.google.android.deskclock', Files:'com.google.android.documentsui', YouTube:'com.google.android.youtube', Instagram:'com.instagram.android', Gmail:'com.google.android.gm', 'Play Store':'com.android.vending', Telegram:'org.telegram.messenger', Spotify:'com.spotify.music', Photos:'com.google.android.apps.photos', Drive:'com.google.android.apps.docs', Weather:'com.weather', Wallet:'com.google.android.apps.wallet', Contacts:'com.google.android.contacts', Translate:'com.google.android.apps.translate' };
+  let mockLock = {};
   const st = { wifi: true, bt: true, torch: false, rotate: false, dnd: true, airplane: false, data: true, hotspot: false };
   let bright = 72, notifs = [
     { key: 'a', pkg: 'com.whatsapp', app: 'WhatsApp', title: 'Alice: Running 5 min late', text: 'On my way!', time: at(9, 28), clearable: true },
@@ -117,6 +121,9 @@
     openSystem: k => console.log('system', k),
     hasNotifAccess: () => true,
     hasUsageAccess: () => true,
+    lockState: () => ({ set: !!mockLock.s, type: mockLock.t, bio: mockLock.b, bioAvail: true }),
+    lockSet: (t, s, b) => { mockLock = { t, s, b }; }, lockSetBio: o => { mockLock.b = o; },
+    lockVerify: s => ({ ok: s === mockLock.s, wait: 0 }), lockClear: () => { mockLock = {}; }, lockBio: () => setTimeout(() => window.__bioOk && window.__bioOk(), 600),
     getRecents: () => ['WhatsApp','Chrome','Gmail','Maps','Camera','Spotify'].map((n, i) => ({ p: pk[n], t: Date.now() - (i * 17 + 3) * 60000 })),
     getNotifications: () => notifs.slice(),
     openNotification: k => console.log('open notif', k),
