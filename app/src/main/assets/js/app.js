@@ -138,7 +138,7 @@
   /* ================= layers ================= */
   const stack = [];
   let vaultOK = false;
-  const hooks = { drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, profile: renderProfile, spot: openSpot, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet };
+  const hooks = { drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, recents: renderRecents, profile: renderProfile, spot: openSpot, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet };
   function open(id) {
     hideSheet();
     if (stack.includes(id)) return;
@@ -231,7 +231,7 @@
   }
   $('#pages').addEventListener('scroll', () => { const el = $('#pages'), i = Math.round(el.scrollLeft / el.clientWidth); $$('#dots i').forEach((d, k) => d.classList.toggle('on', k === i)); }, { passive: true });
 
-  const DOCK = [['compass', 'drawer', 'All apps'], ['cal', 'agenda', 'Agenda'], ['gear', 'panel', 'Quick settings'], ['user', 'profile', 'Profile']];
+  const DOCK = [['compass', 'drawer', 'All apps'], ['recents', 'recents', 'Recent apps'], ['cal', 'agenda', 'Agenda'], ['gear', 'panel', 'Quick settings'], ['user', 'profile', 'Profile']];
   function renderDock() {
     $('#dock').innerHTML = DOCK.map(([ic, id, label]) => `<button data-open="${id}" aria-label="${label}"><span class="g">${ic === 'cal' ? calIcon() : ico(ic)}</span>${id === 'panel' && S.notifs.length ? '<span class="badge"></span>' : ''}</button>`).join('');
   }
@@ -346,6 +346,29 @@
     if (S.roles.calendar) h += `<div class="chips" style="margin-top:22px"><button class="chip" data-act="open-cal">Open Calendar</button></div>`;
     $('#ag-body').innerHTML = h; renderSummary();
   }
+
+  /* ================= recent apps ================= */
+  const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+  let rcGone = new Set();
+  function renderRecents() {
+    const el = $('#rc-body'); rcGone = new Set();
+    if (!N.hasUsageAccess()) { el.innerHTML = `<div class="pad"><div class="callout">Show the apps you used lately as swipeable cards.<button data-act="usage-access">Allow usage access</button><small>Android calls this “Usage access”. Switch ClinLauncher on in the list. On Android 13+ you may first need App info → ⋮ → “Allow restricted settings”.</small></div></div>`; return; }
+    const since = cfg.rcClear || 0;
+    const list = (N.getRecents() || []).filter(r => r.t > since && S.byPkg[r.p] && !cfg.hidden.includes(r.p)).slice(0, 12);
+    if (!list.length) { el.innerHTML = `<div class="empty" style="margin:auto">Nothing recent.<br>A clean slate.</div>`; return; }
+    el.innerHTML = `<div class="rc-track">${list.map((r, i) => { const a = S.byPkg[r.p]; return `<div class="rc-card" data-rp="${esc(r.p)}"><span class="rx">${String(i + 1).padStart(2, '0')}</span><div class="ri">${iconHTML(a)}</div><div class="rn">${esc(a.l)}</div><div class="rw">${ago(r.t)}</div></div>`; }).join('')}</div><div class="rc-hint">Tap to open · swipe a card up to dismiss</div>`;
+  }
+  (function recentsGestures() {
+    const box = $('#rc-body'); let card, x0, y0, dy, moved;
+    box.addEventListener('touchstart', e => { card = e.target.closest('.rc-card'); if (!card) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dy = 0; moved = false; }, { passive: true });
+    box.addEventListener('touchmove', e => { if (!card) return; const dx = e.touches[0].clientX - x0; dy = e.touches[0].clientY - y0; if (dy < -12 && Math.abs(dy) > Math.abs(dx)) { moved = true; card.style.transition = 'none'; card.style.transform = `translateY(${dy}px)`; } }, { passive: true });
+    box.addEventListener('touchend', () => {
+      if (!card) return; const c = card; card = null; c.style.transition = '';
+      if (moved && dy < -90) { c.classList.add('gone'); rcGone.add(c.dataset.rp); setTimeout(() => { c.remove(); if (!$$('#rc-body .rc-card').length) renderRecents(); }, 260); buzz(); }
+      else { c.style.transform = ''; }
+    }, { passive: true });
+    box.addEventListener('click', e => { const c = e.target.closest('.rc-card'); if (!c || moved) { moved = false; return; } close('recents'); launch(c.dataset.rp); });
+  })();
 
   /* ================= spotlight / Clin-AI ================= */
   let aiSeq = 0, aiWait = null, ansHTML = '';
@@ -964,6 +987,8 @@
     switch (a) {
       case 'notif-access': N.openSystem('notif_access'); break;
       case 'cal-perm': N.requestPerm('calendar'); break;
+      case 'usage-access': N.openSystem('usage_access'); break;
+      case 'rc-clear': cfg.rcClear = Date.now(); save(); renderRecents(); break;
       case 'loc-perm': N.requestPerm('location'); break;
       case 'write-set': N.openSystem('write_settings'); break;
       case 'dnd-access': N.openSystem('dnd_access'); break;
@@ -1041,6 +1066,8 @@
   swipe($('#drawer'), { down: () => close('drawer'), downIf: () => $('#d-scroll').scrollTop <= 2 });
   swipe($('#panel'), { up: () => close('panel'), upIf: () => { const s = $('#p-scroll'); return s.scrollHeight - s.clientHeight - s.scrollTop < 4; } });
   swipe($('#agenda'), { down: () => close('agenda') });
+  swipe($('#recents'), { down: () => close('recents'), skip: e => !!e.target.closest('.rc-track') });
+  (function twoFinger() { let y0 = null; const h = $('#home'); h.addEventListener('touchstart', e => { y0 = e.touches.length === 2 ? e.touches[0].clientY : null; }, { passive: true }); h.addEventListener('touchend', e => { if (y0 !== null && e.changedTouches[0].clientY - y0 < -70) open('recents'); y0 = null; }, { passive: true }); })();
 
   /* ================= native callbacks ================= */
   window.__back = function () { if ($('#sheet').classList.contains('open')) { hideSheet(); return true; } if (stack.length) { close(stack[stack.length - 1]); return true; } return true; };
@@ -1053,7 +1080,7 @@
   function refreshAll() {
     loadState(); renderHome(); renderDock(); renderSummary(); renderGlance(); tickClock();
     if (stack.includes('panel')) { renderTiles(); renderNotifs(); setBright(S.bright.pct); }
-    if (stack.includes('profile')) renderProfile(); if (stack.includes('agenda')) renderAgenda();
+    if (stack.includes('profile')) renderProfile(); if (stack.includes('agenda')) renderAgenda(); if (stack.includes('recents')) renderRecents();
     loadWeather();
   }
   window.__resume = function () { refreshAll(); };

@@ -46,6 +46,40 @@ class Bridge(private val a: MainActivity) {
 
     // ---- Apps ----------------------------------------------------------------------------
 
+    // ---- Recent apps (usage-stats based; Android gives launchers no task list) ---------------
+
+    @JavascriptInterface
+    fun hasUsageAccess(): Boolean = try {
+        val ops = a.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+        @Suppress("DEPRECATION")
+        ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), a.packageName) ==
+            android.app.AppOpsManager.MODE_ALLOWED
+    } catch (_: Throwable) { false }
+
+    /** Apps brought to the foreground in the last 3 days, newest first: [{p, t}] or null without access. */
+    @JavascriptInterface
+    fun getRecents(): String {
+        if (!hasUsageAccess()) return "null"
+        val arr = JSONArray()
+        try {
+            val um = a.getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val now = System.currentTimeMillis()
+            val ev = um.queryEvents(now - 3L * 24 * 3600 * 1000, now)
+            val e = android.app.usage.UsageEvents.Event()
+            val last = HashMap<String, Long>()
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e)
+                if (e.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED && e.packageName != a.packageName) {
+                    last[e.packageName] = e.timeStamp
+                }
+            }
+            last.entries.sortedByDescending { it.value }.take(30).forEach {
+                arr.put(JSONObject().put("p", it.key).put("t", it.value))
+            }
+        } catch (_: Throwable) {}
+        return arr.toString()
+    }
+
     @JavascriptInterface
     fun otaInfo(): String = OtaUpdater.info(a)
 
@@ -275,6 +309,7 @@ class Bridge(private val a: MainActivity) {
                 "bt" -> start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                 "data" -> openDataSettings()
                 "hotspot" -> openHotspotSettings()
+                "usage_access" -> start(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 "settings" -> start(Intent(Settings.ACTION_SETTINGS))
             }
         }
