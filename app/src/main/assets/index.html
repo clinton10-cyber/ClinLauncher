@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="paper">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>ClinLauncher</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="paper"></canvas>
+<canvas id="doodle"></canvas>
+<canvas id="globe"></canvas>
+
+<!-- HOME -->
+<main id="home" class="layer">
+  <div class="home-top"><span class="bm-wrap sm" data-brand></span><span class="brand">Clinton Tech</span></div>
+  <button class="search" id="open-spot" aria-label="Ask Clin-AI">
+    <span class="ic-wrap" data-ic="search"></span><span>Ask Clin-AI…</span>
+  </button>
+  <h2 class="hello" id="hello"></h2>
+  <div class="pages" id="pages"></div>
+  <div class="dots" id="dots"></div>
+  <nav class="dock" id="dock"></nav>
+</main>
+
+<!-- APP DRAWER -->
+<section id="drawer" class="layer">
+  <div class="bar">
+    <label class="field"><span class="ic-wrap" data-ic="search"></span><input id="d-q" data-kb="search" data-enter="done" inputmode="none" type="text" placeholder="Search apps" autocomplete="off" autocorrect="off" spellcheck="false"></label>
+    <button class="xbtn" data-act="vault" aria-label="Hidden apps"><span class="ic-wrap" data-ic="eyeoff"></span></button>
+    <button class="xbtn" data-close="drawer" aria-label="Close"><span class="ic-wrap" data-ic="down"></span></button>
+  </div>
+  <div class="scroll" id="d-scroll" style="position:relative"><div id="d-list"></div></div>
+  <div class="rail" id="rail"></div>
+</section>
+
+<!-- QUICK SETTINGS + NOTIFICATIONS -->
+<section id="panel" class="layer">
+  <div class="scroll" id="p-scroll"><div class="inner">
+    <div class="hd"><h3>Quick Settings</h3></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="bright"><span class="ic-wrap" data-ic="sun"></span>
+      <div class="mid"><div class="top"><span>Brightness</span><span id="b-val" class="mono">--%</span></div>
+      <div class="track" id="track"><div class="fill" id="b-fill"></div><div class="knob" id="b-knob"></div></div></div></div>
+    <div class="sum" id="sum"><span class="ai-ico" data-ic="bot"></span><div><h4>Clin-AI Summary:</h4><p id="sum-t"></p></div></div>
+    <div class="hd" style="margin-top:26px"><h3>Notifications</h3><button class="link" id="clear-all">Clear all</button></div>
+    <div class="notifs" id="notifs"></div>
+    <div class="foot"><span class="bm-wrap sm" data-brand></span><br>Clinton Tech · Personal Launcher</div>
+  </div></div>
+</section>
+
+<!-- AGENDA -->
+<section id="agenda" class="layer">
+  <div class="bar" style="justify-content:space-between"><span class="eyebrow">Today</span><button class="xbtn" data-close="agenda" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button></div>
+  <div class="scroll"><div class="pad" style="padding-top:6px" id="ag-body"></div></div>
+</section>
+
+<!-- SPOTLIGHT / ASK CLIN-AI -->
+<section id="spot" class="layer">
+  <div class="bar">
+    <label class="field"><span class="ic-wrap" data-ic="sparkle"></span><input id="s-q" data-kb="spot" data-enter="go" inputmode="none" type="text" placeholder="Ask Clin-AI or search…" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send"></label>
+    <button class="xbtn" data-close="spot" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button>
+  </div>
+  <div class="scroll"><div class="res" id="s-res"></div></div>
+</section>
+
+<!-- PROFILE / SETTINGS -->
+<section id="profile" class="layer">
+  <div class="bar" style="justify-content:space-between"><span class="eyebrow">Profile &amp; Settings</span><button class="xbtn" data-close="profile" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button></div>
+  <div class="scroll"><div class="pad" style="padding-top:6px" id="pf-body"></div></div>
+</section>
+
+<!-- ICON STUDIO -->
+<section id="iconlist" class="layer">
+  <div class="bar">
+    <label class="field"><span class="ic-wrap" data-ic="search"></span><input id="il-q" data-kb="search" data-enter="done" inputmode="none" type="text" placeholder="Icon studio" autocomplete="off" spellcheck="false"></label>
+    <button class="xbtn" data-close="iconlist" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button>
+  </div>
+  <div class="scroll"><div class="res" id="il-body"></div></div>
+</section>
+<section id="iconed" class="layer">
+  <div class="bar" style="justify-content:space-between"><span class="eyebrow" id="ie-title">Icon</span><button class="xbtn" data-close="iconed" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button></div>
+  <div class="scroll"><div class="pad" style="padding-top:6px" id="ie-body"></div></div>
+</section>
+
+<!-- HIDE-APPS PICKER -->
+<section id="hidepick" class="layer">
+  <div class="bar">
+    <label class="field"><span class="ic-wrap" data-ic="search"></span><input id="hp-q" data-kb="search" data-enter="done" inputmode="none" type="text" placeholder="Choose apps to hide" autocomplete="off" spellcheck="false"></label>
+    <button class="xbtn" data-close="hidepick" aria-label="Done"><span class="ic-wrap" data-ic="x"></span></button>
+  </div>
+  <div class="scroll"><div class="res" id="hp-list"></div></div>
+</section>
+
+<!-- VAULT (hidden apps) -->
+<section id="vault" class="layer">
+  <div class="bar" style="justify-content:space-between"><span class="eyebrow" id="vt-title">Vault</span>
+    <span style="display:flex;gap:10px"><button class="xbtn" data-act="hidepick" aria-label="Choose apps"><span class="ic-wrap" data-ic="plus"></span></button><button class="xbtn" data-close="vault" aria-label="Lock"><span class="ic-wrap" data-ic="lock"></span></button></span></div>
+  <div class="scroll"><div class="pad" style="padding-top:6px" id="vt-body"></div></div>
+</section>
+
+
+<!-- AI PROVIDERS -->
+<section id="aikeys" class="layer">
+  <div class="bar" style="justify-content:space-between"><span class="eyebrow">AI providers</span><button class="xbtn" data-close="aikeys" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button></div>
+  <div class="scroll"><div class="pad" style="padding-top:6px" id="ak-body"></div></div>
+</section>
+<section id="aiedit" class="layer">
+  <div class="bar" style="justify-content:space-between"><span class="eyebrow" id="ae-title">New key</span><button class="xbtn" data-close="aiedit" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button></div>
+  <div class="scroll"><div class="pad" style="padding-top:6px" id="ae-body"></div></div>
+</section>
+
+<!-- CLIN SETTINGS (layout, icons, text, notch / island) -->
+<section id="clinset" class="layer">
+  <div class="bar" style="justify-content:space-between"><span class="eyebrow">Clin Settings</span><button class="xbtn" data-close="clinset" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button></div>
+  <div class="scroll"><div class="pad" style="padding-top:6px" id="cs-body"></div></div>
+</section>
+
+<!-- PIN PAD -->
+<section id="pin" class="layer">
+  <div class="pin-wrap">
+    <span class="bm-wrap" data-brand></span>
+    <div class="eyebrow" id="pin-t" style="margin-top:18px">Enter PIN</div>
+    <div class="pin-dots" id="pin-d"></div>
+    <div class="pin-err" id="pin-e"></div>
+    <div class="pin-pad" id="pin-pad"></div>
+    <button class="pin-cancel" data-close="pin">Cancel</button>
+  </div>
+</section>
+
+<!-- GLANCE (lock-style) -->
+<section id="glance" class="layer">
+  <div class="glance-brand"><span class="bm-wrap" data-brand></span><div class="brand">Clinton<br>Tech</div></div>
+  <div class="rule"></div>
+  <div class="bigtime" id="g-time">09:41</div>
+  <div id="g-date">Saturday Dec 5</div>
+  <div id="g-greet">Good Morning, Clinton</div>
+  <div class="wx"><div class="wi" id="g-wi"></div><div class="wt" id="g-wt"></div></div>
+  <div class="glance-card"><span id="g-ai"><b>Clin-AI:</b> Your day is calm today</span></div>
+  <div class="g-foot" id="g-foot">Swipe up to unlock</div>
+</section>
+
+<div id="island" data-mode="island" data-size="m" data-anim="pop" aria-live="polite"><div class="isl-in" id="isl-in"><div class="isl-c"><span class="isl-ic" id="isl-ic"></span><div class="isl-tx"><b id="isl-t"></b><span id="isl-s"></span></div><span class="isl-n" id="isl-n"></span></div></div></div>
+<div id="scrim"></div>
+<div id="kb" aria-label="Clin keyboard"></div>
+<div id="splash"><div class="sp-in"><span class="bm-wrap xl" data-brand></span><div class="sp-name">CLINTON TECH</div><div class="sp-sub">PERSONAL LAUNCHER</div></div></div>
+<div id="sheet"></div>
+<div id="toast"></div>
+<div id="flash"></div>
+
+<script src="js/bridge.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/bg.js"></script>
+<script src="js/kb.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,310 @@
+package tech.clinton.launcher
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.ColorDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.util.LruCache
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.ByteArrayOutputStream
+import org.json.JSONObject
+
+/**
+ * ClinLauncher host activity. The whole interface is the e-ink web UI in /assets,
+ * served from a private https origin so it can use fetch(), fonts and app icons.
+ */
+class MainActivity : Activity() {
+
+    lateinit var web: WebView
+    private var night = false
+    private var lastTop = 0
+    private var lastBottom = 0
+    private val origin = "clin.local"
+    private val iconCache = LruCache<String, ByteArray>(160)
+    @Volatile private var otaPending = false
+    private var startedAt = 0L
+
+    private val systemReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    js("window.__screenOff&&window.__screenOff()")
+                    if (otaPending) { otaPending = false; web.post { web.reload() } }
+                }
+                else -> js("window.__appsChanged&&window.__appsChanged()")
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        startedAt = System.currentTimeMillis()
+        OtaUpdater.onAppStart(this)
+
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.statusBarColor = 0
+        window.navigationBarColor = 0
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+
+        web = WebView(this)
+        web.overScrollMode = View.OVER_SCROLL_NEVER
+        web.isVerticalScrollBarEnabled = false
+        web.isHorizontalScrollBarEnabled = false
+        web.isLongClickable = false
+        web.setOnLongClickListener { true }
+        web.isHapticFeedbackEnabled = false
+
+        val s = web.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.allowFileAccess = false
+        s.allowContentAccess = false
+        s.setSupportZoom(false)
+        s.builtInZoomControls = false
+        s.textZoom = 100
+        s.cacheMode = WebSettings.LOAD_DEFAULT
+        s.mediaPlaybackRequiresUserGesture = true
+
+        val bridge = Bridge(this)
+        web.addJavascriptInterface(bridge, "ClinBridge")
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val u = request?.url ?: return null
+                return if (u.host == origin) serve(u) else null
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                // Never navigate away from the launcher UI.
+                return true
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                pushInsets()
+            }
+        }
+
+        setContentView(web)
+        applySystemUi()
+
+        window.decorView.setOnApplyWindowInsetsListener { v, ins ->
+            val d = resources.displayMetrics.density
+            val top: Int
+            val bottom: Int
+            if (Build.VERSION.SDK_INT >= 30) {
+                val b = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                top = b.top
+                bottom = b.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                top = ins.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                bottom = ins.systemWindowInsetBottom
+            }
+            lastTop = top
+            // Ignore the keyboard growing the bottom inset on older Android.
+            if (bottom < (160 * d).toInt()) lastBottom = bottom
+            pushInsets()
+            v.onApplyWindowInsets(ins)
+        }
+
+        val f = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        reg(f)
+        val pf = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        reg(pf)
+
+        ClinNotificationListener.onChange = { js("window.__notifChanged&&window.__notifChanged()") }
+        ClinNotificationListener.onPosted = { sbn ->
+            bridge.postedJson(sbn)?.let { j ->
+                js("window.__notifPosted&&window.__notifPosted(${JSONObject.quote(j)})")
+            }
+        }
+
+        web.loadUrl("https://$origin/index.html")
+        checkOta(false)
+    }
+
+    /** Pull the latest UI from GitHub when online; applied live, no reinstall. */
+    fun checkOta(force: Boolean) {
+        OtaUpdater.check(this, force) { updated ->
+            if (updated) {
+                // Fresh launch: reload right away. Otherwise wait for the next screen-off.
+                if (force || System.currentTimeMillis() - startedAt < 30000) web.post { web.reload() }
+                else otaPending = true
+            }
+        }
+    }
+
+    private fun reg(f: IntentFilter) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(systemReceiver, f, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(systemReceiver, f)
+        }
+    }
+
+    fun js(code: String) {
+        web.post { web.evaluateJavascript(code, null) }
+    }
+
+    private fun pushInsets() {
+        val d = resources.displayMetrics.density
+        val t = (lastTop / d).toInt()
+        val b = (lastBottom / d).toInt()
+        js(
+            "(function(){var r=document.documentElement.style;" +
+                "r.setProperty('--st','${t}px');r.setProperty('--sb','${b}px');})()"
+        )
+    }
+
+    fun setNight(n: Boolean) {
+        night = n
+        applySystemUi()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applySystemUi() {
+        var f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        if (!night) {
+            f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        window.decorView.systemUiVisibility = f
+        val bg = if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt()
+        window.setBackgroundDrawable(ColorDrawable(bg))
+        web.setBackgroundColor(bg)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        checkOta(false)
+        js("window.__resume&&window.__resume()")
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent?.hasCategory(Intent.CATEGORY_HOME) == true) {
+            js("window.__home&&window.__home()")
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // The launcher never closes; the web UI decides what "back" means.
+        js("window.__back&&window.__back()")
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        js("window.__resume&&window.__resume()")
+    }
+
+    override fun onDestroy() {
+        ClinNotificationListener.onChange = null
+        ClinNotificationListener.onPosted = null
+        try { unregisterReceiver(systemReceiver) } catch (_: Exception) {}
+        web.destroy()
+        super.onDestroy()
+    }
+
+    // ---- Local content server (assets + app icons) -------------------------------------
+
+    private fun serve(u: Uri): WebResourceResponse {
+        val path = u.path ?: "/"
+        if (path.startsWith("/icons/")) return serveIcon(path.removePrefix("/icons/"))
+        val name = if (path == "/" || path.isEmpty()) "index.html" else path.removePrefix("/")
+        return try {
+            val od = OtaUpdater.otaDir(this)
+            val of = File(od, name)
+            val stream = if (of.isFile && of.canonicalPath.startsWith(od.canonicalPath + File.separator))
+                of.inputStream() else assets.open(name)
+            val mime = mimeFor(name)
+            val enc = if (mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json")) "utf-8" else null
+            WebResourceResponse(mime, enc, stream)
+        } catch (e: Exception) {
+            notFound()
+        }
+    }
+
+    private fun notFound() = WebResourceResponse(
+        "text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0))
+    )
+
+    private fun mimeFor(n: String) = when (n.substringAfterLast('.', "").lowercase()) {
+        "html" -> "text/html"
+        "js" -> "application/javascript"
+        "css" -> "text/css"
+        "json" -> "application/json"
+        "woff2" -> "font/woff2"
+        "png" -> "image/png"
+        "svg" -> "image/svg+xml"
+        else -> "application/octet-stream"
+    }
+
+    /** /icons/mono/<pkg>.png -> themed (single colour) icon, 404 if the app has none.
+     *  /icons/full/<pkg>.png -> the regular icon. */
+    private fun serveIcon(rest: String): WebResourceResponse {
+        val mono = rest.startsWith("mono/")
+        val pkg = rest.substringAfter('/').removeSuffix(".png")
+        var bytes = iconCache.get(rest)
+        if (bytes == null) {
+            bytes = try { renderIcon(pkg, mono) } catch (_: Throwable) { null }
+            if (bytes != null) iconCache.put(rest, bytes)
+        }
+        if (bytes == null) return notFound()
+        return WebResourceResponse(
+            "image/png", null, 200, "OK",
+            mapOf("Cache-Control" to "max-age=600"), ByteArrayInputStream(bytes)
+        )
+    }
+
+    private fun renderIcon(pkg: String, mono: Boolean): ByteArray? {
+        val d = packageManager.getApplicationIcon(pkg)
+        val out = ByteArrayOutputStream()
+        if (mono) {
+            if (Build.VERSION.SDK_INT < 33 || d !is AdaptiveIconDrawable) return null
+            val m = d.monochrome ?: return null
+            val md = m.mutate()
+            md.setTint(0xFF121212.toInt())
+            val full = Bitmap.createBitmap(324, 324, Bitmap.Config.ARGB_8888)
+            md.setBounds(0, 0, 324, 324)
+            md.draw(Canvas(full))
+            // Adaptive icons keep the safe zone in the middle 2/3.
+            val cropped = Bitmap.createBitmap(full, 54, 54, 216, 216)
+            cropped.compress(Bitmap.CompressFormat.PNG, 100, out)
+        } else {
+            val bmp = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, 192, 192)
+            d.draw(Canvas(bmp))
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        return out.toByteArray()
+    }
+}

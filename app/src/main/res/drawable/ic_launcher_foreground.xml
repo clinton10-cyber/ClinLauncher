@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- globe -->
+    <path
+        android:strokeColor="#121212"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M38,54 a16,16 0 1,0 32,0 a16,16 0 1,0 -32,0" />
+    <!-- meridian -->
+    <path
+        android:strokeColor="#121212"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M54,38 C46,46 46,62 54,70 M54,38 C62,46 62,62 54,70 M38,54 L70,54" />
+    <!-- orbit ring -->
+    <group android:rotation="-24" android:pivotX="54" android:pivotY="54">
+        <path
+            android:strokeColor="#121212"
+            android:strokeWidth="2.6"
+            android:strokeLineCap="round"
+            android:pathData="M24,54 a30,10 0 1,0 60,0 a30,10 0 1,0 -60,0" />
+    </group>
+    <!-- satellite dot -->
+    <path
+        android:fillColor="#121212"
+        android:pathData="M80,41 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
+</vector>

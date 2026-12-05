@@ -1,0 +1,1083 @@
+/* ClinLauncher · UI logic */
+(function () {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = n => String(n).padStart(2, '0');
+  const N = window.Native;
+  const body = document.body;
+
+  /* ================= state ================= */
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true };
+  /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
+  const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
+  let cfg = Object.assign({}, DEF);
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem('clin.cfg') || '{}')); } catch (e) {}
+  cfg.ui = Object.assign({}, UI_DEF, cfg.ui && typeof cfg.ui === 'object' ? cfg.ui : {});
+  window.Kb && (Kb.enabled = () => cfg.kb !== false);
+  const save = () => { try { localStorage.setItem('clin.cfg', JSON.stringify(cfg)); } catch (e) {} };
+
+  const S = { apps: [], byPkg: {}, roles: {}, notifs: [], events: null, tg: {}, battery: { level: -1, charging: false }, access: true, badges: new Set(), wx: null, bright: { pct: 50, canWrite: true } };
+
+  /* ================= helpers ================= */
+  const fmtClock = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const fmtShort = ms => { const d = new Date(ms); let h = d.getHours(); const m = d.getMinutes(), ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + (m ? ':' + pad(m) : '') + ap; };
+  const greet = () => { const h = new Date().getHours(); return h < 5 ? 'Good Night' : h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : 'Good Evening'; };
+  const buzz = () => { try { N.haptic(); } catch (e) {} };
+  let toastT;
+  function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2400); }
+  function flash() { if (!cfg.flash) return; const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
+
+  // fill <span data-ic="name">
+  function hydrateIcons(root) {
+    $$('[data-ic]', root || document).forEach(el => { if (!el.firstChild) el.innerHTML = el.dataset.ic === 'cal' ? calIcon() : ico(el.dataset.ic); });
+    $$('[data-brand]', root || document).forEach(el => { if (!el.firstChild) el.innerHTML = brandMark(); });
+  }
+  const vis = arr => arr.filter(n => !cfg.hidden.includes(n.pkg));
+  /* "Clin Settings" behaves like an app: it shows in the drawer and in search, and opens in-launcher. */
+  const SETTINGS_PKG = 'clin:settings', SETTINGS_APP = { p: SETTINGS_PKG, l: 'Clin Settings' };
+  const launch = p => { if (p === SETTINGS_PKG) setTimeout(() => { closeAll(); open('clinset'); }, 30); else N.launch(p); };
+
+  /* ================= icons ================= */
+  /* --- custom icon store: { pkg: {t:'svg',v,src}|{t:'glyph',v}|{t:'real'} } --- */
+  let ICONSET = {};
+  try { ICONSET = JSON.parse(localStorage.getItem('clin.icons') || '{}') || {}; } catch (e) { ICONSET = {}; }
+  const saveIcons = () => { try { localStorage.setItem('clin.icons', JSON.stringify(ICONSET)); } catch (e) { toast('Icon storage is full'); } };
+
+  const SVG_TAGS = new Set(['g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon']);
+  const SVG_ATTR = new Set(['d', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height', 'points', 'transform', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-miterlimit', 'opacity', 'fill-opacity', 'stroke-opacity', 'fill-rule', 'clip-rule', 'pathLength']);
+  const ROOT_ATTR = new Set(['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']);
+  function svgColor(v) {
+    v = String(v).trim().toLowerCase().replace(/\s+/g, '');
+    if (v === 'none' || v === 'transparent') return 'none';
+    if (v === 'currentcolor') return 'currentColor';
+    if (/^(#fff|#ffffff|white|rgb\(255,255,255\))$/.test(v)) return 'var(--paper)';
+    return 'currentColor';
+  }
+  /* Rebuild any pasted / AI-made SVG from a strict whitelist. Returns clean markup or null. */
+  function svgSafe(src) {
+    src = String(src || '').trim(); if (!src || src.length > 24000) return null;
+    const m = src.match(/<svg[\s\S]*<\/svg>/i); if (m) src = m[0];
+    else if (/^<(path|circle|rect|line|polyline|polygon|ellipse|g)\b/i.test(src)) src = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' + src + '</svg>';
+    else return null;
+    if (!/xmlns=/.test(src.slice(0, 200))) src = src.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    let doc; try { doc = new DOMParser().parseFromString(src, 'image/svg+xml'); } catch (e) { return null; }
+    if (doc.querySelector('parsererror')) return null;
+    const root = doc.documentElement; if (!root || root.localName !== 'svg') return null;
+    let count = 0;
+    const build = n => {
+      const tag = n.localName; if (!SVG_TAGS.has(tag) || ++count > 80) return '';
+      let at = '';
+      for (const a of Array.from(n.attributes)) {
+        if (!SVG_ATTR.has(a.name)) continue; let v = a.value;
+        if (a.name === 'fill' || a.name === 'stroke') v = svgColor(v);
+        if (/url\(|javascript|expression|data:/i.test(v) || v.length > 6000) continue;
+        at += ` ${a.name}="${esc(v)}"`;
+      }
+      return `<${tag}${at}>${Array.from(n.children).map(build).join('')}</${tag}>`;
+    };
+    const inner = Array.from(root.children).map(build).join(''); if (!inner || count === 0) return null;
+    let vb = root.getAttribute('viewBox');
+    if (!vb || !/^[\d.\s,-]+$/.test(vb)) { const w = parseFloat(root.getAttribute('width')), h = parseFloat(root.getAttribute('height')); vb = (w > 0 && h > 0) ? `0 0 ${w} ${h}` : '0 0 24 24'; }
+    let ra = ''; ROOT_ATTR.forEach(k => { const v = root.getAttribute(k); if (v != null) ra += ` ${k}="${esc(k === 'fill' || k === 'stroke' ? svgColor(v) : v)}"`; });
+    return `<svg class="ic custom" viewBox="${esc(vb)}"${ra} aria-hidden="true">${inner}</svg>`;
+  }
+  const realImg = app => {
+    if (!N.real) return `<span class="letter">${esc((app.l || '?')[0])}</span>`;
+    return `<img src="/icons/mono/${esc(app.p)}.png" alt="" draggable="false" onerror="iconErr(this,'${esc(app.p)}','${esc((app.l || '?')[0])}')">`;
+  };
+  function iconHTML(app) {
+    if (app.p === SETTINGS_PKG) return ico('sliders');
+    const o = ICONSET[app.p];
+    if (o) {
+      if (o.t === 'svg' && o.v) return o.v;
+      if (o.t === 'glyph' && window.ICONS[o.v]) return o.v === 'cal' ? calIcon() : ico(o.v);
+      if (o.t === 'real') return realImg(app);
+    }
+    const g = glyphFor(app.p, app.l);
+    if (g === 'cal') return calIcon();
+    if (g) return ico(g);
+    return realImg(app);
+  }
+  function rerenderIcons() {
+    renderHome(); renderDock();
+    if (stack.includes('drawer')) drawList($('#d-q').value);
+    if (stack.includes('vault')) renderVault();
+    if (stack.includes('panel')) renderNotifs();
+    if (stack.includes('hidepick')) hpList($('#hp-q').value);
+    if (stack.includes('iconlist')) ilList($('#il-q').value);
+  }
+  window.iconErr = function (img, p, l) {
+    if (img.dataset.f) { const s = document.createElement('span'); s.className = 'letter'; s.textContent = l; img.replaceWith(s); return; }
+    img.dataset.f = 1; img.classList.add('gray'); img.src = '/icons/full/' + p + '.png';
+  };
+  const appFor = n => S.byPkg[n.pkg] || { p: n.pkg, l: n.app };
+
+  /* ================= data ================= */
+  function findPkg(re) { const a = S.apps.find(x => re.test(x.p)); return a && a.p; }
+  function findLabel(re) { const a = S.apps.find(x => re.test(x.l) || re.test(x.p)); return a && a.p; }
+  function defaultPinned() {
+    const out = [], add = p => { if (p && S.byPkg[p] && !out.includes(p)) out.push(p); }, r = S.roles;
+    ['phone', 'messages', 'camera', 'gallery', 'music', 'settings', 'browser'].forEach(k => add(r[k]));
+    add(findPkg(/^com\.whatsapp$/));
+    add(r.maps); add(r.calendar); add(findLabel(/keep|notes|notepad|memo/i)); add(r.calculator); add(r.clock); add(r.files);
+    add(findPkg(/^com\.google\.android\.youtube$/)); add(findPkg(/^com\.instagram\.android$/));
+    return out;
+  }
+  function loadApps() {
+    S.apps = N.getApps(); S.byPkg = {}; S.apps.forEach(a => { S.byPkg[a.p] = a; });
+    S.roles = N.getRoles();
+    if (!cfg.pinned) { cfg.pinned = defaultPinned(); save(); }
+  }
+  function loadState() {
+    S.battery = N.getBattery(); S.tg = N.getToggles(); S.access = N.hasNotifAccess(); S.notifs = vis(N.getNotifications());
+    S.events = N.getEvents(); S.badges = new Set(S.notifs.map(n => n.pkg)); S.bright = N.getBrightness();
+  }
+
+  /* ================= layers ================= */
+  const stack = [];
+  let vaultOK = false;
+  const hooks = { drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, profile: renderProfile, spot: openSpot, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet };
+  function open(id) {
+    hideSheet();
+    if (stack.includes(id)) return;
+    flash(); buzz();
+    if (hooks[id]) hooks[id]();
+    $('#' + id).classList.add('open'); stack.push(id); body.classList.add('ov');
+  }
+  function close(id) {
+    const i = stack.indexOf(id); if (i < 0) return;
+    stack.splice(i, 1); $('#' + id).classList.remove('open'); if (id === 'vault') vaultOK = false; if (id === 'aiedit') $('#ae-body').innerHTML = ''; if (!stack.length) body.classList.remove('ov');
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+  function closeAll() { stack.slice().forEach(close); hideSheet(); }
+
+  function showGlance() { closeAll(); body.classList.add('cover'); $('#glance').classList.remove('gone'); renderGlance(); }
+  function hideGlance() {
+    if ($('#glance').classList.contains('gone')) return;
+    flash(); buzz(); body.classList.remove('cover'); $('#glance').classList.add('gone');
+    if (cfg.ui.islGreet && cfg.ui.isl !== 'off') setTimeout(greetIsland, 620);
+    if (!cfg.seen) { cfg.seen = true; save(); if (N.real) setTimeout(() => toast('Tip: make Clin your default home app in Profile'), 900); }
+  }
+
+  /* ================= clock / greeting / summary ================= */
+  let lastT = '';
+  function tickClock() {
+    const d = new Date(), t = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    if (t === lastT) return; lastT = t;
+    $('#g-time').textContent = t;
+    $('#g-date').textContent = d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).replace(',', '');
+    renderGreeting(); renderSummary(); renderDock();
+  }
+  function renderGreeting() {
+    const h = $('#hello'); h.innerHTML = esc(greet()) + ',<br>' + esc(cfg.name); fitHello();
+    $('#g-greet').textContent = greet() + ', ' + cfg.name;
+  }
+  function fitHello() {
+    const h = $('#hello'); h.style.fontSize = ''; h.style.whiteSpace = 'nowrap';
+    let fs = parseFloat(getComputedStyle(h).fontSize); const max = h.parentElement.clientWidth - 44;
+    for (let i = 0; i < 12 && h.scrollWidth > max && fs > 22; i++) { fs *= .93; h.style.fontSize = fs + 'px'; }
+  }
+  const isMsg = n => /msg|email/.test(n.cat) || /whatsapp|messag|\.sms|\.mms|telegram|signal|\.gm$|mail|slack|discord|messenger/i.test(n.pkg);
+  function summaryParts() {
+    const parts = [], msgs = S.notifs.filter(isMsg).length, other = S.notifs.length - msgs;
+    const up = (S.events || []).filter(e => e.end > Date.now() && !e.allDay);
+    if (msgs) parts.push(msgs + (msgs === 1 ? ' message' : ' messages'));
+    if (up.length) parts.push(up.length === 1 ? '1 meeting at ' + fmtShort(up[0].begin) : up.length + ' meetings, next at ' + fmtShort(up[0].begin));
+    if (other > 0 && !up.length) parts.push(other + (other === 1 ? ' alert' : ' alerts'));
+    return parts;
+  }
+  function renderSummary() {
+    const p = summaryParts();
+    $('#sum-t').innerHTML = p.length ? p.map(x => '• ' + esc(x)).join(' &nbsp;') : 'Your day is calm today';
+    $('#g-ai').innerHTML = '<b>Clin-AI:</b> ' + (p.length ? esc(p.join(' · ')) : 'Your day is calm today');
+  }
+
+  /* ================= glance ================= */
+  function renderGlance() {
+    const n = S.notifs.length, b = S.battery;
+    $('#g-foot').innerHTML = 'Swipe up to unlock' + (b.level >= 0 ? '<i></i>' + b.level + '%' + (b.charging ? ' ⚡︎' : '') : '') + '<i></i>' + (n ? n + (n === 1 ? ' notification' : ' notifications') : 'No notifications');
+    renderWx(); renderSummary();
+  }
+  async function loadWeather() {
+    if (!N.real) { S.wx = { temp: 21, code: 2 }; return renderWx(); }
+    try { const c = JSON.parse(localStorage.getItem('clin.wx') || 'null'); if (c && c.f === cfg.f && Date.now() - c.t < 30 * 60e3) { S.wx = c; return renderWx(); } } catch (e) {}
+    const loc = N.getLocation(); if (!loc) { S.wx = null; return renderWx(); }
+    try {
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat.toFixed(2)}&longitude=${loc.lon.toFixed(2)}&current=temperature_2m,weather_code&temperature_unit=${cfg.f ? 'fahrenheit' : 'celsius'}&timezone=auto`);
+      const j = await r.json();
+      S.wx = { t: Date.now(), f: cfg.f, temp: Math.round(j.current.temperature_2m), code: j.current.weather_code };
+      localStorage.setItem('clin.wx', JSON.stringify(S.wx));
+    } catch (e) { /* offline: keep old */ }
+    renderWx();
+  }
+  function renderWx() {
+    const w = S.wx, k = w ? wmo(w.code) : ['partly', ''];
+    $('#g-wi').innerHTML = weatherIcon(k[0]);
+    $('#g-wt').textContent = w ? `${w.temp}° ${cfg.f ? 'F' : 'C'} · ${k[1]}` : (N.real && !N.hasPerm('location') ? 'Tap for local weather' : '');
+  }
+
+  /* ================= home ================= */
+  const tile = (a, badge) => `<button class="app" data-p="${esc(a.p)}"><span class="ico">${iconHTML(a)}${badge ? '<span class="badge"></span>' : ''}</span><span class="lbl">${esc(a.l)}</span></button>`;
+  function renderHome() {
+    const pins = (cfg.pinned || []).filter(p => S.byPkg[p] && !cfg.hidden.includes(p));
+    renderGreeting(); // the greeting's height decides how much room the grid has
+    const L = applyUI(), per = L.cols * L.rows;
+    const pages = []; for (let i = 0; i < pins.length; i += per) pages.push(pins.slice(i, i + per)); if (!pages.length) pages.push([]);
+    $('#pages').innerHTML = pages.map(pg => `<div class="page">${pg.map(p => tile(S.byPkg[p], S.badges.has(p))).join('')}</div>`).join('');
+    $('#dots').innerHTML = pages.length > 1 ? pages.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('') : '';
+    renderGreeting();
+  }
+  $('#pages').addEventListener('scroll', () => { const el = $('#pages'), i = Math.round(el.scrollLeft / el.clientWidth); $$('#dots i').forEach((d, k) => d.classList.toggle('on', k === i)); }, { passive: true });
+
+  const DOCK = [['compass', 'drawer', 'All apps'], ['cal', 'agenda', 'Agenda'], ['gear', 'panel', 'Quick settings'], ['user', 'profile', 'Profile']];
+  function renderDock() {
+    $('#dock').innerHTML = DOCK.map(([ic, id, label]) => `<button data-open="${id}" aria-label="${label}"><span class="g">${ic === 'cal' ? calIcon() : ico(ic)}</span>${id === 'panel' && S.notifs.length ? '<span class="badge"></span>' : ''}</button>`).join('');
+  }
+
+  /* ================= drawer ================= */
+  const visibleApps = () => {
+    const arr = S.apps.filter(a => !cfg.hidden.includes(a.p));
+    const i = arr.findIndex(a => a.l.toLowerCase() > 'clin settings'); arr.splice(i < 0 ? arr.length : i, 0, SETTINGS_APP);
+    return arr;
+  };
+  function renderDrawer() {
+    $('#d-q').value = ''; drawList(''); $('#d-scroll').scrollTop = 0;
+  }
+  function drawList(q) {
+    const list = $('#d-list'), rail = $('#rail'); q = q.trim().toLowerCase();
+    let apps = visibleApps();
+    if (q) {
+      apps = apps.filter(a => a.l.toLowerCase().includes(q)).sort((a, b) => (b.l.toLowerCase().startsWith(q) - a.l.toLowerCase().startsWith(q)));
+      list.innerHTML = apps.length ? `<div class="grid4" style="margin-top:14px">${apps.map(a => tile(a, S.badges.has(a.p))).join('')}</div>` : `<div class="empty">No app matches “${esc(q)}”.<br>Try asking Clin-AI instead.</div>`;
+      rail.innerHTML = ''; return;
+    }
+    const groups = {};
+    apps.forEach(a => { let c = (a.l[0] || '#').toUpperCase(); if (!/[A-Z]/.test(c)) c = '#'; (groups[c] = groups[c] || []).push(a); });
+    const keys = Object.keys(groups).sort((a, b) => a === '#' ? 1 : b === '#' ? -1 : a.localeCompare(b));
+    list.innerHTML = keys.map(k => `<div class="sec" id="L-${k === '#' ? 'num' : k}">${k}</div><div class="grid4">${groups[k].map(a => tile(a, S.badges.has(a.p))).join('')}</div>`).join('');
+    rail.innerHTML = keys.map(k => `<span data-l="${k}">${k}</span>`).join('');
+  }
+  $('#d-q').addEventListener('input', e => drawList(e.target.value));
+  (function rail() {
+    const r = $('#rail'); let last = '';
+    const go = e => {
+      const t = e.touches ? e.touches[0] : e, el = document.elementFromPoint(t.clientX, t.clientY), s = el && el.closest && el.closest('[data-l]');
+      if (!s || s.dataset.l === last) return; last = s.dataset.l; buzz();
+      const tgt = $('#L-' + (last === '#' ? 'num' : last)); if (tgt) $('#d-scroll').scrollTop = tgt.offsetTop - 6;
+    };
+    r.addEventListener('touchstart', e => { last = ''; go(e); if (e.cancelable) e.preventDefault(); }, { passive: false });
+    r.addEventListener('touchmove', e => { go(e); if (e.cancelable) e.preventDefault(); }, { passive: false });
+    r.addEventListener('click', go);
+  })();
+
+  /* ================= quick settings & notifications ================= */
+  const TILES = [['wifi', 'Wi‑Fi', 'wifi', 0], ['bt', 'Bluetooth', 'bt', 0], ['torch', 'Torch', 'torch', 1], ['rotate', 'Auto‑rotate', 'rotate', 1], ['dnd', 'Do Not Disturb', 'moon', 1], ['airplane', 'Airplane', 'plane', 0]];
+  function renderTiles() {
+    $('#tiles').innerHTML = TILES.map(([k, name, ic]) => `<button class="tile ${S.tg[k] ? 'on' : ''}" data-tg="${k}"><div class="tr"><span class="ti">${ico(ic)}</span><span class="sw"></span></div><span class="nm">${name}</span></button>`).join('');
+  }
+  function setBright(pct) {
+    pct = Math.max(1, Math.min(100, Math.round(pct)));
+    $('#b-val').textContent = pct + '%'; $('#b-fill').style.width = pct + '%'; $('#b-knob').style.left = pct + '%';
+    return pct;
+  }
+  (function slider() {
+    const tr = $('#track'); let drag = false, lastSend = 0, v = 50;
+    const at = e => { const r = tr.getBoundingClientRect(); return (e.clientX - r.left) / r.width * 100; };
+    tr.addEventListener('pointerdown', e => {
+      if (!S.bright.canWrite) { toast('Allow “Modify system settings” to control brightness'); N.setBrightness(50); return; }
+      drag = true; tr.setPointerCapture(e.pointerId); v = setBright(at(e)); N.setBrightness(v); lastSend = Date.now();
+    });
+    tr.addEventListener('pointermove', e => { if (!drag) return; v = setBright(at(e)); if (Date.now() - lastSend > 90) { N.setBrightness(v); lastSend = Date.now(); } });
+    const end = () => { if (drag) { drag = false; N.setBrightness(v); buzz(); } };
+    tr.addEventListener('pointerup', end); tr.addEventListener('pointercancel', end);
+  })();
+
+  function noteHTML(n) {
+    return `<div class="note" data-k="${esc(n.key)}" data-c="${n.clearable ? 1 : 0}"><span class="ni">${iconHTML(appFor(n))}</span><div class="nb"><div class="nh"><b>${esc(n.app)}</b><time>${fmtClock(n.time)}</time></div>${n.title ? `<div class="t1">${esc(n.title)}</div>` : ''}${n.text ? `<div class="t2">${esc(n.text)}</div>` : ''}</div></div>`;
+  }
+  function renderNotifs() {
+    const el = $('#notifs');
+    $('#clear-all').style.display = S.notifs.length ? '' : 'none';
+    if (N.real && !S.access) {
+      el.innerHTML = `<div class="callout">See your real notifications here.<button data-act="notif-access">Grant notification access</button><small>On Android 13+ you may first need App info → ⋮ → “Allow restricted settings”, because this app is installed outside the Play Store.</small></div>`; return;
+    }
+    el.innerHTML = S.notifs.length ? S.notifs.map(noteHTML).join('') : `<div class="empty">All quiet.<br>No notifications.</div>`;
+  }
+  function renderPanel() {
+    loadState(); renderTiles(); renderNotifs(); renderSummary();
+    setBright(S.bright.pct);
+  }
+  $('#tiles').addEventListener('click', e => {
+    const b = e.target.closest('[data-tg]'); if (!b) return; const k = b.dataset.tg; buzz();
+    const direct = ['torch', 'rotate', 'dnd'].includes(k);
+    if (direct) { S.tg[k] = !S.tg[k]; b.classList.toggle('on', S.tg[k]); }
+    N.setToggle(k, direct ? !!S.tg[k] : !S.tg[k]);
+    setTimeout(() => { S.tg = N.getToggles(); renderTiles(); }, 450);
+  });
+  $('#clear-all').addEventListener('click', () => { S.notifs.forEach(n => N.dismissNotification(n.key)); S.notifs = []; renderNotifs(); renderSummary(); renderDock(); buzz(); });
+
+  // notification tap / swipe-to-dismiss
+  (function notes() {
+    const box = $('#notifs'); let sx = 0, sy = 0, el = null, dx = 0, mode = '';
+    box.addEventListener('touchstart', e => { el = e.target.closest('.note'); if (!el) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; mode = ''; el.style.transition = 'none'; }, { passive: true });
+    box.addEventListener('touchmove', e => {
+      if (!el) return; const x = e.touches[0].clientX - sx, y = e.touches[0].clientY - sy;
+      if (!mode && (Math.abs(x) > 10 || Math.abs(y) > 10)) mode = Math.abs(x) > Math.abs(y) * 1.4 ? 'h' : 'v';
+      if (mode === 'h' && el.dataset.c === '1') { dx = x; el.style.transform = `translateX(${x}px)`; el.style.opacity = String(1 - Math.min(Math.abs(x) / 320, .8)); }
+    }, { passive: true });
+    box.addEventListener('touchend', () => {
+      if (!el) return; const n = el; el = null; n.style.transition = '';
+      if (mode === 'h' && Math.abs(dx) > 110) { n.style.transform = `translateX(${dx > 0 ? 420 : -420}px)`; n.style.opacity = '0'; buzz(); const k = n.dataset.k; setTimeout(() => { N.dismissNotification(k); S.notifs = S.notifs.filter(x => x.key !== k); renderNotifs(); renderSummary(); renderDock(); }, 180); }
+      else { n.style.transform = ''; n.style.opacity = ''; }
+      if (mode) suppress();
+    });
+    box.addEventListener('click', e => { const n = e.target.closest('.note'); if (!n || sup) return; N.openNotification(n.dataset.k); closeAll(); });
+  })();
+
+  /* ================= agenda ================= */
+  function renderAgenda() {
+    S.events = N.getEvents(); const d = new Date(), now = Date.now();
+    let h = `<div class="eyebrow">${esc(d.toLocaleDateString(undefined, { weekday: 'long' }))}</div><div class="big">${esc(d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }))}</div>`;
+    if (S.events === null) h += `<div class="callout" style="margin-top:18px">Show today’s events from your calendar.<button data-act="cal-perm">Allow calendar access</button></div>`;
+    else if (!S.events.length) h += `<div class="empty">Nothing scheduled.<br>Enjoy the calm.</div>`;
+    else h += '<div style="margin-top:14px">' + S.events.map(e => `<div class="ev ${e.end < now ? 'past' : (e.begin <= now ? 'now' : '')}"><div class="tm">${e.allDay ? 'All day' : fmtClock(e.begin)}${e.allDay ? '' : `<small>${fmtClock(e.end)}</small>`}</div><div><div class="tt">${esc(e.title)}</div>${e.loc ? `<div class="lc">${esc(e.loc)}</div>` : ''}</div></div>`).join('') + '</div>';
+    if (S.roles.calendar) h += `<div class="chips" style="margin-top:22px"><button class="chip" data-act="open-cal">Open Calendar</button></div>`;
+    $('#ag-body').innerHTML = h; renderSummary();
+  }
+
+  /* ================= spotlight / Clin-AI ================= */
+  let aiSeq = 0, aiWait = null, ansHTML = '';
+  const aiCb = {};
+  function aiRaw(system, prompt, max) {
+    return new Promise(res => {
+      const id = 'r' + (++aiSeq); aiCb[id] = res;
+      setTimeout(() => { if (aiCb[id]) { delete aiCb[id]; res({ ok: false, error: 'Timed out' }); } }, 120000);
+      N.askAIRaw(id, system, prompt, max || 1500);
+    });
+  }
+  const matchApps = q => { q = q.toLowerCase(); return visibleApps().filter(a => a.l.toLowerCase().includes(q)).sort((a, b) => (b.l.toLowerCase().startsWith(q) - a.l.toLowerCase().startsWith(q))); };
+  function openSpot() { $('#s-q').value = ''; ansHTML = ''; aiWait = null; renderSpot(); setTimeout(() => $('#s-q').focus(), 380); }
+  function row(icon, title, sub, attrs) { return `<button class="row" ${attrs}><span class="ri">${icon}</span><span class="rt">${title}${sub ? `<small>${sub}</small>` : ''}</span></button>`; }
+  function renderSpot() {
+    const q = $('#s-q').value.trim(); let h = '';
+    if (!q && !ansHTML) {
+      h += `<div class="chips">${['What’s my day?', 'Battery', 'Weather', 'Open Settings'].map(t => `<button class="chip" data-ask="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
+      h += `<div class="hint">${N.hasAI() ? 'Ask anything. Clin-AI can see a summary of your day to help.' : 'Works offline for apps, maths and your day. Add an AI key in Profile › AI providers to chat freely.'}</div>`;
+    }
+    if (q) {
+      const apps = matchApps(q).slice(0, 5);
+      h += apps.map(a => row(iconHTML(a), esc(a.l), '', `data-p="${esc(a.p)}"`)).join('');
+      if (/^(clin\s*)?(settings?|layout|grid|notch|island|icon size|text size|display|spacing)/i.test(q) && !apps.some(a => a.p === SETTINGS_PKG)) h += row(ico('sliders'), 'Clin Settings', 'Layout, icons, text, notch &amp; island', 'data-act="clinset"');
+      const c = calc(q); if (c !== null) h += row(ico('calc'), esc(c), 'Calculation', `data-copy="${esc(c)}"`);
+      h += row(ico('sparkle'), 'Ask Clin-AI', esc(q), `data-ask="${esc(q)}"`);
+      h += row(ico('globe'), 'Search the web', esc(q), `data-web="${esc(q)}"`);
+    }
+    h += ansHTML;
+    $('#s-res').innerHTML = h;
+  }
+  $('#s-q').addEventListener('input', () => { ansHTML = ''; aiWait = null; renderSpot(); });
+  $('#s-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitSpot(); } });
+  function submitSpot() {
+    const q = $('#s-q').value.trim(); if (!q) return;
+    const top = matchApps(q)[0];
+    if (top && !q.includes(' ') && top.l.toLowerCase().startsWith(q.toLowerCase())) { launch(top.p); closeAll(); return; }
+    ask(q);
+  }
+  function calc(q) {
+    if (!/^[\d\s+\-*/().%^x×÷,]+$/.test(q) || !/\d/.test(q) || !/[+\-*/%^x×÷]/.test(q.replace(/^\s*-/, ''))) return null;
+    try {
+      const e = q.replace(/,/g, '').replace(/[x×]/g, '*').replace(/÷/g, '/').replace(/\^/g, '**').replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+      const v = Function('"use strict";return (' + e + ')')();
+      if (typeof v !== 'number' || !isFinite(v)) return null;
+      return '= ' + (Math.round(v * 1e10) / 1e10).toLocaleString(undefined, { maximumFractionDigits: 10 });
+    } catch (e) { return null; }
+  }
+  function say(t, err, meta) {
+    const via = meta && meta.via ? `<div class="via">via ${esc(meta.via)}${meta.fallback ? ' · fallback' : ''}</div>` : '';
+    ansHTML = `<div class="ans ${err ? 'err' : ''}"><span class="tag">Clin-AI</span>${esc(t).replace(/\n/g, '<br>')}${via}</div>`; renderSpot();
+  }
+  function localAnswer(q) {
+    const s = q.toLowerCase().trim(), d = new Date();
+    let m = s.match(/^(?:open|launch|start|go to)\s+(.+)$/);
+    if (m) { const a = matchApps(m[1])[0]; if (a) { launch(a.p); closeAll(); return `Opening ${a.l}.`; } return `I couldn’t find an app called “${m[1]}”.`; }
+    const c = calc(q); if (c !== null) return q + ' ' + c;
+    if (s.length < 40) {
+      if (/\btime\b/.test(s)) return `It’s ${fmtClock(d)}.`;
+      if (/\b(date|day is it|today)\b/.test(s) && !/(my day|agenda|schedule)/.test(s)) return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + '.';
+      if (/\bbattery\b/.test(s)) return S.battery.level >= 0 ? `Battery is at ${S.battery.level}%${S.battery.charging ? ' and charging' : ''}.` : 'I can’t read the battery here.';
+      if (/\bweather|temperature\b/.test(s)) return S.wx ? `${S.wx.temp}° ${cfg.f ? 'F' : 'C'}, ${wmo(S.wx.code)[1].toLowerCase()}.` : 'Allow location access in Profile to see local weather.';
+      if (/(my day|agenda|schedule|summary|notifications?|messages?|what.?s up)/.test(s)) { const p = summaryParts(); return p.length ? 'You have ' + p.join(', ') + '.' : 'Your day is calm. No messages, no meetings.'; }
+    }
+    return null;
+  }
+  function aiContext() {
+    const o = { now: new Date().toString() };
+    if (!cfg.ctx) return o;
+    o.battery = S.battery.level; if (S.wx) o.weather = `${S.wx.temp}° ${cfg.f ? 'F' : 'C'} ${wmo(S.wx.code)[1]}`;
+    o.events = (S.events || []).slice(0, 8).map(e => `${fmtClock(e.begin)} ${e.title}`);
+    o.notifications = S.notifs.slice(0, 8).map(n => `${n.app}: ${n.title} ${n.text}`.slice(0, 160));
+    return o;
+  }
+  function ask(q) {
+    const l = localAnswer(q); if (l) { say(l); return; }
+    if (!N.hasAI()) {
+      ansHTML = `<div class="ans"><span class="tag">Clin-AI</span>I can open apps, do quick maths and summarise your day offline. To chat about anything, add an AI key in Profile › AI providers.<div class="chips"><button class="chip" data-act="profile">Open Profile</button><button class="chip" data-web="${esc(q)}">Search the web</button></div></div>`;
+      renderSpot(); return;
+    }
+    const id = String(++aiSeq); aiWait = id;
+    aiCb[id] = r => { if (aiWait !== id) return; aiWait = null; if (r.ok) say(r.text, false, r); else say('Couldn’t reach the AI: ' + (r.error || 'unknown error'), true); };
+    ansHTML = `<div class="ans"><span class="tag">Clin-AI</span><span class="think"><i></i><i></i><i></i></span></div>`; renderSpot();
+    N.askAI(id, q, JSON.stringify(aiContext()));
+  }
+  window.__ai = function (id, json) {
+    const cb = aiCb[id]; delete aiCb[id]; if (!cb) return;
+    let r = {}; try { r = JSON.parse(json); } catch (e) {} cb(r);
+  };
+  $('#s-res').addEventListener('click', e => {
+    const a = e.target.closest('[data-p]'); if (a) { launch(a.dataset.p); closeAll(); return; }
+    const k = e.target.closest('[data-ask]'); if (k) { $('#s-q').value = k.dataset.ask; ask(k.dataset.ask); return; }
+    const w = e.target.closest('[data-web]'); if (w) { N.openUrl('https://www.google.com/search?q=' + encodeURIComponent(w.dataset.web)); return; }
+    const c = e.target.closest('[data-copy]'); if (c) { try { navigator.clipboard.writeText(c.dataset.copy.replace(/^=\s*/, '')); toast('Copied'); } catch (x) {} return; }
+    const t = e.target.closest('[data-act="profile"]'); if (t) { close('spot'); open('profile'); }
+  });
+
+  /* ================= profile ================= */
+  const TG = [
+    ['theme', 'Night ink', 'Light ink on dark paper'],
+    ['flash', 'E‑ink refresh flash', 'A quick panel‑refresh blink on big transitions'],
+    ['anim', 'Animated globe', 'Redraws a few frames a second, like an e‑ink panel'],
+    ['glance', 'Glance screen after sleep', 'Show the big clock when the screen turns back on'],
+    ['f', 'Fahrenheit', 'Use °F for weather'],
+    ['kb', 'E‑ink keyboard', 'Use Clin’s own keyboard in launcher fields'],
+    ['ctx', 'Share day context with Clin‑AI', 'Sends notification titles, events and battery with each question to your AI provider'],
+  ];
+  const val = k => k === 'theme' ? cfg.theme === 'night' : !!cfg[k];
+  function accessRow(act, title, sub, on) { return `<button class="it" data-act="${act}"><span class="lt">${title}<small>${sub}</small></span><span class="val">${on ? 'ON' : 'GRANT ›'}</span></button>`; }
+  function renderProfile() {
+    const hid = cfg.hidden.filter(p => S.byPkg[p]);
+    const real = N.real;
+    const aiList = N.listAIProfiles(), aiAct = aiList.find(p => p.active);
+    $('#pf-body').innerHTML = `
+      <div class="set"><label class="it col"><span class="lab">Your name</span><input type="text" id="pf-name" data-kb="name" data-cap="1" data-enter="done" inputmode="none" value="${esc(cfg.name)}" maxlength="24" autocomplete="off"></label>
+        <button class="it" data-act="clinset"><span class="lt">Clin Settings<small>Grid, icon size, text, spacing · notch &amp; island</small></span><span class="val">OPEN ›</span></button></div>
+      <div class="hd"><h3 style="font-size:.74rem">Look &amp; feel</h3></div>
+      <div class="set">${TG.slice(0, 6).map(([k, t, s]) => `<button class="it ${val(k) ? 'on' : ''}" data-set="${k}"><span class="lt">${t}<small>${s}</small></span><span class="sw"></span></button>`).join('')}</div>
+      <div class="hd"><h3 style="font-size:.74rem">Clin‑AI</h3></div>
+      <div class="set">
+        <button class="it" data-act="aikeys"><span class="lt">AI providers<small>${aiAct ? 'Active: ' + esc(aiAct.name) + ' · ' + esc(aiAct.model) : 'Add a key to chat with Clin‑AI and draw icons'}</small></span><span class="val">${aiList.length ? aiList.length + (aiList.length === 1 ? ' KEY' : ' KEYS') + ' ›' : 'ADD ›'}</span></button>
+        <button class="it ${val('ctx') ? 'on' : ''}" data-set="ctx"><span class="lt">${TG[6][1]}<small>${TG[6][2]}</small></span><span class="sw"></span></button>
+      </div>
+      <div class="hint" style="margin:-8px 4px 18px">Keys stay on this phone and are only sent to the provider you pick.</div>
+      <div class="hd"><h3 style="font-size:.74rem">Access</h3></div>
+      <div class="set">
+        <button class="it" data-act="home"><span class="lt">Make Clin the default home app<small>Opens Android’s “Home app” setting</small></span><span class="val">OPEN ›</span></button>
+        ${real ? accessRow('notif-access', 'Notification access', 'Real notifications &amp; badges', S.access) : ''}
+        ${real ? accessRow('cal-perm', 'Calendar', 'Today’s events in the agenda &amp; summary', N.hasPerm('calendar')) : ''}
+        ${real ? accessRow('loc-perm', 'Location (approximate)', 'Local weather on the glance screen', N.hasPerm('location')) : ''}
+        ${real ? accessRow('write-set', 'Modify system settings', 'Brightness slider &amp; auto‑rotate', S.bright.canWrite) : ''}
+        ${real ? `<button class="it" data-act="dnd-access"><span class="lt">Do Not Disturb access<small>Lets the DND tile switch it on and off</small></span><span class="val">OPEN ›</span></button>` : ''}
+      </div>
+      <div class="hd"><h3 style="font-size:.74rem">Icons</h3></div>
+      <div class="set"><button class="it" data-act="iconlist"><span class="lt">Icon studio<small>Paste SVG, pick a glyph, or let Claude draw your icons</small></span><span class="val">${Object.keys(ICONSET).length} CUSTOM ›</span></button></div>
+      <div class="hd"><h3 style="font-size:.74rem">Privacy</h3></div>
+      <div class="set">
+        <button class="it" data-act="hidepick"><span class="lt">Hide apps<small>Keep chosen apps out of home, drawer, search &amp; notifications</small></span><span class="val">${hid.length} ›</span></button>
+        <button class="it" data-act="vault"><span class="lt">Open vault<small>Where hidden apps live</small></span><span class="val">OPEN ›</span></button>
+        <button class="it" data-act="pin-menu"><span class="lt">Vault PIN<small>Ask for a 4-digit PIN before opening the vault</small></span><span class="val">${N.getPref('pin') ? 'ON' : 'SET ›'}</span></button>
+      </div>
+      <div class="about"><span class="bm-wrap lg" data-brand></span><div class="brand">Clinton Tech</div><div class="eyebrow">Personal Launcher</div><p>Designed &amp; built by Clinton Tech<br>v${esc(N.getVersion())}</p></div>`;
+    hydrateIcons($('#pf-body'));
+    $('#pf-name').addEventListener('change', e => { cfg.name = e.target.value.trim() || 'Clinton'; save(); renderGreeting(); });
+  }
+  $('#pf-body').addEventListener('click', e => {
+    const s = e.target.closest('[data-set]');
+    if (s) {
+      const k = s.dataset.set; buzz();
+      if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); }
+      save(); s.classList.toggle('on', val(k)); return;
+    }
+    const u = e.target.closest('[data-unhide]'); if (u) { cfg.hidden = cfg.hidden.filter(p => p !== u.dataset.unhide); save(); renderProfile(); renderHome(); return; }
+    const a = e.target.closest('[data-act]'); if (a) act(a.dataset.act);
+  });
+
+
+
+  /* ================= icon studio ================= */
+  const SYS_ONE = 'You draw minimalist monoline icons for an e-ink phone launcher. Reply with ONLY one <svg> element and nothing else (no markdown, no explanation). Rules: viewBox="0 0 24 24"; fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"; at most 6 shapes (path, circle, rect, line, polyline, ellipse); one colour only; no text, no gradients, no filters. Use a clear everyday metaphor for what the app does and never copy a company logo. Draw boldly and simply, keeping coordinates between 2 and 22.';
+  const SYS_BATCH = 'You draw minimalist monoline icons for an e-ink phone launcher. You get a JSON array of {p: package, l: app name}. Reply with ONLY a JSON object (no markdown) mapping every package name to one SVG string. Each SVG: viewBox="0 0 24 24"; fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"; at most 6 shapes (path, circle, rect, line, polyline, ellipse); one colour; no text, gradients or filters. Use a clear everyday metaphor for what each app does and never copy a company logo. Use single quotes for SVG attribute values so the JSON stays valid.';
+  const GLYPH_PICK = ['phone', 'message', 'mail', 'camera', 'image', 'video', 'music', 'phones', 'mic', 'play', 'globe', 'pin', 'car', 'cal', 'clock', 'notes', 'book', 'news', 'folder', 'calc', 'wallet', 'cart', 'bag', 'game', 'heart', 'shield', 'wrench', 'gear', 'home', 'user', 'send', 'insta', 'whatsapp', 'bell', 'sun', 'cloud', 'moon', 'star', 'bolt', 'sparkle', 'compass', 'search', 'wifi', 'bt', 'plane', 'lock', 'bot'];
+  let editP = null;
+
+  function iconTag(p) { const o = ICONSET[p]; return o ? (o.t === 'svg' ? (o.src === 'ai' ? 'Claude' : 'Custom') : o.t === 'glyph' ? 'Glyph' : 'Real') : (glyphFor(p, (S.byPkg[p] || {}).l) ? 'Auto' : 'Auto'); }
+
+  function renderIconList() { $('#il-q').value = ''; ilList(''); }
+  function ilList(q) {
+    q = q.trim().toLowerCase();
+    const apps = S.apps.filter(a => !cfg.hidden.includes(a.p) && (!q || a.l.toLowerCase().includes(q)));
+    const n = Object.keys(ICONSET).length;
+    const todo = S.apps.filter(a => !cfg.hidden.includes(a.p) && !ICONSET[a.p] && !glyphFor(a.p, a.l)).length;
+    $('#il-body').innerHTML =
+      `<div class="il-actions"><button class="chip" data-il="smart">✦ Smart redraw${todo ? ' · ' + todo : ''}</button><button class="chip" data-il="export">Export pack</button><button class="chip" data-il="import">Import</button>${n ? '<button class="chip" data-il="reset">Reset all</button>' : ''}</div>` +
+      `<div class="bar-prog" id="il-prog"><i></i></div><div class="il-status" id="il-status">${n} custom icon${n === 1 ? '' : 's'} · ${todo} app${todo === 1 ? '' : 's'} without a line icon</div>` +
+      (apps.map(a => `<button class="row" data-ilp="${esc(a.p)}"><span class="ri">${iconHTML(a)}</span><span class="rt">${esc(a.l)}</span><span class="tag2">${iconTag(a.p)}</span></button>`).join('') || `<div class="empty">No app matches “${esc(q)}”.</div>`);
+  }
+  $('#il-q').addEventListener('input', e => ilList(e.target.value));
+  const ilStatus = t => { const el = $('#il-status'); if (el) el.textContent = t; };
+  let smartBusy = false;
+  async function smartRedraw() {
+    if (smartBusy) return;
+    if (!N.hasAI()) { toast('Add an AI key in Profile › AI providers first'); return; }
+    const todo = S.apps.filter(a => !cfg.hidden.includes(a.p) && !ICONSET[a.p] && !glyphFor(a.p, a.l));
+    if (!todo.length) { toast('Every app already has a line icon'); return; }
+    smartBusy = true; const prog = $('#il-prog'); if (prog) prog.style.display = 'block';
+    let done = 0, got = 0, err = '';
+    for (let i = 0; i < todo.length; i += 8) {
+      const batch = todo.slice(i, i + 8); ilStatus(`Drawing ${Math.min(i + 8, todo.length)} of ${todo.length}…`);
+      const r = await aiRaw(SYS_BATCH, JSON.stringify(batch.map(a => ({ p: a.p, l: a.l }))), 4000);
+      if (!r.ok) { err = r.error; break; }
+      try {
+        const m = r.text.match(/\{[\s\S]*\}/); const obj = JSON.parse(m ? m[0] : r.text);
+        batch.forEach(a => { const clean = svgSafe(obj[a.p]); if (clean) { ICONSET[a.p] = { t: 'svg', v: clean, src: 'ai' }; got++; } });
+      } catch (e) { err = 'The AI’s reply could not be read'; }
+      done += batch.length; saveIcons(); rerenderIcons();
+      const bar = $('#il-prog i'); if (bar) bar.style.width = Math.round(done / todo.length * 100) + '%';
+    }
+    smartBusy = false; const pr = $('#il-prog'); if (pr) pr.style.display = 'none';
+    ilStatus(err ? `Stopped: ${err}` : `Done · ${got} icon${got === 1 ? '' : 's'} drawn`); toast(err ? 'Smart redraw stopped' : `Drew ${got} icons`); buzz();
+  }
+  $('#il-body').addEventListener('click', e => {
+    const r = e.target.closest('[data-ilp]'); if (r) { openEditor(r.dataset.ilp); return; }
+    const b = e.target.closest('[data-il]'); if (!b) return; buzz();
+    switch (b.dataset.il) {
+      case 'smart': smartRedraw(); break;
+      case 'export': N.setClipboard(JSON.stringify({ clin: 1, icons: ICONSET })); toast('Icon pack copied to clipboard'); break;
+      case 'import': {
+        let n = 0;
+        try {
+          const j = JSON.parse(N.getClipboard ? N.getClipboard() : '{}'); const src = j.icons || {};
+          Object.keys(src).forEach(p => { const o = src[p]; if (!o) return; if (o.t === 'svg') { const c = svgSafe(o.v); if (c) { ICONSET[p] = { t: 'svg', v: c, src: o.src }; n++; } } else if (o.t === 'glyph' && window.ICONS[o.v]) { ICONSET[p] = { t: 'glyph', v: o.v }; n++; } else if (o.t === 'real') { ICONSET[p] = { t: 'real' }; n++; } });
+        } catch (x) {}
+        if (n) { saveIcons(); rerenderIcons(); } toast(n ? `Imported ${n} icons` : 'No icon pack found on the clipboard'); break;
+      }
+      case 'reset': ICONSET = {}; saveIcons(); rerenderIcons(); toast('All icons reset'); break;
+    }
+  });
+
+  function openEditor(p) { editP = p; open('iconed'); }
+  function edPrev() {
+    const a = S.byPkg[editP]; if (!a) return;
+    const o = ICONSET[editP];
+    $('#ie-prev').innerHTML = `<div class="big-ico">${iconHTML(a)}</div><div class="col"><b>${esc(a.l)}</b><small>${o ? (o.t === 'svg' ? (o.src === 'ai' ? 'Drawn by Claude' : 'Custom SVG') : o.t === 'glyph' ? 'Glyph · ' + o.v : 'Real app icon') : 'Automatic'}</small></div><div class="sm-ico">${iconHTML(a)}</div>`;
+    $$('#ie-body [data-gl]').forEach(b => b.classList.toggle('on', !!o && o.t === 'glyph' && o.v === b.dataset.gl));
+  }
+  function renderEditor() {
+    const a = S.byPkg[editP]; if (!a) return; $('#ie-title').textContent = 'Icon · ' + a.l;
+    const o = ICONSET[editP];
+    $('#ie-body').innerHTML = `
+      <div class="ie-prev" id="ie-prev"></div>
+      <div class="chips"><button class="chip" data-ie="auto">Automatic</button><button class="chip" data-ie="real">Real app icon</button></div>
+      <div class="hd"><h3 style="font-size:.74rem">Built-in glyphs</h3></div>
+      <div class="glyphs">${GLYPH_PICK.map(k => `<button data-gl="${k}" aria-label="${k}">${k === 'cal' ? calIcon() : ico(k)}</button>`).join('')}</div>
+      <div class="hd" style="margin-top:22px"><h3 style="font-size:.74rem">SVG code</h3></div>
+      <div class="set"><label class="it col"><span class="lab">Paste an &lt;svg&gt; or just its shapes</span><textarea id="ie-code" data-kb="code" inputmode="none" rows="6" spellcheck="false" placeholder="&lt;svg viewBox=&quot;0 0 24 24&quot;&gt;…&lt;/svg&gt;"></textarea></label></div>
+      <div class="chips"><button class="chip" data-ie="paste">Paste</button><button class="chip" data-ie="apply">Apply SVG</button></div>
+      <div class="hd" style="margin-top:22px"><h3 style="font-size:.74rem">Draw with Claude</h3></div>
+      <div class="set"><label class="it col"><span class="lab">Style hint (optional)</span><input type="text" id="ie-hint" data-kb="hint" data-enter="done" inputmode="none" placeholder="e.g. tiny rocket, bold, rounded" autocomplete="off"></label></div>
+      <div class="chips"><button class="chip" data-ie="ai">✦ Draw icon</button></div>
+      <div class="il-status" id="ie-status">${N.hasAI() ? 'Uses your active AI key · sends the app name only.' : 'Add an AI key in Profile › AI providers to enable drawing.'}</div>`;
+    edPrev();
+  }
+  $('#ie-body').addEventListener('click', async e => {
+    const g = e.target.closest('[data-gl]');
+    if (g) { ICONSET[editP] = { t: 'glyph', v: g.dataset.gl }; saveIcons(); edPrev(); rerenderIcons(); buzz(); return; }
+    const b = e.target.closest('[data-ie]'); if (!b) return; buzz(); const st = $('#ie-status');
+    switch (b.dataset.ie) {
+      case 'auto': delete ICONSET[editP]; saveIcons(); edPrev(); rerenderIcons(); break;
+      case 'real': ICONSET[editP] = { t: 'real' }; saveIcons(); edPrev(); rerenderIcons(); break;
+      case 'paste': { let c = ''; try { c = N.getClipboard(); } catch (x) {} if (c) { $('#ie-code').value = c; st.textContent = 'Pasted · tap Apply SVG'; } else st.textContent = 'Clipboard is empty'; break; }
+      case 'apply': {
+        const clean = svgSafe($('#ie-code').value);
+        if (!clean) { st.textContent = 'That doesn’t look like a valid SVG. Only simple shapes are allowed.'; break; }
+        ICONSET[editP] = { t: 'svg', v: clean, src: 'user' }; saveIcons(); edPrev(); rerenderIcons(); st.textContent = 'Applied'; if (window.Kb) Kb.hide(); break;
+      }
+      case 'ai': {
+        if (!N.hasAI()) { st.textContent = 'Add an AI key in Profile › AI providers first.'; break; }
+        const a = S.byPkg[editP], hint = $('#ie-hint').value.trim(); if (window.Kb) Kb.hide(); st.textContent = 'Drawing…'; b.disabled = true;
+        const r = await aiRaw(SYS_ONE, `App: ${a.l} (${a.p}). Style hint: ${hint || 'none'}.`, 1200); b.disabled = false;
+        if (!r.ok) { st.textContent = 'Couldn’t reach the AI: ' + r.error; break; }
+        const clean = svgSafe(r.text); if (!clean) { st.textContent = 'The drawing could not be used. Try again.'; break; }
+        ICONSET[editP] = { t: 'svg', v: clean, src: 'ai' }; saveIcons(); edPrev(); rerenderIcons(); st.textContent = 'Done · tap Draw again for another take'; break;
+      }
+    }
+  });
+
+  /* ================= hidden apps: picker, vault, PIN ================= */
+  function renderHidePick() { $('#hp-q').value = ''; hpList(''); }
+  function hpList(q) {
+    q = q.trim().toLowerCase(); const apps = S.apps.filter(a => !q || a.l.toLowerCase().includes(q));
+    $('#hp-list').innerHTML = (apps.map(a => `<button class="row ${cfg.hidden.includes(a.p) ? 'on' : ''}" data-hp="${esc(a.p)}"><span class="ri">${iconHTML(a)}</span><span class="rt">${esc(a.l)}</span><span class="sw"></span></button>`).join('')) || `<div class="empty">No app matches “${esc(q)}”.</div>`;
+  }
+  $('#hp-q').addEventListener('input', e => hpList(e.target.value));
+  $('#hp-list').addEventListener('click', e => {
+    const r = e.target.closest('[data-hp]'); if (!r) return; const p = r.dataset.hp; buzz();
+    if (cfg.hidden.includes(p)) cfg.hidden = cfg.hidden.filter(x => x !== p); else { cfg.hidden.push(p); S.notifs = S.notifs.filter(n => n.pkg !== p); }
+    save(); r.classList.toggle('on', cfg.hidden.includes(p)); S.badges = new Set(S.notifs.map(n => n.pkg)); renderHome(); renderDock();
+    if (stack.includes('drawer')) drawList($('#d-q').value); if (stack.includes('vault')) renderVault(); if (stack.includes('profile')) renderProfile();
+  });
+  function renderVault() {
+    const hid = cfg.hidden.map(p => S.byPkg[p]).filter(Boolean);
+    $('#vt-title').textContent = 'Vault · ' + hid.length + ' hidden';
+    $('#vt-body').innerHTML = hid.length
+      ? `<div class="grid4" style="margin-top:14px">${hid.map(a => tile(a, false)).join('')}</div><div class="hint" style="margin-top:22px">Long-press an app to unhide it. Hidden apps stay out of home, the drawer, search and notifications.</div>`
+      : `<div class="empty">Nothing hidden yet.<br>Hide apps to keep them out of sight.</div><div class="chips" style="justify-content:center"><button class="chip" data-act="hidepick">Choose apps to hide</button></div>`;
+  }
+  async function hashPin(p) {
+    const str = 'clin.vault:' + p;
+    try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); }
+    catch (e) { let h = 5381; for (const c of str) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return 'x' + h; }
+  }
+  let pinCb = null, pinBuf = '';
+  $('#pin-pad').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-d="${d}">${d}</button>`).join('') + '<button class="ghost"></button><button data-d="0">0</button><button data-d="b" aria-label="Delete">⌫</button>';
+  function pinDots() { $('#pin-d').innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < pinBuf.length ? 'on' : ''}"></i>`).join(''); }
+  function askPin(title, cb) { pinCb = cb; pinBuf = ''; $('#pin-t').textContent = title; $('#pin-e').textContent = ''; pinDots(); open('pin'); }
+  function pinError(msg) { pinBuf = ''; pinDots(); $('#pin-e').textContent = msg || 'Wrong PIN'; buzz(); }
+  $('#pin-pad').addEventListener('click', e => {
+    const b = e.target.closest('[data-d]'); if (!b) return; buzz(); const d = b.dataset.d;
+    if (d === 'b') pinBuf = pinBuf.slice(0, -1); else if (pinBuf.length < 4) pinBuf += d;
+    pinDots(); $('#pin-e').textContent = '';
+    if (pinBuf.length === 4) { const v = pinBuf, cb = pinCb; setTimeout(() => cb && cb(v), 140); }
+  });
+  function setPinFlow() {
+    askPin('Choose a 4-digit PIN', p1 => askPin('Repeat the PIN', async p2 => {
+      if (p1 !== p2) { setPinFlow(); setTimeout(() => pinError('PINs did not match'), 50); return; }
+      N.setPref('pin', await hashPin(p1)); close('pin'); toast('Vault PIN set'); if (stack.includes('profile')) renderProfile();
+    }));
+  }
+  function showPinSheet() {
+    $('#sheet').innerHTML = `<div class="sh"><span class="ri" style="width:44px;height:44px">${ico('lock')}</span><div><b>Vault PIN</b><small>Protects the hidden-apps vault</small></div></div><button class="act" data-sa="pin-change"><span class="ic-wrap">${ico('lock')}</span>Change PIN</button><button class="act" data-sa="pin-remove"><span class="ic-wrap">${ico('trash')}</span>Remove PIN</button>`;
+    $('#sheet').dataset.p = ''; $('#scrim').classList.add('open'); $('#sheet').classList.add('open');
+  }
+  function openVault() {
+    if (N.getPref('pin') && !vaultOK) {
+      askPin('Enter vault PIN', async p => { if (await hashPin(p) === N.getPref('pin')) { vaultOK = true; close('pin'); open('vault'); } else pinError(); });
+    } else open('vault');
+  }
+
+  /* ================= AI providers ================= */
+  const PROVS = [
+    ['anthropic', 'Anthropic', 'claude-sonnet-5-5', 'sk-ant-…'],
+    ['openai', 'OpenAI', 'gpt-4o-mini', 'sk-…'],
+    ['gemini', 'Google Gemini', 'gemini-2.5-flash', 'AIza…'],
+    ['openrouter', 'OpenRouter', 'openrouter/auto', 'sk-or-…'],
+    ['groq', 'Groq', 'llama-3.3-70b-versatile', 'gsk_…'],
+    ['custom', 'Custom (OpenAI-compatible)', '', 'Key (optional for local servers)']
+  ];
+  const provOf = id => PROVS.find(p => p[0] === id) || PROVS[0];
+  const AK = { list: [], ed: null, delArm: 0, busy: false };
+
+  function refreshAIViews() {
+    if (stack.includes('aikeys')) renderAIKeys();
+    if (stack.includes('profile')) renderProfile();
+  }
+  function renderAIKeys() {
+    AK.list = N.listAIProfiles(); const fb = N.getPref('ai_fallback') === '1', n = AK.list.length;
+    const rows = AK.list.map((p, i) => `<div class="pf ${p.active ? 'act' : ''} ${p.enabled ? '' : 'off'}">
+      <button class="radb" data-ak="active" data-id="${esc(p.id)}" aria-label="Make ${esc(p.name)} the active key"><span class="rad"></span></button>
+      <button class="tx" data-ak="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}${p.active ? '<span class="tg">Active</span>' : ''}${p.enabled ? '' : '<span class="tg">Off</span>'}</b><small>${esc(provOf(p.provider)[1])} · ${esc(p.model)}</small><span class="mk">${esc(p.masked)}</span></button>
+      <div class="mv"><button data-ak="up" data-id="${esc(p.id)}" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>${ico('up')}</button><button data-ak="down" data-id="${esc(p.id)}" aria-label="Move down" ${i === n - 1 ? 'disabled' : ''}>${ico('down')}</button></div></div>`).join('');
+    $('#ak-body').innerHTML = `
+      ${n ? `<div class="pfl" id="ak-list">${rows}</div>` : `<div class="empty" style="padding:34px 20px 22px">No AI keys yet.<br>Add one to chat with Clin‑AI and let it draw icons.</div>`}
+      <div class="chips" style="margin-top:0"><button class="chip" data-ak="add">+ Add key</button></div>
+      <div class="hd" style="margin-top:18px"><h3 style="font-size:.74rem">Many keys</h3></div>
+      <div class="set"><button class="it ${fb ? 'on' : ''}" data-ak="fb"><span class="lt">Auto fallback<small>If the active key fails (401, 429, 5xx or a timeout), try the other enabled keys in this order. The answer says which one replied.</small></span><span class="sw"></span></button></div>
+      <div class="ak-note"><span class="ic-wrap">${ico('shield')}</span><span>Keys stay on this phone and are only sent to the provider you pick.</span></div>`;
+  }
+  $('#ak-body').addEventListener('click', e => {
+    const b = e.target.closest('[data-ak]'); if (!b) return; const id = b.dataset.id; buzz();
+    switch (b.dataset.ak) {
+      case 'add': openAIEdit(null); break;
+      case 'edit': openAIEdit(id); break;
+      case 'active': { const r = N.setActiveAIProfile(id); if (r.ok) { const p = N.listAIProfiles().find(x => x.id === id); toast('Active: ' + (p ? p.name : 'key')); } refreshAIViews(); break; }
+      case 'up': N.moveAIProfile(id, -1); refreshAIViews(); break;
+      case 'down': N.moveAIProfile(id, 1); refreshAIViews(); break;
+      case 'fb': N.setPref('ai_fallback', N.getPref('ai_fallback') === '1' ? '0' : '1'); renderAIKeys(); break;
+    }
+  });
+
+  function openAIEdit(id) {
+    const p = id ? N.listAIProfiles().find(x => x.id === id) : null;
+    AK.ed = p ? { id: p.id, name: p.name, provider: p.provider, model: p.model, baseUrl: p.baseUrl, enabled: p.enabled, masked: p.masked }
+      : { id: null, name: '', provider: 'anthropic', model: PROVS[0][2], baseUrl: '', enabled: true, masked: '' };
+    AK.delArm = 0; open('aiedit');
+  }
+  function renderAIEdit() {
+    const d = AK.ed; if (!d) return; $('#ae-title').textContent = d.id ? 'Edit key' : 'New key';
+    $('#ae-body').innerHTML = `
+      <div class="set">
+        <label class="it col"><span class="lab">Name</span><input type="text" id="ae-name" data-kb="name" data-cap="1" data-enter="done" inputmode="none" value="${esc(d.name)}" placeholder="${esc(provOf(d.provider)[1])}" maxlength="40" autocomplete="off"></label>
+        <div class="it col"><span class="lab">Provider</span><div class="chips" id="ae-prov">${PROVS.map(p => `<button class="chip ${p[0] === d.provider ? 'on' : ''}" data-ae="prov" data-v="${p[0]}">${esc(p[0] === 'custom' ? 'Custom' : p[1])}</button>`).join('')}</div><small class="lab" style="margin:2px 0 0;letter-spacing:.1em;text-transform:none" id="ae-pnote">${d.provider === 'custom' ? 'Any OpenAI-compatible server (/v1/chat/completions).' : ''}</small></div>
+        <label class="it col"><span class="lab-row"><span class="lab">API key${d.id ? ' · empty keeps it' : ''}</span><button type="button" class="mini" data-ae="show" id="ae-show">Show</button></span><input type="password" class="mono" id="ae-key" data-kb="key" data-enter="done" inputmode="none" placeholder="${esc(d.id ? 'Saved ' + d.masked : provOf(d.provider)[3])}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label class="it col"><span class="lab">Model</span><input type="text" id="ae-model" data-kb="model" data-enter="done" inputmode="none" value="${esc(d.model)}" placeholder="model name" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label class="it col" id="ae-urlrow" style="${d.provider === 'custom' ? '' : 'display:none'}"><span class="lab">Base URL</span><input type="text" id="ae-url" data-kb="url" data-enter="done" inputmode="none" value="${esc(d.baseUrl)}" placeholder="https://api.example.com/v1" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <button class="it ${d.enabled ? 'on' : ''}" data-ae="enabled"><span class="lt">Enabled<small>Turn off to keep the key but skip it</small></span><span class="sw"></span></button>
+      </div>
+      <div class="btnrow"><button class="btn pri" data-ae="save">Save</button><button class="btn" data-ae="test" id="ae-test">Test</button>${d.id ? '<button class="btn dng" data-ae="del" id="ae-del">Delete</button>' : ''}</div>
+      <div class="test-st" id="ae-st">${d.id ? '' : 'Test saves the key first, then sends a tiny “reply OK” request.'}</div>
+      <div class="ak-note"><span class="ic-wrap">${ico('shield')}</span><span>Keys stay on this phone and are only sent to the provider you pick.</span></div>`;
+  }
+  const aeSt = (t, ok) => { const el = $('#ae-st'); if (el) { el.textContent = t; el.classList.toggle('ok', !!ok); } };
+  function aeDraft() {
+    const d = AK.ed; d.name = $('#ae-name').value.trim(); d.model = $('#ae-model').value.trim(); d.baseUrl = ($('#ae-url').value || '').trim(); return d;
+  }
+  /* Saves the form. The key is only sent when something is typed in the key field. Returns the id or null. */
+  function aeSave() {
+    const d = aeDraft(), key = $('#ae-key').value.trim();
+    if (!d.id && !key && d.provider !== 'custom') { aeSt('Paste your API key first.'); return null; }
+    const o = { name: d.name, provider: d.provider, model: d.model, baseUrl: d.provider === 'custom' ? d.baseUrl : '', enabled: d.enabled };
+    if (d.id) o.id = d.id; if (key) o.key = key;
+    const r = N.saveAIProfile(o);
+    if (!r.ok) { aeSt(r.error || 'Could not save'); return null; }
+    $('#ae-key').value = ''; const p = N.listAIProfiles().find(x => x.id === r.id);
+    if (p) { d.id = p.id; d.masked = p.masked; d.name = p.name; d.model = p.model; $('#ae-name').value = p.name; $('#ae-model').value = p.model; $('#ae-key').placeholder = 'Saved ' + p.masked; $('#ae-title').textContent = 'Edit key'; }
+    if (window.Kb) Kb.hide(); refreshAIViews(); return r.id;
+  }
+  $('#ae-body').addEventListener('click', e => {
+    const b = e.target.closest('[data-ae]'); if (!b) return; const d = AK.ed; buzz();
+    switch (b.dataset.ae) {
+      case 'prov': {
+        const dr = aeDraft(), old = provOf(dr.provider), pv = provOf(b.dataset.v);
+        if (!dr.model || dr.model === old[2]) $('#ae-model').value = pv[2];
+        dr.provider = pv[0]; $$('#ae-prov .chip').forEach(c => c.classList.toggle('on', c.dataset.v === pv[0]));
+        $('#ae-urlrow').style.display = pv[0] === 'custom' ? '' : 'none';
+        $('#ae-name').placeholder = pv[1]; $('#ae-pnote').textContent = pv[0] === 'custom' ? 'Any OpenAI-compatible server (/v1/chat/completions).' : '';
+        if (!d.id) $('#ae-key').placeholder = pv[3]; break;
+      }
+      case 'show': { const k = $('#ae-key'), on = k.type === 'password'; k.type = on ? 'text' : 'password'; b.textContent = on ? 'Hide' : 'Show'; break; }
+      case 'enabled': d.enabled = !d.enabled; b.classList.toggle('on', d.enabled); break;
+      case 'save': { const id = aeSave(); if (id) { toast('Saved'); close('aiedit'); } break; }
+      case 'test': {
+        if (AK.busy) return; const id = aeSave(); if (!id) return;
+        AK.busy = true; b.disabled = true; aeSt('Testing…');
+        const cb = 't' + (++aiSeq); let fin = false;
+        const done = r => {
+          if (fin) return; fin = true; AK.busy = false; const t = $('#ae-test'); if (t) t.disabled = false;
+          if (r.ok) aeSt('Works · ' + (r.ms ? r.ms + ' ms · ' : '') + 'replied “' + String(r.text || 'OK').slice(0, 24) + '”', true);
+          else aeSt('Failed · ' + (r.error || 'unknown error'));
+          if (!$('#ae-del') && stack.includes('aiedit')) { const row = $('.btnrow'); if (row) row.insertAdjacentHTML('beforeend', '<button class="btn dng" data-ae="del" id="ae-del">Delete</button>'); }
+        };
+        aiCb[cb] = done; setTimeout(() => { if (aiCb[cb]) { delete aiCb[cb]; done({ ok: false, error: 'Timed out' }); } }, 40000);
+        N.testAIProfile(cb, id); break;
+      }
+      case 'del': {
+        if (!AK.delArm) { AK.delArm = 1; b.textContent = 'Tap again to delete'; setTimeout(() => { AK.delArm = 0; const x = $('#ae-del'); if (x) x.textContent = 'Delete'; }, 3000); break; }
+        const r = N.deleteAIProfile(d.id); if (r.ok) { toast('Key deleted'); close('aiedit'); refreshAIViews(); } break;
+      }
+    }
+  });
+
+  /* ================= Clin Settings: layout, icons, text ================= */
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  /* Picks columns, rows and icon size so that every pinned app fits as few pages as possible, at a readable size. */
+  function smartLayout() {
+    const pg = $('#pages'), fs = 16 * (cfg.ui.text / 100);
+    const W = pg.clientWidth - 44, H = pg.clientHeight - ($('#dots').childElementCount ? 0 : 18); // keep room for page dots
+    const n = Math.max(1, (cfg.pinned || []).filter(p => S.byPkg[p] && !cfg.hidden.includes(p)).length);
+    if (!(W > 120 && H > 120)) return { cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, pages: Math.ceil(n / 16) };
+    let best = null;
+    [40, 34].forEach(floor => { if (best) return; // readable first; only go smaller when nothing else fits
+      [4, 5, 6].forEach(cols => { for (let rows = 3; rows <= 7; rows++) {
+        const cw = W / cols, ch = H / rows, lblH = fs * 0.8 * 1.3;
+        const ic = Math.min(cw * 0.62, ch - lblH - 9 - 12, 64);
+        if (ic < floor) continue;
+        const per = cols * rows, pages = Math.ceil(n / per), empty = pages * per - n;
+        const score = pages * 1000 - Math.min(ic, 58) * 10 + empty;
+        if (!best || score < best.score) best = { score, cols, rows, ico: Math.round(ic), pages };
+      } });
+    });
+    if (!best) best = { cols: 4, rows: 3, ico: 40, pages: Math.ceil(n / 12) };
+    return { cols: best.cols, rows: best.rows, ico: best.ico, lbl: clamp(Math.round(best.ico / 50 * 100), 80, 110), rgap: 0, igap: clamp(Math.round(best.ico / 46 * 9), 6, 12), pages: best.pages };
+  }
+  const effLayout = () => cfg.ui.smart ? smartLayout() : { cols: cfg.ui.cols, rows: cfg.ui.rows, ico: cfg.ui.ico, lbl: cfg.ui.lbl, rgap: cfg.ui.rgap, igap: cfg.ui.igap };
+  /* Writes the CSS variables. A value equal to the stock look is removed, so defaults stay exactly as designed. */
+  function applyUI() {
+    const u = cfg.ui, r = document.documentElement.style;
+    const put = (k, v, def) => { if (String(v) === String(def)) r.removeProperty(k); else r.setProperty(k, v); };
+    r.fontSize = u.text === 100 ? '' : u.text + '%';
+    const L = effLayout();
+    put('--cols', L.cols, 4); put('--rows', L.rows, 4); put('--ico', L.ico + 'px', '46px');
+    put('--lbl', (0.8 * L.lbl / 100).toFixed(3) + 'rem', '0.800rem'); put('--rgap', L.rgap + 'px', '0px'); put('--igap', L.igap + 'px', '9px');
+    body.classList.toggle('nolbl', !u.labels);
+    put('--gs', (u.glance / 100).toFixed(2), '1.00'); // lock screen text & icon scale; padding is never touched
+    applyIsland(); return L;
+  }
+  function fitCheck(L) {
+    const pg = $('#pages'), H = pg.clientHeight, fs = 16 * (cfg.ui.text / 100);
+    const need = L.rows * (L.ico + (cfg.ui.labels ? fs * L.lbl / 100 * 0.8 * 1.3 : 0) + L.igap * (cfg.ui.labels ? 1 : 0) + L.rgap + 12);
+    return H > 0 && need > H + 2 ? 'Too tall for this screen: use fewer rows, smaller icons or less spacing.' : '';
+  }
+  const SL = [
+    ['ico', 'Icon size', 32, 72, 1, v => v + ' px', true],
+    ['lbl', 'Label size', 70, 130, 5, v => v + '%', true],
+    ['rgap', 'Row spacing', 0, 28, 1, v => v + ' px', true],
+    ['igap', 'Icon to label', 2, 16, 1, v => v + ' px', true],
+    ['text', 'Interface text', 90, 120, 5, v => v + '%', false],
+    ['glance', 'Lock screen width', 70, 100, 5, v => v + '%', false]
+  ];
+  const chipRow = (key, vals, labels, on, dis) => `<div class="seg">${vals.map((v, i) => `<button class="chip ${String(v) === String(on) ? 'on' : ''}" ${dis ? 'disabled' : ''} data-cs="set" data-k="${key}" data-v="${v}">${esc(labels ? labels[i] : v)}</button>`).join('')}</div>`;
+  const swRow = (k, t, s, on) => `<button class="it ${on ? 'on' : ''}" data-cs="tog" data-k="${k}"><span class="lt">${t}<small>${s}</small></span><span class="sw"></span></button>`;
+  function sliderHTML(k, label, min, max, step, fmt, smartDis) {
+    const L = effLayout(), v = (k === 'text' || !(k in L)) ? cfg.ui[k] : L[k], pct = (v - min) / (max - min) * 100;
+    return `<div class="sl ${smartDis && cfg.ui.smart ? 'dis' : ''}" data-sl="${k}" data-min="${min}" data-max="${max}" data-step="${step}"><div class="top"><span>${label}</span><span class="v">${fmt(v)}</span></div><div class="track"><div class="fill" style="width:${pct}%"></div><div class="knob" style="left:${pct}%"></div></div></div>`;
+  }
+  function csPreview() {
+    const L = effLayout(), pins = (cfg.pinned || []).filter(p => S.byPkg[p] && !cfg.hidden.includes(p));
+    const per = L.cols * L.rows, pages = Math.max(1, Math.ceil(pins.length / per)), warn = fitCheck(L);
+    const sample = pins.slice(0, L.cols * 2).map(p => tile(S.byPkg[p], false)).join('');
+    $('#cs-pv').innerHTML = `<div class="cs-pv-cap"><span>Preview</span><span>${L.cols} × ${L.rows} · ${L.ico}px</span></div><div class="page">${sample}</div>`;
+    $('#cs-meta').textContent = `${pins.length} app${pins.length === 1 ? '' : 's'} on home · ${per} per page · ${pages} page${pages === 1 ? '' : 's'}${warn ? '\n⚠ ' + warn : ''}`;
+    $('#cs-meta').style.whiteSpace = 'pre-line';
+  }
+  function renderClinSet() {
+    const u = cfg.ui, dis = u.smart, isIsl = u.isl === 'island';
+    $('#cs-body').innerHTML = `
+      <div class="cs-pv" id="cs-pv"></div><div class="cs-meta" id="cs-meta"></div>
+      <div class="hd"><h3 style="font-size:.74rem">Layout</h3></div>
+      <div class="set">
+        ${swRow('smart', 'Smart layout', 'Picks the grid, icon size and spacing that fit your apps and this screen. Updates as you add or hide apps.', u.smart)}
+        <div class="it col"><span class="lt">Columns</span>${chipRow('cols', [3, 4, 5, 6], null, u.cols, dis)}</div>
+        <div class="it col"><span class="lt">Rows</span>${chipRow('rows', [3, 4, 5, 6, 7], null, u.rows, dis)}</div>
+        <div class="it col"><span class="lt">Fit to my apps<small>Copies the smart suggestion into the controls so you can fine-tune it.</small></span><div class="seg"><button class="chip" data-cs="fit" ${dis ? 'disabled' : ''}>Suggest a layout</button></div></div>
+      </div>
+      <div class="hd"><h3 style="font-size:.74rem">Icons &amp; text</h3></div>
+      <div class="set">
+        ${SL.map(a => sliderHTML(...a)).join('')}
+        ${swRow('labels', 'App labels', 'Show names under icons', u.labels)}
+      </div>
+      <div class="chips"><button class="chip" data-cs="glance">Preview lock screen</button></div>
+      <div class="chips"><button class="chip" data-cs="reset">Reset layout &amp; text</button></div>
+      <div class="hd" style="margin-top:22px"><h3 style="font-size:.74rem">Notch &amp; island</h3></div>
+      <div class="set">
+        <div class="it col"><span class="lt">Style<small>Where new notifications pop up. Notch hangs from the top edge; island floats below it.</small></span>${chipRow('isl', ['off', 'notch', 'island'], ['Off', 'Notch', 'Island'], u.isl)}</div>
+        <div class="it col"><span class="lt">Size</span>${chipRow('islSize', ['s', 'm', 'l'], ['Small', 'Medium', 'Large'], u.islSize)}</div>
+        <div class="it col"><span class="lt">Animation</span>${chipRow('islAnim', ['pop', 'slide', 'ink'], ['Pop', 'Slide', 'E‑ink'], u.islAnim)}</div>
+        <div class="it col"><span class="lt">Stays for</span>${chipRow('islDur', [3, 5, 8], ['3 s', '5 s', '8 s'], u.islDur)}</div>
+        ${isIsl ? sliderHTML.apply(null, ['islY', 'Island height', -8, 24, 1, v => (v > 0 ? '+' : '') + v + ' px', false]) : ''}
+        ${swRow('islGreet', 'Greet on unlock', 'The island says good morning, afternoon or evening when you swipe up', u.islGreet)}
+        ${isIsl ? swRow('islRest', 'Resting pill', 'Keep a small pill on screen between notifications', u.islRest) : ''}
+      </div>
+      <div class="chips"><button class="chip" data-cs="try">▶ Try it</button></div>
+      <div class="hint" style="padding-top:2px">Pops up inside Clin while it is on screen. Android’s own banner for other apps is controlled in Android’s notification settings.</div>`;
+    csPreview();
+  }
+  function csChanged(rerender) {
+    save(); renderHome(); renderDock();
+    if (rerender) renderClinSet(); else csPreview();
+  }
+  $('#cs-body').addEventListener('click', e => {
+    const b = e.target.closest('[data-cs]'); if (!b) return; buzz(); const u = cfg.ui, k = b.dataset.k;
+    switch (b.dataset.cs) {
+      case 'set': { let v = b.dataset.v; if (!isNaN(+v) && v !== '') v = +v; u[k] = v; csChanged(true); if (k.startsWith('isl') && k !== 'islDur') setTimeout(() => previewIsl(), 80); break; }
+      case 'tog': u[k] = !u[k]; csChanged(true); if (k === 'islRest') applyIsland(); break;
+      case 'fit': { const L = smartLayout(); Object.assign(u, { cols: L.cols, rows: L.rows, ico: L.ico, lbl: L.lbl, rgap: L.rgap, igap: L.igap }); csChanged(true); toast(`Suggested ${L.cols} × ${L.rows} · ${L.ico}px icons`); break; }
+      case 'reset': Object.assign(u, { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, glance: 100 }); csChanged(true); fitHello(); toast('Layout reset'); break;
+      case 'try': previewIsl(); break;
+      case 'glance': showGlance(); break;
+    }
+  });
+  (function sliders() {
+    const box = $('#cs-body'); let cur = null;
+    const val = (sl, x) => {
+      const tr = $('.track', sl), r = tr.getBoundingClientRect(), min = +sl.dataset.min, max = +sl.dataset.max, st = +sl.dataset.step;
+      const p = clamp((x - r.left) / r.width, 0, 1); return clamp(Math.round((min + p * (max - min)) / st) * st, min, max);
+    };
+    const paint = (sl, v) => {
+      const min = +sl.dataset.min, max = +sl.dataset.max, pct = (v - min) / (max - min) * 100, def = SL.find(a => a[0] === sl.dataset.sl);
+      $('.fill', sl).style.width = pct + '%'; $('.knob', sl).style.left = pct + '%';
+      $('.v', sl).textContent = def ? def[5](v) : (v > 0 ? '+' : '') + v + ' px';
+    };
+    box.addEventListener('pointerdown', e => { const tr = e.target.closest('.sl .track'); if (!tr) return; cur = tr.closest('.sl'); if (cur.classList.contains('dis')) { cur = null; return; } tr.setPointerCapture(e.pointerId); move(e); });
+    const move = e => { if (!cur) return; const k = cur.dataset.sl, v = val(cur, e.clientX); if (cfg.ui[k] === v) return; cfg.ui[k] = v; paint(cur, v); save(); applyUI(); csPreview(); if (k === 'islY') applyIsland(); };
+    box.addEventListener('pointermove', move);
+    const end = () => { if (!cur) return; const k = cur.dataset.sl; cur = null; buzz(); renderHome(); if (k === 'text') { fitHello(); renderDock(); } if (k === 'islY') previewIsl(); };
+    box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  })();
+
+  /* ================= notch / island ================= */
+  const ISL = { cur: null, q: [], hideT: 0, seen: {}, down: null };
+  function applyIsland() {
+    const el = $('#island'), u = cfg.ui; if (!el) return;
+    el.dataset.mode = u.isl === 'notch' ? 'notch' : 'island'; el.dataset.size = u.islSize; el.dataset.anim = u.islAnim;
+    const st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 28;
+    el.style.setProperty('--isl-top', Math.max(4, st - 22 + u.islY) + 'px');
+    if (u.isl === 'off') { clearTimeout(ISL.hideT); ISL.cur = null; ISL.q = []; el.classList.remove('pop', 'rest'); }
+    else if (!ISL.cur) el.classList.toggle('rest', u.isl === 'island' && u.islRest);
+  }
+  function showIsland(it) {
+    const el = $('#island'); if (cfg.ui.isl === 'off' || document.hidden) return;
+    if (ISL.cur) { ISL.q.push(it); if (ISL.q.length > 5) ISL.q.shift(); $('#isl-n').textContent = '+' + ISL.q.length; return; }
+    applyIsland(); ISL.cur = it;
+    $('#isl-ic').innerHTML = it.icon; $('#isl-t').textContent = it.title; $('#isl-s').textContent = it.text || '';
+    $('#isl-n').textContent = ISL.q.length ? '+' + ISL.q.length : '';
+    el.classList.remove('rest'); void el.offsetWidth; el.classList.add('pop'); buzz();
+    clearTimeout(ISL.hideT); ISL.hideT = setTimeout(hideIsland, cfg.ui.islDur * 1000);
+  }
+  function hideIsland() {
+    const el = $('#island'); clearTimeout(ISL.hideT); if (!ISL.cur) return;
+    el.classList.remove('pop'); ISL.cur = null; el.classList.toggle('rest', cfg.ui.isl === 'island' && cfg.ui.islRest);
+    setTimeout(() => { if (!ISL.cur && ISL.q.length) showIsland(ISL.q.shift()); }, 520);
+  }
+  function greetIsland() {
+    const p = summaryParts();
+    showIsland({ kind: 'greet', icon: ico('sparkle'), title: greet() + ', ' + cfg.name, text: p.length ? p.join(' · ') : 'Your day is calm today' });
+  }
+  function previewIsl() {
+    if (cfg.ui.isl === 'off') { toast('Notch & island are off'); return; }
+    hideIsland(); ISL.q = [];
+    setTimeout(() => showIsland({ kind: 'demo', icon: ico('message'), title: 'Alice', text: 'Running 5 min late. On my way!' }), 120);
+  }
+  window.__notifPosted = function (json) {
+    let n; try { n = JSON.parse(json); } catch (e) { return; }
+    if (!n || cfg.hidden.includes(n.pkg)) return;
+    const sig = (n.key || '') + '|' + (n.text || ''), now = Date.now();
+    if (ISL.seen[sig] && now - ISL.seen[sig] < 3500) return; ISL.seen[sig] = now;
+    Object.keys(ISL.seen).forEach(k => { if (now - ISL.seen[k] > 20000) delete ISL.seen[k]; });
+    showIsland({ kind: 'note', key: n.key, icon: iconHTML(appFor(n)), title: n.title || n.app, text: n.title ? (n.app + ' · ' + (n.text || '')).replace(/ · $/, '') : n.text });
+  };
+  (function islandTouch() {
+    const el = $('#isl-in'); let y0 = 0, moved = 0;
+    el.addEventListener('pointerdown', e => { y0 = e.clientY; moved = 0; clearTimeout(ISL.hideT); el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', e => { moved = e.clientY - y0; });
+    el.addEventListener('pointerup', () => {
+      if (!ISL.cur) return; const it = ISL.cur;
+      if (moved < -18) { hideIsland(); return; }
+      if (Math.abs(moved) < 10) { hideIsland(); if (it.key) { N.openNotification(it.key); closeAll(); } return; }
+      ISL.hideT = setTimeout(hideIsland, 1800);
+    });
+    el.addEventListener('pointercancel', () => { if (ISL.cur) ISL.hideT = setTimeout(hideIsland, 1800); });
+  })();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { ISL.q = []; hideIsland(); } });
+
+  /* ================= actions ================= */
+  function act(a) {
+    switch (a) {
+      case 'notif-access': N.openSystem('notif_access'); break;
+      case 'cal-perm': N.requestPerm('calendar'); break;
+      case 'loc-perm': N.requestPerm('location'); break;
+      case 'write-set': N.openSystem('write_settings'); break;
+      case 'dnd-access': N.openSystem('dnd_access'); break;
+      case 'home': N.openSystem('home'); break;
+      case 'open-cal': if (S.roles.calendar) N.launch(S.roles.calendar); break;
+      case 'profile': close('spot'); open('profile'); break;
+      case 'vault': openVault(); break;
+      case 'hidepick': open('hidepick'); break;
+      case 'iconlist': open('iconlist'); break;
+      case 'aikeys': open('aikeys'); break;
+      case 'clinset': if (stack.includes('spot')) close('spot'); open('clinset'); break;
+      case 'pin-menu': if (!N.getPref('pin')) setPinFlow(); else showPinSheet(); break;
+    }
+  }
+  document.addEventListener('click', e => {
+    const c = e.target.closest('[data-close]'); if (c) { close(c.dataset.close); return; }
+    const o = e.target.closest('[data-open]'); if (o) { open(o.dataset.open); return; }
+    const a = e.target.closest('[data-act]'); if (a && !a.closest('#pf-body')) { act(a.dataset.act); return; }
+    const t = e.target.closest('.app[data-p]');
+    if (t && !sup) { launch(t.dataset.p); if (t.dataset.p !== SETTINGS_PKG) setTimeout(closeAll, 250); }
+  });
+  $('#open-spot').addEventListener('click', () => open('spot'));
+  $('#g-wt').addEventListener('click', () => { if (N.real && !N.hasPerm('location')) N.requestPerm('location'); });
+
+  /* ================= app sheet (long-press) ================= */
+  function showSheet(p) {
+    const a = S.byPkg[p]; if (!a) return; const pinned = (cfg.pinned || []).includes(p), hid = cfg.hidden.includes(p);
+    const act = (k, ic, t) => `<button class="act" data-sa="${k}"><span class="ic-wrap">${ico(ic)}</span>${t}</button>`;
+    $('#sheet').innerHTML = `<div class="sh"><span class="ri">${iconHTML(a)}</span><div><b>${esc(a.l)}</b><small>${esc(p)}</small></div></div>` +
+      act('open', 'arrowup', 'Open') + (hid ? '' : act('pin', 'pinplus', pinned ? 'Remove from home' : 'Add to home')) + (hid ? act('unhide', 'eyeoff', 'Unhide app') : act('hide', 'eyeoff', 'Hide app')) + act('icon', 'sparkle', 'Change icon') + act('info', 'info', 'App info') + act('del', 'trash', 'Uninstall');
+    $('#sheet').dataset.p = p; $('#scrim').classList.add('open'); $('#sheet').classList.add('open'); buzz();
+  }
+  function hideSheet() { $('#scrim').classList.remove('open'); $('#sheet').classList.remove('open'); }
+  $('#scrim').addEventListener('click', hideSheet);
+  $('#sheet').addEventListener('click', e => {
+    const b = e.target.closest('[data-sa]'); if (!b) return; const p = $('#sheet').dataset.p; hideSheet();
+    switch (b.dataset.sa) {
+      case 'open': N.launch(p); break;
+      case 'pin': cfg.pinned = cfg.pinned || []; if (cfg.pinned.includes(p)) cfg.pinned = cfg.pinned.filter(x => x !== p); else cfg.pinned.push(p); save(); renderHome(); toast(cfg.pinned.includes(p) ? 'Added to home' : 'Removed from home'); break;
+      case 'hide': cfg.hidden.push(p); save(); S.notifs = S.notifs.filter(n => n.pkg !== p); S.badges.delete(p); renderHome(); renderDock(); if (stack.includes('drawer')) drawList($('#d-q').value); toast('Hidden · find it in the vault'); break;
+      case 'unhide': cfg.hidden = cfg.hidden.filter(x => x !== p); save(); loadState(); renderHome(); renderDock(); if (stack.includes('vault')) renderVault(); toast('Unhidden'); break;
+      case 'pin-change': askPin('Current PIN', async v => { if (await hashPin(v) === N.getPref('pin')) setPinFlow(); else pinError(); }); break;
+      case 'pin-remove': askPin('Current PIN', async v => { if (await hashPin(v) === N.getPref('pin')) { N.setPref('pin', ''); close('pin'); toast('Vault PIN removed'); if (stack.includes('profile')) renderProfile(); } else pinError(); }); break;
+      case 'icon': openEditor(p); break;
+      case 'info': N.appInfo(p); break;
+      case 'del': N.uninstall(p); break;
+    }
+  });
+
+  /* ================= gestures ================= */
+  let sup = false, supT; const suppress = () => { sup = true; clearTimeout(supT); supT = setTimeout(() => sup = false, 420); };
+  (function longPress() {
+    let t, sx, sy;
+    document.addEventListener('touchstart', e => {
+      const a = e.target.closest('.app[data-p]'); if (!a) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+      clearTimeout(t); t = setTimeout(() => { suppress(); showSheet(a.dataset.p); }, 480);
+    }, { passive: true });
+    document.addEventListener('touchmove', e => { if (t && (Math.abs(e.touches[0].clientX - sx) > 10 || Math.abs(e.touches[0].clientY - sy) > 10)) { clearTimeout(t); t = 0; } }, { passive: true });
+    ['touchend', 'touchcancel'].forEach(ev => document.addEventListener(ev, () => { clearTimeout(t); t = 0; }, { passive: true }));
+    document.addEventListener('contextmenu', e => e.preventDefault());
+  })();
+
+  function swipe(el, h) {
+    let x0, y0, t0, ok = false;
+    el.addEventListener('touchstart', e => { if (e.touches.length !== 1) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); ok = !(h.skip && h.skip(e)); }, { passive: true });
+    el.addEventListener('touchend', e => {
+      if (!ok) return; ok = false; const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+      if (Math.abs(dy) < 70 || Math.abs(dy) < Math.abs(dx) * 1.6 || Date.now() - t0 > 800) return;
+      if (dy < 0 && h.up && (!h.upIf || h.upIf())) h.up(); else if (dy > 0 && h.down && (!h.downIf || h.downIf())) h.down();
+    }, { passive: true });
+  }
+  swipe($('#glance'), { up: hideGlance });
+  $('#g-foot').addEventListener('click', hideGlance);
+  swipe($('#home'), { up: () => open('drawer'), down: () => open('panel'), skip: e => !!e.target.closest('.dock') });
+  swipe($('#drawer'), { down: () => close('drawer'), downIf: () => $('#d-scroll').scrollTop <= 2 });
+  swipe($('#panel'), { up: () => close('panel'), upIf: () => { const s = $('#p-scroll'); return s.scrollHeight - s.clientHeight - s.scrollTop < 4; } });
+  swipe($('#agenda'), { down: () => close('agenda') });
+
+  /* ================= native callbacks ================= */
+  window.__back = function () { if ($('#sheet').classList.contains('open')) { hideSheet(); return true; } if (stack.length) { close(stack[stack.length - 1]); return true; } return true; };
+  window.__home = function () {
+    if (!$('#glance').classList.contains('gone')) return;
+    if (stack.length || $('#sheet').classList.contains('open')) { closeAll(); return; }
+    const p = $('#pages'); if (p.scrollLeft > 4) p.scrollTo({ left: 0, behavior: 'smooth' });
+  };
+  window.__screenOff = function () { if (cfg.glance) showGlance(); };
+  function refreshAll() {
+    loadState(); renderHome(); renderDock(); renderSummary(); renderGlance(); tickClock();
+    if (stack.includes('panel')) { renderTiles(); renderNotifs(); setBright(S.bright.pct); }
+    if (stack.includes('profile')) renderProfile(); if (stack.includes('agenda')) renderAgenda();
+    loadWeather();
+  }
+  window.__resume = function () { refreshAll(); };
+  let nt; window.__notifChanged = function () { clearTimeout(nt); nt = setTimeout(() => { S.notifs = vis(N.getNotifications()); S.access = N.hasNotifAccess(); S.badges = new Set(S.notifs.map(n => n.pkg)); renderHome(); renderDock(); renderSummary(); renderGlance(); if (stack.includes('panel')) renderNotifs(); }, 150); };
+  let at; window.__appsChanged = function () { clearTimeout(at); at = setTimeout(() => { loadApps(); renderHome(); if (stack.includes('drawer')) drawList($('#d-q').value); }, 500); };
+
+  /* ================= theme + boot ================= */
+  function applyTheme() {
+    document.documentElement.dataset.theme = cfg.theme; try { N.setNight(cfg.theme === 'night'); } catch (e) {}
+    if (window.Bg) Bg.redraw();
+  }
+  function boot() {
+    hydrateIcons(); body.classList.add('on-home', 'cover'); body.classList.toggle('noanim', !cfg.anim);
+    applyTheme(); loadApps(); loadState(); applyUI(); renderHome(); renderDock(); renderGlance(); tickClock();
+    const q = new URLSearchParams(location.search); // preview helpers
+    if (q.has('night')) { cfg.theme = 'night'; applyTheme(); }
+    if (q.has('nocover')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); }
+    if (q.get('open')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); open(q.get('open')); }
+    Bg.init(); loadWeather();
+    const sp = $('#splash');
+    if (q.has('nosplash')) sp.remove(); else { setTimeout(() => sp.classList.add('out'), 1800); setTimeout(() => sp.remove(), 2400); }
+    setInterval(tickClock, 1000);
+    setInterval(() => { S.battery = N.getBattery(); renderGlance(); }, 60000);
+    setInterval(() => { S.events = N.getEvents(); renderSummary(); }, 300000);
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(boot); else boot();
+})();
