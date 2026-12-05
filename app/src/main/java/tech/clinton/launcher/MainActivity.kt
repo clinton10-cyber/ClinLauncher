@@ -192,7 +192,7 @@ class MainActivity : Activity() {
     }
 
     /** Hide Android's own status bar (time, network, battery) so Clin's bar replaces it. */
-    fun setStatusHidden(h: Boolean) {
+    fun applyStatusHidden(h: Boolean) {
         statusHidden = h
         getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("csb", h).apply()
         applySystemUi()

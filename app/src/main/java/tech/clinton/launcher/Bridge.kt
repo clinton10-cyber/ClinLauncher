@@ -195,7 +195,7 @@ class Bridge(private val a: MainActivity) {
     }
 
     @JavascriptInterface
-    fun setStatusHidden(h: Boolean) { ui { a.setStatusHidden(h) } }
+    fun setStatusHidden(h: Boolean) { ui { a.applyStatusHidden(h) } }
 
     /** "wifi", "cell" or "none" for the custom status bar. */
     @JavascriptInterface
