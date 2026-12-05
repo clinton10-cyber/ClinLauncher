@@ -788,7 +788,7 @@
     ['openai', 'OpenAI', 'gpt-4o-mini', 'sk-…'],
     ['gemini', 'Google Gemini', 'gemini-2.5-flash', 'AIza…'],
     ['openrouter', 'OpenRouter', 'openrouter/auto', 'sk-or-…'],
-    ['groq', 'Groq', 'llama-3.3-70b-versatile', 'gsk_…'],
+    ['groq', 'Groq', 'llama-3.1-8b-instant', 'gsk_…'],
     ['custom', 'Custom (OpenAI-compatible)', '', 'Key (optional for local servers)']
   ];
   const provOf = id => PROVS.find(p => p[0] === id) || PROVS[0];

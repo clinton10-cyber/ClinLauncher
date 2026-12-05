@@ -29,7 +29,7 @@ Profile → **AI providers** holds as many keys as you like. Each profile has a 
 | OpenAI | `POST /v1/chat/completions` | `gpt-4o-mini` |
 | Google Gemini | `models/{model}:generateContent` (key in `x-goog-api-key` header) | `gemini-2.5-flash` |
 | OpenRouter | `/v1/chat/completions` | `openrouter/auto` |
-| Groq | `/openai/v1/chat/completions` (OpenAI-compatible) | `llama-3.3-70b-versatile` |
+| Groq | `/openai/v1/chat/completions` (OpenAI-compatible) | `llama-3.1-8b-instant` |
 | Custom (OpenAI-compatible) | your `https://…/v1` base URL + `/chat/completions` | you choose |
 
 Models are editable, so change defaults whenever a provider renames them.

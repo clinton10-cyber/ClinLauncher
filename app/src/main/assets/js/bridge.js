@@ -73,7 +73,7 @@
   if (q.get('oldkey')) { ls.api_key = q.get('oldkey'); if (q.get('oldmodel')) ls.model = q.get('oldmodel'); }
 
   /* ---- in-memory AI profiles (mirrors Bridge.kt; keys never leave this closure) ---- */
-  const PROV = { anthropic: ['Anthropic', 'claude-sonnet-5-5'], openai: ['OpenAI', 'gpt-4o-mini'], gemini: ['Google Gemini', 'gemini-2.5-flash'], openrouter: ['OpenRouter', 'openrouter/auto'], groq: ['Groq', 'llama-3.3-70b-versatile'], custom: ['Custom', ''] };
+  const PROV = { anthropic: ['Anthropic', 'claude-sonnet-5-5'], openai: ['OpenAI', 'gpt-4o-mini'], gemini: ['Google Gemini', 'gemini-2.5-flash'], openrouter: ['OpenRouter', 'openrouter/auto'], groq: ['Groq', 'llama-3.1-8b-instant'], custom: ['Custom', ''] };
   let aiList = [], aiActive = '', aiSeq = 0;
   const aiId = () => 'k' + (++aiSeq).toString(16).padStart(4, '0') + Math.random().toString(16).slice(2, 8);
   const maskKey = k => {
