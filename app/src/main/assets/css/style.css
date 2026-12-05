@@ -275,6 +275,14 @@ body.nolbl .app .lbl{display:none}
 .k.on{background:var(--ink);color:var(--paper)}
 .k.go{background:var(--ink);color:var(--paper);font-weight:700;font-size:.95rem}
 .k.dn,.kt button.dn{background:var(--ink)!important;color:var(--paper)!important}
+.ks{display:flex;gap:6px;height:38px;margin:0 0 7px}
+.sg{flex:1;min-width:0;border:1.4px solid var(--ink);border-radius:10px;font-family:var(--sans);font-size:1rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 8px;background:var(--paper);color:var(--ink)}
+.sg.e{border-color:transparent}
+.kt button.on{background:var(--ink);color:var(--paper)}
+.kclip{height:164px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:7px;touch-action:pan-y}
+.ci{flex:none;text-align:left;border:1.4px solid var(--ink);border-radius:10px;padding:10px 12px;font-family:var(--mono);font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--paper);color:var(--ink)}
+.ce{padding:18px;text-align:center;font-family:var(--mono);font-size:.66rem;letter-spacing:.14em;color:var(--ink2);text-transform:uppercase}
+.kcb .k{height:44px}
 body.kb .scroll::after{content:'';display:block;height:calc(var(--kbh,300px) + 16px)}
 
 /* ===== PIN + vault ===== */
@@ -459,6 +467,9 @@ body.kb .scroll::after{content:'';display:block;height:calc(var(--kbh,300px) + 1
 #csb{display:none;position:fixed;top:var(--rst,0px);left:0;right:0;height:24px;z-index:60;align-items:center;gap:12px;padding:0 22px;pointer-events:none;
   font-family:var(--mono);font-size:.72rem;letter-spacing:.14em;color:var(--ink)}
 body.csb #csb{display:flex}
+#csb::before{content:'';position:fixed;left:0;right:0;top:0;height:calc(var(--rst,0px) + 24px);background:inherit;z-index:-1}
+body[data-sbg=white] #csb{background:#fff;--ink:#000;--ink2:#555}
+body[data-sbg=black] #csb{background:#000;--ink:#fff;--ink2:#bbb}
 #csb .sp{flex:1}
 #csb-t{font-weight:700;letter-spacing:.18em}
 #csb-n{text-transform:uppercase;color:var(--ink2)}

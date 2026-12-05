@@ -9,8 +9,19 @@
   };
   const LBL = { shift: '⇧', bksp: '⌫', sym: '123', abc: 'ABC', more: '#+=', comma: ',', dot: '.', space: 'clinton tech' };
   let t = null, page = 'abc', shift = 0, startVal = '', lastShift = 0, rep = null, repT = null;
+  let clipOpen = false, clips = [], sugg = [];
+  const NOLEARN = { key: 1, url: 1, code: 1, model: 1 };          /* never learn from secret/technical fields */
+  const BASE = ('the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is are was were been has had did said each tell does set three want air play small end put home read hand port large spell add even land here must big high such follow act why ask men change went light kind off need house picture try again animal point mother world near build self earth father head stand own page should country found answer school grow study still learn plant cover food sun four between state keep eye never last let thought city tree cross farm hard start might story saw far sea draw left late run while press close night real life few north open seem together next white children begin got walk example ease paper group always music those both mark often letter until mile river car feet care second book carry took science eat room friend began idea fish mountain stop once base hear horse cut sure watch color face wood main enough plain girl usual young ready above ever red list though feel talk bird soon body dog family direct pose leave song measure door product black short numeral class wind question happen complete ship area half rock order fire south problem piece told knew pass since top whole king space heard best hour better true during hundred five remember step early hold west ground interest reach fast verb sing listen six table travel less morning ten simple several vowel toward war lay against pattern slow center love person money serve appear road map rain rule govern pull cold notice voice unit power town fine certain fly fall lead cry dark machine note wait plan figure star box noun field rest correct able pound done beauty drive stood contain front teach week final gave green oh quick develop ocean warm free minute strong special mind behind clear tail produce fact street inch multiply nothing course stay wheel full force blue object decide surface deep moon island foot system busy test record boat common gold possible plane stead dry wonder laugh thousand ago ran check game shape equate miss brought heat snow tire bring yes distant fill east paint language among settings weather battery camera messages calendar notes music clock phone contacts browser gallery calculator maps whatsapp email hello thanks please sorry tomorrow today tonight meeting reminder alarm timer flashlight wifi bluetooth brightness volume').split(' ');
+  let vocab = [], learned = {};
+  try { learned = JSON.parse(localStorage.getItem('kb.learn') || '{}') || {}; } catch (e) { learned = {}; }
+  function saveLearn() {
+    const ks = Object.keys(learned); if (ks.length > 300) ks.sort((a, b) => learned[a] - learned[b]).slice(0, ks.length - 300).forEach(k => delete learned[k]);
+    try { localStorage.setItem('kb.learn', JSON.stringify(learned)); } catch (e) {}
+  }
 
   const Kb = window.Kb = { enabled: () => true };
+  /* app.js hands over app names so they can be suggested */
+  Object.defineProperty(Kb, 'vocab', { set(a) { vocab = []; (a || []).forEach(n => String(n).split(/[^A-Za-z']+/).forEach(w => { if (w.length > 2) vocab.push(w.toLowerCase()); })); } });
 
   function keyHTML(k) {
     let cls = 'k', label = LBL[k] || k;
@@ -22,18 +33,68 @@
     return `<button class="${cls}" data-k="${k}">${label.replace(/&/, '&amp;').replace(/</, '&lt;')}</button>`;
   }
   function render() {
-    el.innerHTML = `<div class="kt"><span class="kbrand">Clinton Tech · Keyboard</span><button data-k="paste">PASTE</button><button data-k="hide" aria-label="Hide keyboard">${ico('down')}</button></div>` +
-      R[page].map(r => `<div class="kr">${r.map(keyHTML).join('')}</div>`).join('');
+    const body = clipOpen ? clipHTML() : R[page].map(r => `<div class="kr">${r.map(keyHTML).join('')}</div>`).join('');
+    el.innerHTML = `<div class="kt"><span class="kbrand">Clinton Tech · Keyboard</span><button data-k="clip"${clipOpen ? ' class="on"' : ''}>CLIP</button><button data-k="paste">PASTE</button><button data-k="hide" aria-label="Hide keyboard">${ico('down')}</button></div>` +
+      (clipOpen ? '' : `<div class="ks">${suggHTML()}</div>`) + body;
   }
+
+  /* ---- suggestions ---- */
+  const esc2 = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  function prefixInfo() {
+    if (!t) return { pre: '', start: 0 };
+    const pos = t.selectionStart == null ? t.value.length : t.selectionStart, m = t.value.slice(0, pos).match(/[A-Za-z']+$/);
+    return { pre: m ? m[0] : '', start: m ? pos - m[0].length : pos };
+  }
+  function computeSugg() {
+    const { pre } = prefixInfo(), low = pre.toLowerCase(), out = [];
+    const add = w => { if (w && out.indexOf(w) < 0 && w !== low && out.length < 3) out.push(w); };
+    if (!low) { Object.keys(learned).sort((a, b) => learned[b] - learned[a]).slice(0, 3).forEach(add); }
+    else {
+      Object.keys(learned).filter(w => w.startsWith(low)).sort((a, b) => learned[b] - learned[a]).forEach(add);
+      vocab.filter(w => w.startsWith(low)).forEach(add);
+      BASE.filter(w => w.startsWith(low)).sort((a, b) => a.length - b.length).forEach(add);
+    }
+    const cap = pre && pre[0] !== pre[0].toLowerCase();
+    sugg = out.map(w => cap ? w[0].toUpperCase() + w.slice(1) : w);
+  }
+  function suggHTML() {
+    computeSugg();
+    return [0, 1, 2].map(i => sugg[i] ? `<button class="sg" data-k="sg:${i}">${esc2(sugg[i])}</button>` : '<span class="sg e"></span>').join('');
+  }
+  function refreshSugg() { const s = el.querySelector('.ks'); if (s && !clipOpen) s.innerHTML = suggHTML(); }
+  function applySugg(i) {
+    const w = sugg[i]; if (!w || !t) return; const { start } = prefixInfo(), pos = t.selectionStart == null ? t.value.length : t.selectionStart;
+    t.setRangeText(w + ' ', start, pos, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); learn(w); refreshSugg();
+  }
+  function learn(w) {
+    if (!t || NOLEARN[t.dataset.kb]) return; w = String(w).toLowerCase().replace(/^'+|'+$/g, '');
+    if (w.length < 3 || w.length > 24) return; learned[w] = (learned[w] || 0) + 1; saveLearn();
+  }
+  function learnPrev() { /* called right after a separator was typed */
+    if (!t) return; const pos = t.selectionStart == null ? t.value.length : t.selectionStart, m = t.value.slice(0, pos - 1).match(/[A-Za-z']+$/); if (m) learn(m[0]);
+  }
+
+  /* ---- clipboard history (memory only, never written to disk: it can hold keys and passwords) ---- */
+  function pullClip() {
+    let c = ''; try { c = Native.getClipboard ? Native.getClipboard() : ''; } catch (e) {}
+    c = String(c || '').trim(); if (!c || c.length > 4000) return;
+    clips = [c].concat(clips.filter(x => x !== c)).slice(0, 8);
+  }
+  function clipHTML() {
+    pullClip();
+    const items = clips.length ? clips.map((c, i) => `<button class="ci" data-k="ci:${i}">${esc2(c.replace(/\s+/g, ' ').slice(0, 90))}</button>`).join('') : '<div class="ce">Nothing copied yet</div>';
+    return `<div class="kclip">${items}</div><div class="kr kcb"><button class="k fn" data-k="clipback">ABC</button><button class="k fn" data-k="clipclear">CLEAR</button></div>`;
+  }
+  function setClipOpen(v) { clipOpen = v; render(); document.documentElement.style.setProperty('--kbh', el.offsetHeight + 'px'); }
 
   function insert(s) {
     if (!t) return; const a = t.selectionStart == null ? t.value.length : t.selectionStart, b = t.selectionEnd == null ? a : t.selectionEnd;
-    t.setRangeText(s, a, b, 'end'); t.dispatchEvent(new Event('input', { bubbles: true }));
+    t.setRangeText(s, a, b, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); if (/^[ ,.\n]$/.test(s)) learnPrev(); refreshSugg();
   }
   function back() {
     if (!t) return; const a = t.selectionStart, b = t.selectionEnd;
     if (a !== b) t.setRangeText('', a, b, 'end'); else if (a > 0) t.setRangeText('', a - 1, a, 'end'); else return;
-    t.dispatchEvent(new Event('input', { bubbles: true }));
+    t.dispatchEvent(new Event('input', { bubbles: true })); refreshSugg();
   }
   function press(k) {
     try { Native.haptic(); } catch (e) {}
@@ -45,16 +106,21 @@
       case 'comma': insert(','); return;
       case 'dot': insert('.'); return;
       case 'hide': hide(); return;
+      case 'clip': setClipOpen(!clipOpen); return;
+      case 'clipback': setClipOpen(false); return;
+      case 'clipclear': clips = []; render(); return;
       case 'paste': { let c = ''; try { c = Native.getClipboard ? Native.getClipboard() : ''; } catch (e) {} if (c) insert(c.replace(/[\r\n]+/g, ' ').trim()); return; }
       case 'enter': { if (t && t.tagName === 'TEXTAREA') { insert('\n'); return; } const x = t; if (x) x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); hide(); return; }
       default:
+        if (k.startsWith('sg:')) { applySugg(+k.slice(3)); return; }
+        if (k.startsWith('ci:')) { const c = clips[+k.slice(3)]; if (c) { insert(c.replace(/[\r\n]+/g, ' ').trim()); setClipOpen(false); } return; }
         insert(page === 'abc' && shift ? k.toUpperCase() : k);
         if (page === 'abc' && shift === 1) { shift = 0; render(); }
     }
   }
 
   function show(inp) {
-    t = inp; startVal = inp.value; page = 'abc'; shift = inp.dataset.cap === '1' && !inp.value ? 1 : 0;
+    t = inp; startVal = inp.value; page = 'abc'; clipOpen = false; shift = inp.dataset.cap === '1' && !inp.value ? 1 : 0;
     render(); el.classList.add('open'); body.classList.add('kb');
     document.documentElement.style.setProperty('--kbh', el.offsetHeight + 'px');
     setTimeout(() => { try { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }, 120);

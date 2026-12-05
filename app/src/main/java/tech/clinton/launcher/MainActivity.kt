@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private var lastTop = 0
     private var lastBottom = 0
     var statusHidden = true
+    private var bridgeRef: Bridge? = null
     private val origin = "clin.local"
     private val iconCache = LruCache<String, ByteArray>(160)
     @Volatile private var otaPending = false
@@ -92,6 +93,7 @@ class MainActivity : Activity() {
         s.mediaPlaybackRequiresUserGesture = true
 
         val bridge = Bridge(this)
+        this.bridgeRef = bridge
         web.addJavascriptInterface(bridge, "ClinBridge")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
@@ -204,6 +206,8 @@ class MainActivity : Activity() {
         pushInsets()
     }
 
+    fun applyStatusBg() { applySystemUi() }
+
     fun setNight(n: Boolean) {
         night = n
         getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("night", n).apply()
@@ -215,9 +219,12 @@ class MainActivity : Activity() {
         var f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-        if (!night) {
-            f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        }
+        val sbg = getSharedPreferences("clin", Context.MODE_PRIVATE).getString("sbg", "auto")
+        if (!night) f = f or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        // dark icons on a white or paper bar, light icons on a black or night bar
+        val lightBar = when (sbg) { "white" -> true; "black" -> false; else -> !night }
+        if (lightBar) f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        window.statusBarColor = when (sbg) { "white" -> 0xFFFFFFFF.toInt(); "black" -> 0xFF000000.toInt(); else -> 0 }
         if (statusHidden) f = f or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         window.decorView.systemUiVisibility = f
         val bg = if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt()
@@ -255,6 +262,7 @@ class MainActivity : Activity() {
         ClinNotificationListener.onChange = null
         ClinNotificationListener.onPosted = null
         try { unregisterReceiver(systemReceiver) } catch (_: Exception) {}
+        try { bridgeRef?.releaseSpeaker() } catch (_: Throwable) {}
         web.destroy()
         super.onDestroy()
     }

@@ -129,9 +129,10 @@ class StatusOverlayService : Service() {
     private fun update() {
         val r = root ?: return
         val night = getSharedPreferences("clin", Context.MODE_PRIVATE).getBoolean("night", false)
-        val bg = if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt()
-        val ink = if (night) 0xFFEBE8DE.toInt() else 0xFF121212.toInt()
-        val ink2 = if (night) 0xFFA6A399.toInt() else 0xFF5A5852.toInt()
+        val sbg = getSharedPreferences("clin", Context.MODE_PRIVATE).getString("sbg", "auto")
+        val bg = when (sbg) { "white" -> 0xFFFFFFFF.toInt(); "black" -> 0xFF000000.toInt(); else -> if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt() }
+        val ink = when (sbg) { "white" -> 0xFF000000.toInt(); "black" -> 0xFFFFFFFF.toInt(); else -> if (night) 0xFFEBE8DE.toInt() else 0xFF121212.toInt() }
+        val ink2 = when (sbg) { "white" -> 0xFF555555.toInt(); "black" -> 0xFFBBBBBB.toInt(); else -> if (night) 0xFFA6A399.toInt() else 0xFF5A5852.toInt() }
         r.setBackgroundColor(bg)
         val c = java.util.Calendar.getInstance()
         tTime?.text = String.format("%02d:%02d", c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))

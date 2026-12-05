@@ -162,6 +162,32 @@ class Bridge(private val a: MainActivity) {
         ui { start(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))) }
     }
 
+    // ---- Voice: speaks AI answers through VoxSherpa (if installed) or the system voice ------------
+
+    private val speaker by lazy { Speaker(a) }
+
+    @JavascriptInterface
+    fun setVoiceEngine(pref: String) { ui { speaker.setPref(pref) } }
+
+    @JavascriptInterface
+    fun speak(text: String) { ui { speaker.speak(text) } }
+
+    @JavascriptInterface
+    fun stopSpeak() { ui { speaker.stop() } }
+
+    @JavascriptInterface
+    fun ttsInfo(): String = speaker.info()
+
+    @JavascriptInterface
+    fun openTtsSettings() {
+        ui {
+            try { start(Intent("com.android.settings.TTS_SETTINGS")) }
+            catch (_: Throwable) { try { start(Intent(Settings.ACTION_SETTINGS)) } catch (_: Throwable) {} }
+        }
+    }
+
+    fun releaseSpeaker() { try { speaker.release() } catch (_: Throwable) {} }
+
     @JavascriptInterface
     fun openUrl(url: String) {
         ui {
@@ -221,6 +247,21 @@ class Bridge(private val a: MainActivity) {
 
     @JavascriptInterface
     fun setStatusHidden(h: Boolean) { ui { a.applyStatusHidden(h) } }
+
+    /** "auto", "white" or "black": solid background for Clin's bar and Android's own status bar. */
+    @JavascriptInterface
+    fun setStatusBg(mode: String) {
+        ui {
+            val m = if (mode == "white" || mode == "black") mode else "auto"
+            val p = a.getSharedPreferences("clin", Context.MODE_PRIVATE)
+            val changed = p.getString("sbg", "auto") != m
+            p.edit().putString("sbg", m).apply()
+            a.applyStatusBg()
+            if (changed && p.getBoolean("ovl", false) && Settings.canDrawOverlays(a)) {
+                try { a.startForegroundService(Intent(a, StatusOverlayService::class.java)) } catch (_: Throwable) {}
+            }
+        }
+    }
 
     /** "wifi", "cell" or "none" for the custom status bar. */
     @JavascriptInterface

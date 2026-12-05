@@ -79,3 +79,6 @@ app/src/main/java/.../ClinNotificationListener.kt
 app/src/main/assets/                    the e-ink UI (html/css/js + bundled Inter & JetBrains Mono)
 ```
 Privacy: no analytics. Network use: Open-Meteo (weather, coarse coordinates) and the AI provider you pick (api.anthropic.com, api.openai.com, generativelanguage.googleapis.com, openrouter.ai or your custom host; only when you ask Clin-AI with your own key; optional context sharing can be switched off in Profile).
+
+## Voice (offline)
+Profile › Voice › **AI speaks answers** reads Clin-AI and Bumble replies aloud. It uses Android's TextToSpeech API, so any system voice works. If [VoxSherpa TTS](https://github.com/CodeBySonu95/VoxSherpa-TTS) (Kokoro-82M / Piper) is installed it is preferred when offline (in Auto, while online, a Google network voice is used if available, and the spoken text goes to Google); set it as your default TTS engine in Android settings to use it system-wide. VoxSherpa is not bundled (GPL-3.0, ~500 MB of models). *Voice engine* cycles Auto / VoxSherpa / System.

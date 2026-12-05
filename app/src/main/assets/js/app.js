@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true, ovl: false, ovlb: false, grec: true };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true, ovl: false, ovlb: false, grec: true, sbg: 'auto', voice: false, voiceEng: 'auto' };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -126,7 +126,7 @@
     return out;
   }
   function loadApps() {
-    S.apps = N.getApps(); S.byPkg = {}; S.apps.forEach(a => { S.byPkg[a.p] = a; });
+    S.apps = N.getApps(); S.byPkg = {}; S.apps.forEach(a => { S.byPkg[a.p] = a; }); if (window.Kb) Kb.vocab = S.apps.map(a => a.l);
     S.roles = N.getRoles();
     if (!cfg.pinned) { cfg.pinned = defaultPinned(); save(); }
   }
@@ -171,6 +171,11 @@
     $('#csb-n').textContent = n === 'wifi' ? 'Wi‑Fi' : n === 'cell' ? 'Data' : 'Offline';
     const lv = Math.max(0, b.level);
     $('#csb-b').innerHTML = (b.charging ? '⚡' : '') + `<span class="bat"><i style="width:${lv}%"></i></span>${b.level >= 0 ? lv + '%' : ''}`;
+  }
+  const SBG = ['auto', 'white', 'black'];
+  function applySbg() {
+    const m = SBG.includes(cfg.sbg) ? cfg.sbg : 'auto'; body.dataset.sbg = m;
+    try { N.setStatusBg(m); } catch (e) {}
   }
   function applyOvl() {
     let on = false; try { on = !!cfg.ovl && N.hasOverlayPerm(); N.setOverlayBar(on, !!cfg.ovlb); } catch (e) {}
@@ -476,7 +481,7 @@
     const q = $('#s-q').value.trim(); let h = '';
     if (!q && !ansHTML) {
       h += `<div class="chips">${['What’s my day?', 'Battery', 'Weather', 'Open Settings'].map(t => `<button class="chip" data-ask="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
-      h += `<div class="hint">${N.hasAI() ? 'Ask anything. Clin-AI can see a summary of your day to help.' : 'Works offline for apps, maths and your day. Add an AI key in Profile › AI providers to chat freely.'}</div>`;
+      h += `<div class="hint">${N.hasAI() ? 'Ask anything. Clin-AI can see a summary of your day to help.' : 'Works offline: apps, maths, your day, and a clumsy friend called Bumble to chat with. Add an AI key in Profile › AI providers for deeper answers.'}</div>`;
     }
     if (q) {
       const apps = matchApps(q).slice(0, 5);
@@ -489,7 +494,7 @@
     h += ansHTML;
     $('#s-res').innerHTML = h;
   }
-  $('#s-q').addEventListener('input', () => { ansHTML = ''; aiWait = null; renderSpot(); });
+  $('#s-q').addEventListener('input', () => { try { N.stopSpeak(); } catch (e) {} ansHTML = ''; aiWait = null; renderSpot(); });
   $('#s-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitSpot(); } });
   function submitSpot() {
     const q = $('#s-q').value.trim(); if (!q) return;
@@ -506,7 +511,12 @@
       return '= ' + (Math.round(v * 1e10) / 1e10).toLocaleString(undefined, { maximumFractionDigits: 10 });
     } catch (e) { return null; }
   }
+  /* voice: the answer is read aloud by VoxSherpa (if installed) or the system voice, all on-device */
+  const speakOut = t => { if (cfg.voice) { try { N.speak(t); } catch (e) {} } };
+  const applyVoice = () => { try { N.setVoiceEngine(cfg.voiceEng || 'auto'); } catch (e) {} };
+  const VENG = ['auto', 'vox', 'system'];
   function say(t, err, meta) {
+    if (!err) speakOut(t);
     const via = meta && meta.via ? `<div class="via">via ${esc(meta.via)}${meta.fallback ? ' · fallback' : ''}</div>` : '';
     ansHTML = `<div class="ans ${err ? 'err' : ''}"><span class="tag">Clin-AI</span>${esc(t).replace(/\n/g, '<br>')}${via}</div>`; renderSpot();
   }
@@ -524,6 +534,22 @@
     }
     return null;
   }
+  /* Bumble: the clumsy offline buddy. Used when there is no AI key, or the AI can't be reached. */
+  if (window.Buddy) Buddy.ctx = () => {
+    const d = new Date();
+    return {
+      name: cfg.name, time: fmtClock(d), date: d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }),
+      battery: S.battery.level >= 0 ? `Battery is at ${S.battery.level}%${S.battery.charging ? ' and charging' : ''}.` : 'I can’t read the battery here.',
+      weather: S.wx ? `${S.wx.temp}° ${cfg.f ? 'F' : 'C'}, ${wmo(S.wx.code)[1].toLowerCase()}.` : 'Allow location access in Profile to see local weather.',
+    };
+  };
+  function sayBuddy(q, note) {
+    if (!window.Buddy) return false;
+    const r = Buddy.reply(q); speakOut(r.text);
+    const chips = r.chips.length ? `<div class="chips">${r.chips.map(t => `<button class="chip" data-ask="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : '';
+    ansHTML = `<div class="ans"><span class="tag">Bumble</span>${esc(r.text).replace(/\n/g, '<br>')}${note ? `<div class="via">${esc(note)}</div>` : ''}${chips}</div>`; renderSpot();
+    return true;
+  }
   function aiContext() {
     const o = { now: new Date().toString() };
     if (!cfg.ctx) return o;
@@ -535,11 +561,12 @@
   function ask(q) {
     const l = localAnswer(q); if (l) { say(l); return; }
     if (!N.hasAI()) {
+      if (sayBuddy(q)) return;
       ansHTML = `<div class="ans"><span class="tag">Clin-AI</span>I can open apps, do quick maths and summarise your day offline. To chat about anything, add an AI key in Profile › AI providers.<div class="chips"><button class="chip" data-act="profile">Open Profile</button><button class="chip" data-web="${esc(q)}">Search the web</button></div></div>`;
       renderSpot(); return;
     }
     const id = String(++aiSeq); aiWait = id;
-    aiCb[id] = r => { if (aiWait !== id) return; aiWait = null; if (r.ok) say(r.text, false, r); else say('Couldn’t reach the AI: ' + (r.error || 'unknown error'), true); };
+    aiCb[id] = r => { if (aiWait !== id) return; aiWait = null; if (r.ok) say(r.text, false, r); else if (/no connection|timed out/i.test(r.error || '') && sayBuddy(q, 'Offline · Bumble answered')) return; else say('Couldn’t reach the AI: ' + (r.error || 'unknown error'), true); };
     ansHTML = `<div class="ans"><span class="tag">Clin-AI</span><span class="think"><i></i><i></i><i></i></span></div>`; renderSpot();
     N.askAI(id, q, JSON.stringify(aiContext()));
   }
@@ -577,6 +604,12 @@
       <div class="hd"><h3 style="font-size:.74rem">Look &amp; feel</h3></div>
       <div class="set">${TG.slice(0, 6).map(([k, t, s]) => `<button class="it ${val(k) ? 'on' : ''}" data-set="${k}"><span class="lt">${t}<small>${s}</small></span><span class="sw"></span></button>`).join('')}</div>
       <div class="set"><button class="it ${cfg.csb ? 'on' : ''}" data-set="csb"><span class="lt">Clin status bar<small>Hides Android’s time, network &amp; battery and shows Clin’s own</small></span><span class="sw"></span></button></div>
+      <div class="set"><button class="it" data-act="sbg"><span class="lt">Status bar background<small>Auto follows the theme, or force a solid white or black bar</small></span><span class="val">${(SBG.includes(cfg.sbg) ? cfg.sbg : 'auto').toUpperCase()} ›</span></button></div>
+      ${real ? (() => { let ti = { vox: false, engine: 'System voice' }; try { ti = N.ttsInfo(); } catch (e) {} const eng = VENG.includes(cfg.voiceEng) ? cfg.voiceEng : 'auto';
+        return `<div class="hd"><h3 style="font-size:.74rem">Voice</h3></div><div class="set"><button class="it ${cfg.voice ? 'on' : ''}" data-set="voice"><span class="lt">AI speaks answers<small>Reads Clin-AI and Bumble replies aloud, fully on-device</small></span><span class="sw"></span></button>
+        <button class="it" data-act="voiceeng"><span class="lt">Voice engine<small>${ti.vox ? 'VoxSherpa found: Kokoro / Piper offline voices' : 'VoxSherpa not installed: using the system voice'}</small></span><span class="val">${eng.toUpperCase()} ›</span></button>
+        <button class="it" data-act="ttsset"><span class="lt">Voice settings<small>${ti.vox ? 'Pick the voice and language inside VoxSherpa or Android' : 'Choose the system voice, or set VoxSherpa as the default engine'}</small></span><span class="val">OPEN ›</span></button>
+        ${ti.vox ? '' : '<button class="it" data-act="voxget"><span class="lt">Get VoxSherpa TTS<small>Free, open source, offline. Install it, then set it as your default TTS engine</small></span><span class="val">GITHUB ›</span></button>'}</div>`; })() : ''}
       ${real ? `<div class="set"><button class="it ${cfg.ovl ? 'on' : ''}" data-set="ovl"><span class="lt">Show bar over other apps<small>Covers Android’s status bar everywhere · needs “Display over other apps”</small></span><span class="sw"></span></button>
         <button class="it ${cfg.ovlb ? 'on' : ''}" data-set="ovlb"><span class="lt">Block pull-down from the top<small>Stops the bar strip from opening Android’s notifications &amp; quick settings. May not work on every phone</small></span><span class="sw"></span></button></div>` : ''}
       ${real ? `<div class="set">${N.hasA11y() ? `<button class="it ${cfg.grec ? 'on' : ''}" data-set="grec"><span class="lt">Gesture for recent apps<small>Swipe up &amp; hold (or the recents button) opens Clin’s Recents instead of Android’s</small></span><span class="sw"></span></button>` : `<button class="it" data-act="a11y"><span class="lt">Gesture for recent apps<small>Needs Accessibility: it only notices when Android’s recents opens, it reads no screen content</small></span><span class="val">GRANT ›</span></button>`}</div>` : ''}
@@ -612,7 +645,7 @@
     const s = e.target.closest('[data-set]');
     if (s) {
       const k = s.dataset.set; buzz();
-      if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'grec') { try { N.setGestureRecents(!!cfg.grec); } catch (e) {} } if (k === 'ovl' || k === 'ovlb') { if (k === 'ovl' && cfg.ovl && !N.hasOverlayPerm()) { cfg.ovl = false; N.openSystem('overlay'); toast('Allow “Display over other apps”, then turn this on'); } applyOvl(); } if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
+      if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'grec') { try { N.setGestureRecents(!!cfg.grec); } catch (e) {} } if (k === 'ovl' || k === 'ovlb') { if (k === 'ovl' && cfg.ovl && !N.hasOverlayPerm()) { cfg.ovl = false; N.openSystem('overlay'); toast('Allow “Display over other apps”, then turn this on'); } applyOvl(); } if (k === 'voice') { applyVoice(); if (cfg.voice) speakOut('Voice is on.'); else { try { N.stopSpeak(); } catch (e) {} } } if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
       save(); s.classList.toggle('on', val(k)); return;
     }
     const u = e.target.closest('[data-unhide]'); if (u) { cfg.hidden = cfg.hidden.filter(p => p !== u.dataset.unhide); save(); renderProfile(); renderHome(); return; }
@@ -1081,6 +1114,10 @@
     switch (a) {
       case 'notif-access': N.openSystem('notif_access'); break;
       case 'cal-perm': N.requestPerm('calendar'); break;
+      case 'voiceeng': cfg.voiceEng = VENG[(VENG.indexOf(cfg.voiceEng) + 1) % VENG.length]; save(); applyVoice(); renderProfile(); if (cfg.voice) speakOut('This is my voice.'); break;
+      case 'ttsset': try { N.openTtsSettings(); } catch (e) {} break;
+      case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;
+      case 'sbg': cfg.sbg = SBG[(SBG.indexOf(cfg.sbg) + 1) % SBG.length]; save(); applySbg(); renderProfile(); break;
       case 'a11y': N.openSystem('a11y'); toast('Find ClinLauncher under Downloaded or Installed apps and switch it on'); break;
       case 'usage-access': N.openSystem('usage_access'); break;
       case 'rc-clear': cfg.rcClear = Date.now(); save(); renderRecents(); break;
@@ -1201,7 +1238,7 @@
     if (q.has('night')) { cfg.theme = 'night'; applyTheme(); }
     if (q.has('nocover')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); }
     if (q.get('open')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); open(q.get('open')); }
-    body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb();
+    body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); applySbg(); applyVoice();
     try { body.classList.toggle('ovl', !!cfg.ovl && N.hasOverlayPerm()); N.setGestureRecents(!!cfg.grec); } catch (e) {}
     Bg.init(); loadWeather();
     const sp = $('#splash');
