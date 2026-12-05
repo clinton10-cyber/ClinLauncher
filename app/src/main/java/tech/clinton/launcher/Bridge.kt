@@ -195,6 +195,17 @@ class Bridge(private val a: MainActivity) {
     }
 
     @JavascriptInterface
+    fun hasA11y(): Boolean = try {
+        (Settings.Secure.getString(a.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
+            .contains(a.packageName + "/")
+    } catch (_: Throwable) { false }
+
+    @JavascriptInterface
+    fun setGestureRecents(on: Boolean) {
+        a.getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("grec", on).apply()
+    }
+
+    @JavascriptInterface
     fun hasOverlayPerm(): Boolean = Settings.canDrawOverlays(a)
 
     @JavascriptInterface
@@ -350,6 +361,7 @@ class Bridge(private val a: MainActivity) {
                 "data" -> openDataSettings()
                 "hotspot" -> openHotspotSettings()
                 "overlay" -> start(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${a.packageName}")))
+                "a11y" -> start(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 "usage_access" -> start(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 "settings" -> start(Intent(Settings.ACTION_SETTINGS))
             }

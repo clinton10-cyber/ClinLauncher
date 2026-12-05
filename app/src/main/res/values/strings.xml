@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">ClinLauncher</string>
+    <string name="a11y_desc">Lets ClinLauncher notice when Android's recent-apps screen opens (swipe up and hold, or the recents button) and show Clin's own recents instead. It does not read your screen content.</string>
 </resources>

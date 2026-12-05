@@ -235,7 +235,8 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent?.hasCategory(Intent.CATEGORY_HOME) == true) {
-            js("window.__home&&window.__home()")
+            if (RecentsHook.consume()) js("window.__openRecents&&window.__openRecents()")
+            else js("window.__home&&window.__home()")
         }
     }
 
