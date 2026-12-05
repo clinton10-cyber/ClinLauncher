@@ -195,6 +195,20 @@ class Bridge(private val a: MainActivity) {
     }
 
     @JavascriptInterface
+    fun hasOverlayPerm(): Boolean = Settings.canDrawOverlays(a)
+
+    @JavascriptInterface
+    fun setOverlayBar(on: Boolean, block: Boolean) {
+        ui {
+            a.getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("ovl", on).putBoolean("ovl_block", block).apply()
+            val i = Intent(a, StatusOverlayService::class.java)
+            try {
+                if (on && Settings.canDrawOverlays(a)) a.startForegroundService(i) else a.stopService(i)
+            } catch (_: Throwable) {}
+        }
+    }
+
+    @JavascriptInterface
     fun setStatusHidden(h: Boolean) { ui { a.applyStatusHidden(h) } }
 
     /** "wifi", "cell" or "none" for the custom status bar. */
@@ -335,6 +349,7 @@ class Bridge(private val a: MainActivity) {
                 "bt" -> start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                 "data" -> openDataSettings()
                 "hotspot" -> openHotspotSettings()
+                "overlay" -> start(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${a.packageName}")))
                 "usage_access" -> start(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 "settings" -> start(Intent(Settings.ACTION_SETTINGS))
             }

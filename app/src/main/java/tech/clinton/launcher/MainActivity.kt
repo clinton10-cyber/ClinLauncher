@@ -154,6 +154,10 @@ class MainActivity : Activity() {
 
         web.loadUrl("https://$origin/index.html")
         checkOta(false)
+        val sp = getSharedPreferences("clin", Context.MODE_PRIVATE)
+        if (sp.getBoolean("ovl", false) && android.provider.Settings.canDrawOverlays(this)) {
+            try { startForegroundService(Intent(this, StatusOverlayService::class.java)) } catch (_: Throwable) {}
+        }
     }
 
     /** Pull the latest UI from GitHub when online; applied live, no reinstall. */
@@ -202,6 +206,7 @@ class MainActivity : Activity() {
 
     fun setNight(n: Boolean) {
         night = n
+        getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("night", n).apply()
         applySystemUi()
     }
 

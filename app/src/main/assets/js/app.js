@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true, ovl: false, ovlb: false };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -171,6 +171,10 @@
     $('#csb-n').textContent = n === 'wifi' ? 'Wi‑Fi' : n === 'cell' ? 'Data' : 'Offline';
     const lv = Math.max(0, b.level);
     $('#csb-b').innerHTML = (b.charging ? '⚡' : '') + `<span class="bat"><i style="width:${lv}%"></i></span>${b.level >= 0 ? lv + '%' : ''}`;
+  }
+  function applyOvl() {
+    let on = false; try { on = !!cfg.ovl && N.hasOverlayPerm(); N.setOverlayBar(on, !!cfg.ovlb); } catch (e) {}
+    body.classList.toggle('ovl', on);
   }
   let lastT = '';
   function tickClock() {
@@ -573,6 +577,8 @@
       <div class="hd"><h3 style="font-size:.74rem">Look &amp; feel</h3></div>
       <div class="set">${TG.slice(0, 6).map(([k, t, s]) => `<button class="it ${val(k) ? 'on' : ''}" data-set="${k}"><span class="lt">${t}<small>${s}</small></span><span class="sw"></span></button>`).join('')}</div>
       <div class="set"><button class="it ${cfg.csb ? 'on' : ''}" data-set="csb"><span class="lt">Clin status bar<small>Hides Android’s time, network &amp; battery and shows Clin’s own</small></span><span class="sw"></span></button></div>
+      ${real ? `<div class="set"><button class="it ${cfg.ovl ? 'on' : ''}" data-set="ovl"><span class="lt">Show bar over other apps<small>Covers Android’s status bar everywhere · needs “Display over other apps”</small></span><span class="sw"></span></button>
+        <button class="it ${cfg.ovlb ? 'on' : ''}" data-set="ovlb"><span class="lt">Block pull-down from the top<small>Stops the bar strip from opening Android’s notifications &amp; quick settings. May not work on every phone</small></span><span class="sw"></span></button></div>` : ''}
       <div class="hd"><h3 style="font-size:.74rem">Clin‑AI</h3></div>
       <div class="set">
         <button class="it" data-act="aikeys"><span class="lt">AI providers<small>${aiAct ? 'Active: ' + esc(aiAct.name) + ' · ' + esc(aiAct.model) : 'Add a key to chat with Clin‑AI and draw icons'}</small></span><span class="val">${aiList.length ? aiList.length + (aiList.length === 1 ? ' KEY' : ' KEYS') + ' ›' : 'ADD ›'}</span></button>
@@ -605,7 +611,7 @@
     const s = e.target.closest('[data-set]');
     if (s) {
       const k = s.dataset.set; buzz();
-      if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
+      if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'ovl' || k === 'ovlb') { if (k === 'ovl' && cfg.ovl && !N.hasOverlayPerm()) { cfg.ovl = false; N.openSystem('overlay'); toast('Allow “Display over other apps”, then turn this on'); } applyOvl(); } if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
       save(); s.classList.toggle('on', val(k)); return;
     }
     const u = e.target.closest('[data-unhide]'); if (u) { cfg.hidden = cfg.hidden.filter(p => p !== u.dataset.unhide); save(); renderProfile(); renderHome(); return; }
@@ -1176,7 +1182,7 @@
     if (stack.includes('profile')) renderProfile(); if (stack.includes('agenda')) renderAgenda(); if (stack.includes('recents')) renderRecents();
     loadWeather();
   }
-  window.__resume = function () { refreshAll(); renderCsb(); };
+  window.__resume = function () { refreshAll(); renderCsb(); try { body.classList.toggle('ovl', !!cfg.ovl && N.hasOverlayPerm()); } catch (e) {} };
   let nt; window.__notifChanged = function () { clearTimeout(nt); nt = setTimeout(() => { S.notifs = vis(N.getNotifications()); S.access = N.hasNotifAccess(); S.badges = new Set(S.notifs.map(n => n.pkg)); renderHome(); renderDock(); renderSummary(); renderGlance(); if (stack.includes('panel')) renderNotifs(); }, 150); };
   let at; window.__appsChanged = function () { clearTimeout(at); at = setTimeout(() => { loadApps(); renderHome(); if (stack.includes('drawer')) drawList($('#d-q').value); }, 500); };
 
@@ -1193,6 +1199,7 @@
     if (q.has('nocover')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); }
     if (q.get('open')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); open(q.get('open')); }
     body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb();
+    try { body.classList.toggle('ovl', !!cfg.ovl && N.hasOverlayPerm()); } catch (e) {}
     Bg.init(); loadWeather();
     const sp = $('#splash');
     if (q.has('nosplash')) sp.remove(); else { setTimeout(() => sp.classList.add('out'), 1800); setTimeout(() => sp.remove(), 2400); }

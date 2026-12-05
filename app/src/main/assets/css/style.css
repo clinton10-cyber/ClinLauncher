@@ -466,3 +466,5 @@ body.csb #csb{display:flex}
 #csb .bat{position:relative;width:22px;height:11px;border:1.5px solid var(--ink);border-radius:3px;padding:1px}
 #csb .bat::after{content:"";position:absolute;right:-4px;top:2.5px;width:2px;height:4px;background:var(--ink)}
 #csb .bat i{display:block;height:100%;background:var(--ink)}
+
+body.ovl #csb{visibility:hidden}
