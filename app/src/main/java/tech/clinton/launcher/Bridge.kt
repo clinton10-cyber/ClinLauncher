@@ -179,7 +179,37 @@ class Bridge(private val a: MainActivity) {
         o.put("airplane", try {
             Settings.Global.getInt(a.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
         } catch (_: Throwable) { false })
+        o.put("data", mobileDataOn())
+        o.put("hotspot", hotspotOn())
         return o.toString()
+    }
+
+    /** True when a cellular network with internet is connected (Android has no public "data enabled" read without a phone permission). */
+    private fun mobileDataOn(): Boolean = try {
+        val cm = a.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        @Suppress("DEPRECATION")
+        cm.allNetworks.any {
+            val c = cm.getNetworkCapabilities(it)
+            c != null && c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+    } catch (_: Throwable) { false }
+
+    /** Hotspot state is a hidden API; works on most phones, reads as off where blocked. */
+    private fun hotspotOn(): Boolean = try {
+        val wm = a.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        wm.javaClass.getMethod("isWifiApEnabled").invoke(wm) as Boolean
+    } catch (_: Throwable) { false }
+
+    private fun openDataSettings() {
+        if (Build.VERSION.SDK_INT >= 29) start(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
+        else start(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS))
+    }
+
+    private fun openHotspotSettings() {
+        val i = Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings")
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { a.startActivity(i) } catch (_: Exception) { start(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
     }
 
     @JavascriptInterface
@@ -191,6 +221,8 @@ class Bridge(private val a: MainActivity) {
                 )
                 "bt" -> start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                 "airplane" -> start(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
+                "data" -> openDataSettings()
+                "hotspot" -> openHotspotSettings()
                 "torch" -> Torch.set(a, on)
                 "rotate" -> {
                     if (Settings.System.canWrite(a)) {
@@ -241,6 +273,8 @@ class Bridge(private val a: MainActivity) {
                 "app_details" -> start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.packageName}")))
                 "wifi" -> start(Intent(Settings.ACTION_WIFI_SETTINGS))
                 "bt" -> start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                "data" -> openDataSettings()
+                "hotspot" -> openHotspotSettings()
                 "settings" -> start(Intent(Settings.ACTION_SETTINGS))
             }
         }

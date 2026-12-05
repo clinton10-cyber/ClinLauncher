@@ -273,7 +273,7 @@
   })();
 
   /* ================= quick settings & notifications ================= */
-  const TILES = [['wifi', 'Wi‑Fi', 'wifi', 0], ['bt', 'Bluetooth', 'bt', 0], ['torch', 'Torch', 'torch', 1], ['rotate', 'Auto‑rotate', 'rotate', 1], ['dnd', 'Do Not Disturb', 'moon', 1], ['airplane', 'Airplane', 'plane', 0]];
+  const TILES = [['wifi', 'Wi‑Fi', 'wifi', 0], ['bt', 'Bluetooth', 'bt', 0], ['torch', 'Torch', 'torch', 1], ['rotate', 'Auto‑rotate', 'rotate', 1], ['dnd', 'Do Not Disturb', 'moon', 1], ['data', 'Mobile data', 'data', 0], ['hotspot', 'Hotspot', 'hotspot', 0], ['airplane', 'Airplane', 'plane', 0]];
   function renderTiles() {
     $('#tiles').innerHTML = TILES.map(([k, name, ic]) => `<button class="tile ${S.tg[k] ? 'on' : ''}" data-tg="${k}"><div class="tr"><span class="ti">${ico(ic)}</span><span class="sw"></span></div><span class="nm">${name}</span></button>`).join('');
   }
