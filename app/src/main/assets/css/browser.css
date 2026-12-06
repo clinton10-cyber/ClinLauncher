@@ -117,3 +117,11 @@
 .br-sf{display:flex;align-items:center;width:100%}
 .br-sf .ic-wrap{display:block;width:22px;height:22px;flex:none}
 .br-sf .ic-wrap .ic{width:22px;height:22px}
+
+/* ---- reference look: arrows + grey title pill on top, full-width page below ---- */
+.br-nav{flex:none;width:34px;height:38px;display:grid;place-items:center}
+.br-nav .ic{width:24px;height:24px;stroke-width:2}
+.br-tabs .dis{opacity:.3;pointer-events:none}
+.br-pill{border:none;background:var(--paper2);border-radius:20px;height:40px;padding:0 8px 0 16px}
+.br-tabs{gap:6px}
+#br-slot{border-top:none;box-shadow:0 -1px 0 color-mix(in srgb,var(--ink) 30%,transparent)}

@@ -64,7 +64,8 @@
     const dock = [['back', 'Back'], ['fwd', 'Next'], ['grab', 'Grab'], ['tabs', 'Tabs'], ['menu', 'Menu']].map(([k, l]) =>
       '<button data-br="' + k + '"><span class="g">' + svg(k) + (k === 'tabs' ? '<i id="br-tc">0</i>' : k === 'grab' ? '<i class="bd" id="br-mc"></i>' : '') + '</span><b>' + l + '</b></button>').join('');
     $('#browser').innerHTML =
-      '<div id="br-col"><div class="br-tabs"><span class="br-fav" id="br-fav">C</span><b class="br-name" id="br-title">Browser</b>' +
+      '<div id="br-col"><div class="br-tabs"><span id="br-fav" hidden></span><span id="br-title" hidden></span>' +
+      '<button class="br-nav" data-br="back" aria-label="Back">' + svg('back') + '</button><button class="br-nav" data-br="fwd" aria-label="Forward">' + svg('fwd') + '</button>' +
       '<span class="br-pill"><em id="br-pt">New tab</em><button data-br="closecur" aria-label="Close tab">×</button></span>' +
       '<button class="br-plus" data-br="newtab" aria-label="New tab">' + svg('plus') + '</button>' +
       '<button class="br-count" data-br="tabs" aria-label="Tabs"><i id="br-tc">1</i></button><span id="br-tabn" hidden></span></div>' +
