@@ -157,10 +157,6 @@ class MainActivity : Activity() {
 
         web.loadUrl("https://$origin/index.html")
         checkOta(false)
-        val sp = getSharedPreferences("clin", Context.MODE_PRIVATE)
-        if (sp.getBoolean("ovl", false) && android.provider.Settings.canDrawOverlays(this)) {
-            try { startForegroundService(Intent(this, StatusOverlayService::class.java)) } catch (_: Throwable) {}
-        }
     }
 
     /** Pull the latest UI from GitHub when online; applied live, no reinstall. */
@@ -189,7 +185,7 @@ class MainActivity : Activity() {
     private fun pushInsets() {
         val d = resources.displayMetrics.density
         val raw = (lastTop / d).toInt()
-        val t = raw + if (statusHidden) 24 else 0   // room for Clin's own status bar
+        val t = raw + if (statusHidden) 16 else 0   // room for Clin's own status bar
         val b = (lastBottom / d).toInt()
         js(
             "(function(){var r=document.documentElement.style;" +

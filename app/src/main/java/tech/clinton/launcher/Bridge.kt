@@ -231,19 +231,12 @@ class Bridge(private val a: MainActivity) {
         a.getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("grec", on).apply()
     }
 
+    /** The bar over other apps was removed; kept so older UI code does not break. */
     @JavascriptInterface
-    fun hasOverlayPerm(): Boolean = Settings.canDrawOverlays(a)
+    fun hasOverlayPerm(): Boolean = false
 
     @JavascriptInterface
-    fun setOverlayBar(on: Boolean, block: Boolean) {
-        ui {
-            a.getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("ovl", on).putBoolean("ovl_block", block).apply()
-            val i = Intent(a, StatusOverlayService::class.java)
-            try {
-                if (on && Settings.canDrawOverlays(a)) a.startForegroundService(i) else a.stopService(i)
-            } catch (_: Throwable) {}
-        }
-    }
+    fun setOverlayBar(on: Boolean, block: Boolean) {}
 
     @JavascriptInterface
     fun setStatusHidden(h: Boolean) { ui { a.applyStatusHidden(h) } }
@@ -254,12 +247,8 @@ class Bridge(private val a: MainActivity) {
         ui {
             val m = if (mode == "white" || mode == "black") mode else "auto"
             val p = a.getSharedPreferences("clin", Context.MODE_PRIVATE)
-            val changed = p.getString("sbg", "auto") != m
             p.edit().putString("sbg", m).apply()
             a.applyStatusBg()
-            if (changed && p.getBoolean("ovl", false) && Settings.canDrawOverlays(a)) {
-                try { a.startForegroundService(Intent(a, StatusOverlayService::class.java)) } catch (_: Throwable) {}
-            }
         }
     }
 
