@@ -288,6 +288,12 @@ class Bridge(private val a: MainActivity) {
         a.getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("grec", on).apply()
     }
 
+    /** When true, Accessibility dismisses the system notification shade as it opens. */
+    @JavascriptInterface
+    fun setShadeBlock(on: Boolean) {
+        a.getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("shade", on).apply()
+    }
+
     /** The bar over other apps was removed; kept so older UI code does not break. */
     @JavascriptInterface
     fun hasOverlayPerm(): Boolean = false

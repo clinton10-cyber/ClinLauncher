@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, kvol: 60, csb: true, grec: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto' };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, kvol: 60, csb: true, grec: true, shade: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto', rcGone: {} };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -47,6 +47,7 @@
     if (p === BUMBLE_PKG) { setTimeout(() => { closeAll(); open('chat'); }, 30); return; }
     if (p === INK_PKG) { setTimeout(() => { closeAll(); open('ink'); }, 30); return; }
     if (p === BROWSER_PKG) { setTimeout(() => { closeAll(); open('browser'); }, 30); return; }
+    try { rcRevive(p); } catch (e) {}
     N.launch(p);
   };
 
@@ -487,14 +488,24 @@
 
   /* ================= recent apps ================= */
   const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
-  let rcGone = new Set();
+  /* Dismissed packages stay gone until opened again. Android does not let third-party launchers remove tasks from system recents. */
+  if (!cfg.rcGone || typeof cfg.rcGone !== 'object') cfg.rcGone = {};
+  function rcDismiss(p) {
+    if (!p) return;
+    cfg.rcGone[p] = Date.now(); save();
+    try { N.killApps(JSON.stringify([p])); } catch (e) {}
+  }
+  function rcRevive(p) { if (cfg.rcGone && cfg.rcGone[p]) { delete cfg.rcGone[p]; save(); } }
   function renderRecents() {
-    const el = $('#rc-body'); rcGone = new Set();
+    const el = $('#rc-body');
     if (!N.hasUsageAccess()) { el.innerHTML = `<div class="pad"><div class="callout">Show the apps you used lately as swipeable cards.<button data-act="usage-access">Allow usage access</button><small>Android calls this “Usage access”. Switch ClinLauncher on in the list. On Android 13+ you may first need App info → ⋮ → “Allow restricted settings”.</small></div></div>`; return; }
-    const since = cfg.rcClear || 0;
-    const list = (N.getRecents() || []).filter(r => r.t > since && S.byPkg[r.p] && !cfg.hidden.includes(r.p)).slice(0, 12);
+    const since = cfg.rcClear || 0, gone = cfg.rcGone || {};
+    const list = (N.getRecents() || []).filter(r => {
+      if (!(r.t > since) || !S.byPkg[r.p] || cfg.hidden.includes(r.p)) return false;
+      const g = gone[r.p]; return !g || r.t > g;
+    }).slice(0, 12);
     if (!list.length) { el.innerHTML = `<div class="empty" style="margin:auto">Nothing recent.<br>A clean slate.</div>`; return; }
-    el.innerHTML = `<div class="rc-track">${list.map((r, i) => { const a = S.byPkg[r.p]; return `<div class="rc-card" data-rp="${esc(r.p)}"><span class="rx">${String(i + 1).padStart(2, '0')}</span><div class="ri">${iconHTML(a)}</div><div class="rn">${esc(a.l)}</div><div class="rw">${ago(r.t)}</div></div>`; }).join('')}</div><div class="rc-hint">Tap to open · swipe a card up to dismiss</div>`;
+    el.innerHTML = `<div class="rc-track">${list.map((r, i) => { const a = S.byPkg[r.p]; return `<div class="rc-card" data-rp="${esc(r.p)}"><span class="rx">${String(i + 1).padStart(2, '0')}</span><div class="ri">${iconHTML(a)}</div><div class="rn">${esc(a.l)}</div><div class="rw">${ago(r.t)}</div></div>`; }).join('')}</div><div class="rc-hint">Tap to open · swipe up to close (frees memory)</div>`;
   }
   (function recentsGestures() {
     const box = $('#rc-body'); let card, x0, y0, dy, moved;
@@ -502,16 +513,21 @@
     box.addEventListener('touchmove', e => { if (!card) return; const dx = e.touches[0].clientX - x0; dy = e.touches[0].clientY - y0; if (dy < -12 && Math.abs(dy) > Math.abs(dx)) { moved = true; card.style.transition = 'none'; card.style.transform = `translateY(${dy}px)`; } }, { passive: true });
     box.addEventListener('touchend', () => {
       if (!card) return; const c = card; card = null; c.style.transition = '';
-      if (moved && dy < -90) { c.classList.add('gone'); rcGone.add(c.dataset.rp); try { N.killApps(JSON.stringify([c.dataset.rp])); } catch (e) {} setTimeout(() => { c.remove(); if (!$$('#rc-body .rc-card').length) renderRecents(); }, 260); buzz(); }
-      else { c.style.transform = ''; }
+      if (moved && dy < -90) {
+        const p = c.dataset.rp; c.classList.add('gone'); rcDismiss(p);
+        setTimeout(() => { c.remove(); if (!$$('#rc-body .rc-card').length) renderRecents(); }, 260); buzz();
+      } else { c.style.transform = ''; }
     }, { passive: true });
-    box.addEventListener('click', e => { const c = e.target.closest('.rc-card'); if (!c || moved) { moved = false; return; } close('recents'); launch(c.dataset.rp); });
+    box.addEventListener('click', e => {
+      const c = e.target.closest('.rc-card'); if (!c || moved) { moved = false; return; }
+      rcRevive(c.dataset.rp); close('recents'); launch(c.dataset.rp);
+    });
   })();
 
   /* ================= spotlight / Clin-AI ================= */
   let aiSeq = 0, aiWait = null, ansHTML = '';
   const aiCb = {};
-  function aiRaw(system, prompt, max) {
+  window.aiRaw = function aiRaw(system, prompt, max) {
     return new Promise(res => {
       const id = 'r' + (++aiSeq); aiCb[id] = res;
       setTimeout(() => { if (aiCb[id]) { delete aiCb[id]; res({ ok: false, error: 'Timed out' }); } }, 120000);
@@ -739,7 +755,8 @@
         <button class="it" data-act="voiceeng"><span class="lt">Voice engine<small>${ti.vox ? 'VoxSherpa found: Kokoro / Piper offline voices' : 'VoxSherpa not installed: using the system voice'}</small></span><span class="val">${eng.toUpperCase()} ›</span></button>
         <button class="it" data-act="ttsset"><span class="lt">Voice settings<small>${ti.vox ? 'Pick the voice and language inside VoxSherpa or Android' : 'Choose the system voice, or set VoxSherpa as the default engine'}</small></span><span class="val">OPEN ›</span></button>
         ${ti.vox ? '' : '<button class="it" data-act="voxget"><span class="lt">Get VoxSherpa TTS<small>Free, open source, offline. Install it, then set it as your default TTS engine</small></span><span class="val">GITHUB ›</span></button>'}</div>`; })() : ''}
-      ${real ? `<div class="set">${N.hasA11y() ? `<button class="it ${cfg.grec ? 'on' : ''}" data-set="grec"><span class="lt">Gesture for recent apps<small>Swipe up &amp; hold (or the recents button) opens Clin’s Recents instead of Android’s</small></span><span class="sw"></span></button>` : `<button class="it" data-act="a11y"><span class="lt">Gesture for recent apps<small>Needs Accessibility: it only notices when Android’s recents opens, it reads no screen content</small></span><span class="val">GRANT ›</span></button>`}</div>` : ''}
+      ${real ? `<div class="set">${N.hasA11y() ? `<button class="it ${cfg.grec ? 'on' : ''}" data-set="grec"><span class="lt">Gesture for recent apps<small>Swipe up &amp; hold (or the recents button) opens Clin’s Recents instead of Android’s</small></span><span class="sw"></span></button>
+        <button class="it ${cfg.shade ? 'on' : ''}" data-set="shade"><span class="lt">Close notification shade<small>When the system notification panel opens, dismiss it and return to Clin (needs Accessibility)</small></span><span class="sw"></span></button>` : `<button class="it" data-act="a11y"><span class="lt">Gesture for recent apps &amp; shade block<small>Needs Accessibility: notices system Recents and the notification shade, reads no screen content</small></span><span class="val">GRANT ›</span></button>`}</div>` : ''}
       <div class="hd"><h3 style="font-size:.74rem">Clin‑AI</h3></div>
       <div class="set">
         <button class="it" data-act="aikeys"><span class="lt">AI providers<small>${aiAct ? 'Active: ' + esc(aiAct.name) + ' · ' + esc(aiAct.model) : 'Add a key to chat with Clin‑AI and draw icons'}</small></span><span class="val">${aiList.length ? aiList.length + (aiList.length === 1 ? ' KEY' : ' KEYS') + ' ›' : 'ADD ›'}</span></button>
@@ -772,7 +789,7 @@
     const s = e.target.closest('[data-set]');
     if (s) {
       const k = s.dataset.set; buzz();
-      if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'grec') { try { N.setGestureRecents(!!cfg.grec); } catch (e) {} } if (k === 'voice') { applyVoice(); if (cfg.voice) speakOut('Voice is on.'); else { try { N.stopSpeak(); } catch (e) {} } } if (k === 'wpm') { try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} syncWallpaper(); } if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
+      if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'grec') { try { N.setGestureRecents(!!cfg.grec); } catch (e) {} } if (k === 'shade') { try { N.setShadeBlock(!!cfg.shade); } catch (e) {} } if (k === 'voice') { applyVoice(); if (cfg.voice) speakOut('Voice is on.'); else { try { N.stopSpeak(); } catch (e) {} } } if (k === 'wpm') { try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} syncWallpaper(); } if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
       save(); s.classList.toggle('on', val(k)); return;
     }
     const u = e.target.closest('[data-unhide]'); if (u) { const up = u.dataset.unhide; pinGuard(() => { cfg.hidden = cfg.hidden.filter(p => p !== up); save(); renderProfile(); renderHome(); }); return; }
@@ -1261,8 +1278,11 @@
       case 'a11y': N.openSystem('a11y'); toast('Find ClinLauncher under Downloaded or Installed apps and switch it on'); break;
       case 'usage-access': N.openSystem('usage_access'); break;
       case 'rc-clear': {
-        let n = 0; try { n = N.killApps(JSON.stringify((N.getRecents() || []).map(r => r.p))); } catch (e) {}
-        cfg.rcClear = Date.now(); save(); renderRecents(); toast(n > 0 ? 'Closed ' + n + ' app' + (n > 1 ? 's' : '') + ' and freed memory' : 'Cleared'); break;
+        const pkgs = (N.getRecents() || []).map(r => r.p).filter(Boolean);
+        let n = 0; try { n = N.killApps(JSON.stringify(pkgs)); } catch (e) {}
+        const now = Date.now(); cfg.rcClear = now; cfg.rcGone = cfg.rcGone || {};
+        pkgs.forEach(p => { cfg.rcGone[p] = now; });
+        save(); renderRecents(); toast(n > 0 ? 'Closed ' + n + ' app' + (n > 1 ? 's' : '') + ' and freed memory' : 'Cleared'); break;
       }
       case 'loc-perm': N.requestPerm('location'); break;
       case 'write-set': N.openSystem('write_settings'); break;

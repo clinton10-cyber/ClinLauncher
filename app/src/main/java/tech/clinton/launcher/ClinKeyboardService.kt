@@ -162,6 +162,31 @@ class ClinKeyboardService : InputMethodService() {
         return Regex("[A-Za-z']+$").find(before)?.value ?: ""
     }
 
+    private fun dist(a: String, b: String): Int {
+        if (kotlin.math.abs(a.length - b.length) > 2) return 9
+        val d = Array(a.length + 1) { IntArray(b.length + 1) }
+        for (i in 0..a.length) d[i][0] = i
+        for (j in 0..b.length) d[0][j] = j
+        for (i in 1..a.length) for (j in 1..b.length) {
+            val c = if (a[i - 1] == b[j - 1]) 0 else 1
+            d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c)
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
+        }
+        return d[a.length][b.length]
+    }
+    private fun bestCorrection(low: String): String {
+        if (low.length < 3) return ""
+        val lim = if (low.length >= 6) 2 else 1
+        var best = ""; var bd = 9
+        val pool = learned.keys + BASE
+        for (w in pool) {
+            if (kotlin.math.abs(w.length - low.length) > lim) continue
+            if (w.isNotEmpty() && low.isNotEmpty() && w[0] != low[0] && w.length > 3) continue
+            val x = dist(low, w)
+            if (x in 1..lim && x < bd) { bd = x; best = w }
+        }
+        return best
+    }
     private fun suggestions(): List<String> {
         if (isPassword) return emptyList()
         val pre = currentWord(); val low = pre.lowercase(); val out = LinkedHashSet<String>()
@@ -169,6 +194,7 @@ class ClinKeyboardService : InputMethodService() {
         else {
             learned.entries.filter { it.key.startsWith(low) }.sortedByDescending { it.value }.forEach { out.add(it.key) }
             BASE.filter { it.startsWith(low) }.sortedBy { it.length }.forEach { out.add(it) }
+            if (out.size < 3) bestCorrection(low).takeIf { it.isNotEmpty() }?.let { out.add(it) }
         }
         out.remove(low)
         val cap = pre.isNotEmpty() && pre[0].isUpperCase()
@@ -281,7 +307,21 @@ class ClinKeyboardService : InputMethodService() {
             "SYM" -> { page = 1; render() }
             "ABC" -> { page = 0; render() }
             "MORE" -> { page = 2; render() }
-            "SPACE" -> { val w = currentWord(); if (w.isNotEmpty()) learn(w); ic.commitText(" ", 1); renderSugg(); if (shift == 0 && page == 0) autoCap() }
+            "SPACE" -> {
+                if (!isPassword) {
+                    val pre = currentWord()
+                    val low = pre.lowercase()
+                    if (pre.length >= 3 && low !in BASE && low !in learned) {
+                        val c = bestCorrection(low)
+                        if (c.isNotEmpty()) {
+                            ic.deleteSurroundingText(pre.length, 0)
+                            val out = if (pre[0].isUpperCase()) c.replaceFirstChar { it.uppercase() } else c
+                            ic.commitText(out, 1); learn(out)
+                        } else if (pre.isNotEmpty()) learn(pre)
+                    } else if (pre.isNotEmpty()) learn(pre)
+                }
+                ic.commitText(" ", 1); renderSugg(); if (shift == 0 && page == 0) autoCap()
+            }
             "ENTER" -> {
                 if (enterAction == EditorInfo.IME_ACTION_NONE) ic.commitText("\n", 1) else ic.performEditorAction(enterAction)
             }

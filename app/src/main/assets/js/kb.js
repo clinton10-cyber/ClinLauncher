@@ -37,7 +37,7 @@
   }
   function render() {
     const body = clipOpen ? clipHTML() : R[page].map(r => `<div class="kr">${r.map(keyHTML).join('')}</div>`).join('');
-    el.innerHTML = `<div class="kt"><span class="kbrand">Clinton Tech · Keyboard</span><button data-k="clip"${clipOpen ? ' class="on"' : ''}>CLIP</button><button data-k="paste">PASTE</button><button data-k="hide" aria-label="Hide keyboard">${ico('down')}</button></div>` +
+    el.innerHTML = `<div class="kt"><span class="kbrand">Clinton Tech · Keyboard</span><button data-k="ai">AI</button><button data-k="clip"${clipOpen ? ' class="on"' : ''}>CLIP</button><button data-k="paste">PASTE</button><button data-k="hide" aria-label="Hide keyboard">${ico('down')}</button></div>` +
       (clipOpen ? '' : `<div class="ks">${suggHTML()}</div>`) + body;
   }
 
@@ -48,6 +48,31 @@
     const pos = t.selectionStart == null ? t.value.length : t.selectionStart, m = t.value.slice(0, pos).match(/[A-Za-z']+$/);
     return { pre: m ? m[0] : '', start: m ? pos - m[0].length : pos };
   }
+  function dist(a, b) {
+    if (Math.abs(a.length - b.length) > 2) return 9;
+    const d = [];
+    for (let i = 0; i <= a.length; i++) d[i] = [i];
+    for (let j = 0; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+    return d[a.length][b.length];
+  }
+  function bestCorrection(low) {
+    if (!low || low.length < 3) return '';
+    const lim = low.length >= 6 ? 2 : 1;
+    let best = '', bd = 9;
+    const pool = Object.keys(learned).concat(vocab).concat(BASE);
+    for (const w of pool) {
+      if (Math.abs(w.length - low.length) > lim) continue;
+      if (w[0] !== low[0] && w.length > 3) continue;
+      const x = dist(low, w);
+      if (x && x < bd && x <= lim) { bd = x; best = w; }
+    }
+    return best;
+  }
   function computeSugg() {
     const { pre } = prefixInfo(), low = pre.toLowerCase(), out = [];
     const add = w => { if (w && out.indexOf(w) < 0 && w !== low && out.length < 3) out.push(w); };
@@ -56,6 +81,7 @@
       Object.keys(learned).filter(w => w.startsWith(low)).sort((a, b) => learned[b] - learned[a]).forEach(add);
       vocab.filter(w => w.startsWith(low)).forEach(add);
       BASE.filter(w => w.startsWith(low)).sort((a, b) => a.length - b.length).forEach(add);
+      if (out.length < 3) { const c = bestCorrection(low); if (c) add(c); }
     }
     const cap = pre && pre[0] !== pre[0].toLowerCase();
     sugg = out.map(w => cap ? w[0].toUpperCase() + w.slice(1) : w);
@@ -92,14 +118,55 @@
   const clipAll = () => pins.concat(clips.filter(x => !pins.includes(x)));
   function setClipOpen(v) { clipOpen = v; render(); document.documentElement.style.setProperty('--kbh', el.offsetHeight + 'px'); }
 
+    function autocorrectWord() {
+    if (!t || NOLEARN[t.dataset.kb]) return;
+    const { pre, start } = prefixInfo();
+    if (!pre || pre.length < 3) return;
+    const low = pre.toLowerCase();
+    if (BASE.indexOf(low) >= 0 || learned[low] || vocab.indexOf(low) >= 0) return;
+    const c = bestCorrection(low); if (!c) return;
+    const cap = pre[0] !== pre[0].toLowerCase();
+    const w = cap ? c[0].toUpperCase() + c.slice(1) : c;
+    const pos = t.selectionStart == null ? t.value.length : t.selectionStart;
+    t.setRangeText(w, start, pos, 'end');
+    learn(w);
+  }
   function insert(s) {
-    if (!t) return; const a = t.selectionStart == null ? t.value.length : t.selectionStart, b = t.selectionEnd == null ? a : t.selectionEnd;
+    if (!t) return;
+    if (/^[ ,.\n]$/.test(s)) autocorrectWord();
+    const a = t.selectionStart == null ? t.value.length : t.selectionStart, b = t.selectionEnd == null ? a : t.selectionEnd;
     t.setRangeText(s, a, b, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); if (/^[ ,.\n]$/.test(s)) learnPrev(); refreshSugg();
   }
   function back() {
     if (!t) return; const a = t.selectionStart, b = t.selectionEnd;
     if (a !== b) t.setRangeText('', a, b, 'end'); else if (a > 0) t.setRangeText('', a - 1, a, 'end'); else return;
     t.dispatchEvent(new Event('input', { bubbles: true })); refreshSugg();
+  }
+
+  function enhance() {
+    if (!t) return;
+    const text = (t.value || '').trim();
+    if (!text) return;
+    if (!(window.Native && Native.hasAI && Native.hasAI())) {
+      try { if (window.toast) toast('Add an AI key in Profile › AI providers'); } catch (e) {}
+      return;
+    }
+    const id = 'enh' + Date.now();
+    const sys = 'You are a concise writing helper for a phone keyboard. Rewrite the user text in clear, natural English. Fix grammar and spelling. Keep the same meaning and roughly the same length. No quotes, no markdown, no preamble — reply with only the improved text.';
+    try {
+      if (window.aiRaw) {
+        window.aiRaw(sys, text, 400).then(r => {
+          if (r && r.ok && r.text) {
+            t.value = r.text.trim();
+            t.dispatchEvent(new Event('input', { bubbles: true }));
+            try { if (window.toast) toast('Enhanced'); } catch (e) {}
+          } else {
+            try { if (window.toast) toast('Could not enhance'); } catch (e) {}
+          }
+        });
+        try { if (window.toast) toast('Enhancing…'); } catch (e) {}
+      }
+    } catch (e) {}
   }
   function press(k) {
     try { Native.haptic(); Native.keyClick && Native.keyClick(k === 'space' ? 1 : k === 'bksp' ? 2 : k === 'enter' ? 3 : 0); } catch (e) {}
@@ -111,6 +178,7 @@
       case 'comma': insert(','); return;
       case 'dot': insert('.'); return;
       case 'hide': hide(); return;
+      case 'ai': enhance(); return;
       case 'clip': setClipOpen(!clipOpen); return;
       case 'clipback': setClipOpen(false); return;
       case 'clipclear': clips = clips.filter(x => pins.includes(x)); saveClips(); render(); return;

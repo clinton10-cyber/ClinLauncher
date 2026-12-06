@@ -124,7 +124,7 @@
     getBattery: () => ({ level: 82, charging: false }),
     getVersion: () => '1.0.0-preview',
     speak: t => { try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(String(t))); } catch (e) {} }, stopSpeak() { try { speechSynthesis.cancel(); } catch (e) {} }, setVoiceEngine() {}, openTtsSettings() {}, ttsInfo: () => ({ vox: false, engine: 'Browser voice', ready: true }),
-    haptic() {}, setNight() {}, setStatusBg() {}, setStatusH() {}, setWallpaperMatch() {}, setWallpaperImage() {}, setStatusHidden() {}, hasOverlayPerm: () => true, hasA11y: () => true, setGestureRecents() {}, setOverlayBar() {}, getNet: () => 'cell',
+    haptic() {}, setNight() {}, setStatusBg() {}, setStatusH() {}, setWallpaperMatch() {}, setWallpaperImage() {}, setStatusHidden() {}, hasOverlayPerm: () => true, hasA11y: () => true, setGestureRecents() {}, setShadeBlock() {}, setOverlayBar() {}, getNet: () => 'cell',
     getToggles: () => ({ ...st }), setToggle: (n, on) => { st[n] = on; },
     getBrightness: () => ({ pct: bright, canWrite: true }), setBrightness: p => { bright = p; },
     openSystem: k => console.log('system', k),
