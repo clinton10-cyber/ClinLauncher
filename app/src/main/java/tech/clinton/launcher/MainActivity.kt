@@ -228,6 +228,35 @@ class MainActivity : Activity() {
         night = n
         getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("night", n).apply()
         applySystemUi()
+        applyWallpaper()
+    }
+
+    /**
+     * Keep the phone's wallpaper a flat paper (light) or ink (dark) colour identical to the launcher's own background,
+     * so any gap (app-open animations, edges, behind the bars) looks like part of the launcher. Home + lock screens.
+     */
+    fun applyWallpaper() {
+        val p = getSharedPreferences("clin", Context.MODE_PRIVATE)
+        if (!p.getBoolean("wpm", true)) return
+        val col = if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt()
+        if (p.getInt("wp_last", 0) == col) return
+        Thread {
+            try {
+                val m = resources.displayMetrics
+                val bmp = android.graphics.Bitmap.createBitmap(maxOf(64, m.widthPixels / 8), maxOf(128, m.heightPixels / 8), android.graphics.Bitmap.Config.ARGB_8888)
+                bmp.eraseColor(col)
+                val wm = android.app.WallpaperManager.getInstance(this)
+                if (Build.VERSION.SDK_INT >= 24) wm.setBitmap(bmp, null, true, android.app.WallpaperManager.FLAG_SYSTEM or android.app.WallpaperManager.FLAG_LOCK)
+                else wm.setBitmap(bmp)
+                p.edit().putInt("wp_last", col).apply()
+            } catch (_: Throwable) {}
+        }.start()
+    }
+
+    fun setWallpaperMatch(on: Boolean) {
+        val p = getSharedPreferences("clin", Context.MODE_PRIVATE)
+        p.edit().putBoolean("wpm", on).putInt("wp_last", 0).apply()
+        if (on) applyWallpaper()
     }
 
     @Suppress("DEPRECATION")

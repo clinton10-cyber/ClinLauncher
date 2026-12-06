@@ -264,6 +264,10 @@ class Bridge(private val a: MainActivity) {
         }
     }
 
+    /** Keep the system wallpaper a flat colour matching the launcher theme (light and dark). */
+    @JavascriptInterface
+    fun setWallpaperMatch(on: Boolean) { ui { a.setWallpaperMatch(on) } }
+
     /** Height in dp of Clin's own status bar. */
     @JavascriptInterface
     fun setStatusH(h: Int) { ui { a.setCsbHeight(h) } }
