@@ -9,13 +9,14 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true, grec: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto' };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: false, csb: true, grec: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto' };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('clin.cfg') || '{}')); } catch (e) {}
   cfg.ui = Object.assign({}, UI_DEF, cfg.ui && typeof cfg.ui === 'object' ? cfg.ui : {});
-  window.Kb && (Kb.enabled = () => cfg.kb !== false);
+  try { if (!localStorage.getItem('kbsys1')) { cfg.kb = false; localStorage.setItem('kbsys1', '1'); } } catch (e) {}
+  window.Kb && (Kb.enabled = () => cfg.kb === true);
   const save = () => { try { localStorage.setItem('clin.cfg', JSON.stringify(cfg)); } catch (e) {} };
 
   const S = { apps: [], byPkg: {}, roles: {}, notifs: [], events: null, tg: {}, battery: { level: -1, charging: false }, access: true, badges: new Set(), wx: null, bright: { pct: 50, canWrite: true } };
@@ -707,7 +708,7 @@
     ['anim', 'Animated globe', 'Redraws a few frames a second, like an e‑ink panel'],
     ['glance', 'Glance screen after sleep', 'Show the big clock when the screen turns back on'],
     ['f', 'Fahrenheit', 'Use °F for weather'],
-    ['kb', 'E‑ink keyboard', 'Use Clin’s own keyboard in launcher fields'],
+    ['kb', 'E‑ink keyboard', 'Off = your phone’s own keyboard (default)'],
     ['ctx', 'Share day context with Clin‑AI', 'Sends notification titles, events and battery with each question to your AI provider'],
   ];
   const val = k => k === 'theme' ? cfg.theme === 'night' : !!cfg[k];
