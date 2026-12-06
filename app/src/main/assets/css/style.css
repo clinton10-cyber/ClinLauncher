@@ -34,7 +34,7 @@ body.on-home.cover #doodle,body.on-home.cover #globe{opacity:0}
 #home{z-index:5;opacity:1;visibility:visible;pointer-events:auto;padding:calc(var(--st) + 14px) 22px 0}
 #drawer{z-index:20;background:var(--paper);transform:translateY(8%)}
 #panel{z-index:30;background:var(--paper);transform:translateY(-6%)}
-#agenda,#profile,#spot,#recents{z-index:32;background:var(--paper);transform:translateY(5%)}
+#agenda,#profile,#spot,#chat,#recents{z-index:32;background:var(--paper);transform:translateY(5%)}
 #glance{z-index:40;background:var(--paper);transform:translateY(0);opacity:1;visibility:visible;pointer-events:auto;
   transition:transform .55s var(--ease),opacity .3s linear .25s,visibility 0s .6s}
 #glance.gone{transform:translateY(-100%);opacity:0;visibility:hidden;pointer-events:none}
@@ -72,9 +72,9 @@ body.on-home.cover #doodle,body.on-home.cover #globe{opacity:0}
 .search span{font-size:1.3rem;color:var(--ink3);font-weight:500;letter-spacing:-.01em}
 .search:active{background:var(--paper2)}
 .hello{margin-top:min(5.6vh,48px);font-size:min(14vw,3.55rem);font-weight:800;line-height:1.02;letter-spacing:-.045em;position:relative;z-index:3}
-.pages{flex:1;min-height:0;margin:min(2.4vh,22px) -22px 0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;position:relative;z-index:3;overscroll-behavior:contain}
+.pages{flex:1;min-height:0;margin:min(2.4vh,22px) -22px 0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none;position:relative;z-index:3;overscroll-behavior-x:contain;touch-action:pan-x;-webkit-overflow-scrolling:touch}
 .pages::-webkit-scrollbar{display:none}
-.page{flex:none;width:100%;scroll-snap-align:start;padding:0 22px;display:grid;grid-template-columns:repeat(var(--cols,4),1fr);grid-template-rows:repeat(var(--rows,4),minmax(0,1fr));row-gap:var(--rgap,0px);align-content:start}
+.page{flex:0 0 100%;width:100%;min-width:100%;box-sizing:border-box;scroll-snap-align:start;scroll-snap-stop:always;padding:0 22px;display:grid;grid-template-columns:repeat(var(--cols,4),1fr);grid-template-rows:repeat(var(--rows,4),minmax(0,1fr));row-gap:var(--rgap,0px);align-content:start}
 .dots{display:flex;justify-content:center;gap:9px;height:14px;align-items:center;position:relative;z-index:3;margin-top:4px}
 .dots i{width:7px;height:7px;border:var(--lw) solid var(--ink);border-radius:50%;transition:background .2s steps(2)}
 .dots i.on{background:var(--ink)}

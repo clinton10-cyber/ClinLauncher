@@ -35,9 +35,16 @@
     $$('[data-brand]', root || document).forEach(el => { if (!el.firstChild) el.innerHTML = brandMark(); });
   }
   const vis = arr => arr.filter(n => !cfg.hidden.includes(n.pkg));
-  /* "Clin Settings" behaves like an app: it shows in the drawer and in search, and opens in-launcher. */
+  /* Virtual apps: show in the drawer / home like real apps, but open inside the launcher. */
   const SETTINGS_PKG = 'clin:settings', SETTINGS_APP = { p: SETTINGS_PKG, l: 'Clin Settings' };
-  const launch = p => { if (p === SETTINGS_PKG) setTimeout(() => { closeAll(); open('clinset'); }, 30); else N.launch(p); };
+  const BUMBLE_PKG = 'clin:bumble', BUMBLE_APP = { p: BUMBLE_PKG, l: 'Bumble' };
+  const VIRTUAL = { [SETTINGS_PKG]: SETTINGS_APP, [BUMBLE_PKG]: BUMBLE_APP };
+  const isVirtual = p => !!VIRTUAL[p];
+  const launch = p => {
+    if (p === SETTINGS_PKG) { setTimeout(() => { closeAll(); open('clinset'); }, 30); return; }
+    if (p === BUMBLE_PKG) { setTimeout(() => { closeAll(); open('chat'); }, 30); return; }
+    N.launch(p);
+  };
 
   /* ================= icons ================= */
   /* --- custom icon store: { pkg: {t:'svg',v,src}|{t:'glyph',v}|{t:'real'} } --- */
@@ -89,6 +96,7 @@
   };
   function iconHTML(app) {
     if (app.p === SETTINGS_PKG) return ico('sliders');
+    if (app.p === BUMBLE_PKG) return ico('message');
     const o = ICONSET[app.p];
     if (o) {
       if (o.t === 'svg' && o.v) return o.v;
@@ -123,12 +131,21 @@
     add(findPkg(/^com\.whatsapp$/));
     add(r.maps); add(r.calendar); add(findLabel(/keep|notes|notepad|memo/i)); add(r.calculator); add(r.clock); add(r.files);
     add(findPkg(/^com\.google\.android\.youtube$/)); add(findPkg(/^com\.instagram\.android$/));
+    add(BUMBLE_PKG);
     return out;
   }
   function loadApps() {
-    S.apps = N.getApps(); S.byPkg = {}; S.apps.forEach(a => { S.byPkg[a.p] = a; }); if (window.Kb) Kb.vocab = S.apps.map(a => a.l);
+    S.apps = N.getApps(); S.byPkg = {}; S.apps.forEach(a => { S.byPkg[a.p] = a; });
+    Object.keys(VIRTUAL).forEach(p => { S.byPkg[p] = VIRTUAL[p]; });
+    if (window.Kb) Kb.vocab = S.apps.map(a => a.l).concat(['Bumble', 'Chat']);
     S.roles = N.getRoles();
     if (!cfg.pinned) { cfg.pinned = defaultPinned(); save(); }
+    /* ensure Bumble is on home once (for installs that already had a pinned list) */
+    if (!cfg.bumbleHome) {
+      cfg.bumbleHome = true;
+      if (!(cfg.pinned || []).includes(BUMBLE_PKG)) { cfg.pinned = (cfg.pinned || []).concat([BUMBLE_PKG]); }
+      save();
+    }
   }
   function loadState() {
     S.battery = N.getBattery(); S.tg = N.getToggles(); S.access = N.hasNotifAccess(); S.notifs = vis(N.getNotifications());
@@ -245,8 +262,10 @@
     renderGreeting(); // the greeting's height decides how much room the grid has
     const L = applyUI(), per = L.cols * L.rows;
     const pages = []; for (let i = 0; i < pins.length; i += per) pages.push(pins.slice(i, i + per)); if (!pages.length) pages.push([]);
-    $('#pages').innerHTML = pages.map(pg => `<div class="page">${pg.map(p => tile(S.byPkg[p], S.badges.has(p))).join('')}</div>`).join('');
+    const el = $('#pages');
+    el.innerHTML = pages.map(pg => `<div class="page">${pg.map(p => tile(S.byPkg[p], S.badges.has(p))).join('')}</div>`).join('');
     $('#dots').innerHTML = pages.length > 1 ? pages.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('') : '';
+    el.scrollLeft = 0;
     renderGreeting();
   }
   $('#pages').addEventListener('scroll', () => { const el = $('#pages'), i = Math.round(el.scrollLeft / el.clientWidth); $$('#dots i').forEach((d, k) => d.classList.toggle('on', k === i)); }, { passive: true });
@@ -259,7 +278,13 @@
   /* ================= drawer ================= */
   const visibleApps = () => {
     const arr = S.apps.filter(a => !cfg.hidden.includes(a.p));
-    const i = arr.findIndex(a => a.l.toLowerCase() > 'clin settings'); arr.splice(i < 0 ? arr.length : i, 0, SETTINGS_APP);
+    const insert = (app) => {
+      if (cfg.hidden.includes(app.p)) return;
+      const i = arr.findIndex(a => a.l.toLowerCase() > app.l.toLowerCase());
+      arr.splice(i < 0 ? arr.length : i, 0, app);
+    };
+    insert(BUMBLE_APP);
+    insert(SETTINGS_APP);
     return arr;
   };
   function renderDrawer() {
@@ -1185,17 +1210,18 @@
     const o = e.target.closest('[data-open]'); if (o) { open(o.dataset.open); return; }
     const a = e.target.closest('[data-act]'); if (a && !a.closest('#pf-body')) { act(a.dataset.act); return; }
     const t = e.target.closest('.app[data-p]');
-    if (t && !sup) { launch(t.dataset.p); if (t.dataset.p !== SETTINGS_PKG) setTimeout(closeAll, 250); }
+    if (t && !sup) { launch(t.dataset.p); if (!isVirtual(t.dataset.p)) setTimeout(closeAll, 250); }
   });
   $('#open-spot').addEventListener('click', () => open('spot'));
   $('#g-wt').addEventListener('click', () => { if (N.real && !N.hasPerm('location')) N.requestPerm('location'); });
 
   /* ================= app sheet (long-press) ================= */
   function showSheet(p) {
-    const a = S.byPkg[p]; if (!a) return; const pinned = (cfg.pinned || []).includes(p), hid = cfg.hidden.includes(p);
+    const a = S.byPkg[p] || VIRTUAL[p]; if (!a) return; const pinned = (cfg.pinned || []).includes(p), hid = cfg.hidden.includes(p), virt = isVirtual(p);
     const act = (k, ic, t) => `<button class="act" data-sa="${k}"><span class="ic-wrap">${ico(ic)}</span>${t}</button>`;
-    $('#sheet').innerHTML = `<div class="sh"><span class="ri">${iconHTML(a)}</span><div><b>${esc(a.l)}</b><small>${esc(p)}</small></div></div>` +
-      act('open', 'arrowup', 'Open') + (hid ? '' : act('pin', 'pinplus', pinned ? 'Remove from home' : 'Add to home')) + (hid ? act('unhide', 'eyeoff', 'Unhide app') : act('hide', 'eyeoff', 'Hide app')) + act('icon', 'sparkle', 'Change icon') + act('info', 'info', 'App info') + act('del', 'trash', 'Uninstall');
+    $('#sheet').innerHTML = `<div class="sh"><span class="ri">${iconHTML(a)}</span><div><b>${esc(a.l)}</b><small>${esc(virt ? 'Built into ClinLauncher' : p)}</small></div></div>` +
+      act('open', 'arrowup', 'Open') + (hid ? '' : act('pin', 'pinplus', pinned ? 'Remove from home' : 'Add to home')) +
+      (virt ? '' : (hid ? act('unhide', 'eyeoff', 'Unhide app') : act('hide', 'eyeoff', 'Hide app')) + act('icon', 'sparkle', 'Change icon') + act('info', 'info', 'App info') + act('del', 'trash', 'Uninstall'));
     $('#sheet').dataset.p = p; $('#scrim').classList.add('open'); $('#sheet').classList.add('open'); buzz();
   }
   function hideSheet() { $('#scrim').classList.remove('open'); $('#sheet').classList.remove('open'); }
@@ -1203,7 +1229,7 @@
   $('#sheet').addEventListener('click', e => {
     const b = e.target.closest('[data-sa]'); if (!b) return; const p = $('#sheet').dataset.p; hideSheet();
     switch (b.dataset.sa) {
-      case 'open': N.launch(p); break;
+      case 'open': launch(p); break;
       case 'pin': cfg.pinned = cfg.pinned || []; if (cfg.pinned.includes(p)) cfg.pinned = cfg.pinned.filter(x => x !== p); else cfg.pinned.push(p); save(); renderHome(); toast(cfg.pinned.includes(p) ? 'Added to home' : 'Removed from home'); break;
       case 'hide': cfg.hidden.push(p); save(); S.notifs = S.notifs.filter(n => n.pkg !== p); S.badges.delete(p); renderHome(); renderDock(); if (stack.includes('drawer')) drawList($('#d-q').value); toast('Hidden · find it in the vault'); break;
       case 'unhide': cfg.hidden = cfg.hidden.filter(x => x !== p); save(); loadState(); renderHome(); renderDock(); if (stack.includes('vault')) renderVault(); toast('Unhidden'); break;
