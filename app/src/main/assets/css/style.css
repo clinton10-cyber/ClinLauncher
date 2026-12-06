@@ -464,12 +464,12 @@ body.kb .scroll::after{content:'';display:block;height:calc(var(--kbh,300px) + 1
 .pin-pad.ok button.go{font-size:1.3rem}
 
 /* Clin status bar (replaces Android's) ----------------------------------- */
-#csb{display:none;position:fixed;top:var(--rst,0px);left:0;right:0;height:16px;z-index:60;align-items:center;gap:10px;padding:0 22px;pointer-events:none;
+#csb{display:none;position:fixed;top:0;left:0;right:0;height:max(var(--rst,0px),16px);z-index:60;align-items:center;gap:10px;padding:0 22px;pointer-events:none;
   font-family:var(--mono);font-size:.6rem;letter-spacing:.14em;color:var(--ink)}
 body.csb #csb{display:flex}
 /* solid white/black fill under Android's own status bar AND Clin's strip, also when the overlay is on */
 body[data-sbg=white]::before,body[data-sbg=black]::before{content:'';position:fixed;left:0;right:0;top:0;height:var(--rst,0px);z-index:59;pointer-events:none}
-body.csb[data-sbg=white]::before,body.csb[data-sbg=black]::before{height:calc(var(--rst,0px) + 16px)}
+body.csb[data-sbg=white]::before,body.csb[data-sbg=black]::before{height:max(var(--rst,0px),16px)}
 body[data-sbg=white]::before{background:#fff}
 body[data-sbg=black]::before{background:#000}
 body[data-sbg=white] #csb{background:#fff;--ink:#000;--ink2:#555}

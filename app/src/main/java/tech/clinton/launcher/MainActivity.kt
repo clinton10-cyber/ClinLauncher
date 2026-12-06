@@ -185,7 +185,7 @@ class MainActivity : Activity() {
     private fun pushInsets() {
         val d = resources.displayMetrics.density
         val raw = (lastTop / d).toInt()
-        val t = raw + if (statusHidden) 16 else 0   // room for Clin's own status bar
+        val t = if (statusHidden) maxOf(raw, 16) else raw   // Clin's own bar sits inside the status-bar area, text centred
         val b = (lastBottom / d).toInt()
         js(
             "(function(){var r=document.documentElement.style;" +
