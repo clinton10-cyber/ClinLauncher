@@ -52,6 +52,10 @@
       moveAIProfile: (id, dir) => J(B.moveAIProfile(id, dir < 0 ? -1 : 1), { ok: false }),
       testAIProfile: (cb, id) => B.testAIProfile(cb, id),
       setClipboard: t => B.setClipboard(t),
+      brBounds: (x, y, w, h) => B.brBounds(Math.round(x), Math.round(y), Math.round(w), Math.round(h)), brVisible: v => B.brVisible(!!v),
+      brLoad: u => B.brLoad(String(u)), brCmd: (c, a) => B.brCmd(String(c), a | 0), brNewTab: (u, i) => B.brNewTab(String(u || ''), !!i), brGray: o => B.brGray(!!o),
+      brSave: (id, u, t) => B.brSave(String(id), String(u), String(t || '')),
+      mvList: () => J(B.mvList(), []), mvDelete: n => B.mvDelete(String(n)), mvExport: n => B.mvExport(String(n)),
     };
     return;
   }
@@ -110,6 +114,8 @@
     aiDone(id, { ok: false, error: tried > 1 ? last + ' (tried ' + tried + ' keys)' : last }, ms);
   };
   window.Native = {
+    brBounds() {}, brVisible() {}, brCmd() {}, brGray() {}, brNewTab(u) { if (u) window.open(u, '_blank'); }, brLoad(u) { window.open(u, '_blank'); },
+    brSave() {}, mvList: () => [], mvDelete: () => false, mvExport: () => false,
     real: false,
     getApps: () => names.map(n => ({ p: pk[n], l: n })).sort((a, b) => a.l.localeCompare(b.l)),
     getRoles: () => roles,

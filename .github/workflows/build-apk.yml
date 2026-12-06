@@ -54,6 +54,9 @@ jobs:
             echo "No keystore secret set - using the debug key"
           fi
 
+      - name: Fetch Eruda (console for Clinton Browser)
+        run: curl -fsSL -o app/src/main/assets/js/eruda.min.js https://cdn.jsdelivr.net/npm/eruda@3.0.1/eruda.min.js || echo "Eruda not fetched; the console will load from the CDN instead"
+
       - name: Build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

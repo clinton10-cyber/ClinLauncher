@@ -18,6 +18,8 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -35,6 +37,7 @@ import org.json.JSONObject
 class MainActivity : Activity() {
 
     lateinit var web: WebView
+    lateinit var browser: BrowserHost
     private var night = false
     private var lastTop = 0
     var csbH = 16
@@ -101,7 +104,11 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val u = request?.url ?: return null
-                return if (u.host == origin) serve(u) else null
+                if (u.host != origin) return null
+                val p = u.path ?: "/"
+                // Private media vault files (Clinton Browser), with Range support so video can seek.
+                if (p.startsWith("/vault/")) return MediaVault.serve(this@MainActivity, p.removePrefix("/vault/"), request.requestHeaders?.get("Range"))
+                return serve(u)
             }
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -114,7 +121,11 @@ class MainActivity : Activity() {
             }
         }
 
-        setContentView(web)
+        // Root frame: the launcher UI, with Clinton Browser's page WebViews laid over it on demand.
+        val root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        browser = BrowserHost(this, root)
+        setContentView(root)
         applySystemUi()
 
         window.decorView.setOnApplyWindowInsetsListener { v, ins ->
@@ -310,6 +321,7 @@ class MainActivity : Activity() {
         ClinNotificationListener.onPosted = null
         try { unregisterReceiver(systemReceiver) } catch (_: Exception) {}
         try { bridgeRef?.releaseSpeaker() } catch (_: Throwable) {}
+        try { browser.destroy() } catch (_: Throwable) {}
         web.destroy()
         super.onDestroy()
     }

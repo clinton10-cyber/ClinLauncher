@@ -197,6 +197,18 @@ class Bridge(private val a: MainActivity) {
         }
     }
 
+    // ---- Clinton Browser (page WebViews live in BrowserHost; they never get this bridge) --------
+    @JavascriptInterface fun brBounds(x: Int, y: Int, w: Int, h: Int) = ui { a.browser.bounds(x, y, w, h) }
+    @JavascriptInterface fun brVisible(v: Boolean) = ui { a.browser.visible(v) }
+    @JavascriptInterface fun brLoad(url: String) = ui { a.browser.load(url) }
+    @JavascriptInterface fun brNewTab(url: String, inc: Boolean) = ui { a.browser.newTab(url, inc) }
+    @JavascriptInterface fun brSave(id: String, url: String, title: String) = ui { a.browser.save(id, url, title) }
+    @JavascriptInterface fun mvList(): String = MediaVault.list(a).toString()
+    @JavascriptInterface fun mvDelete(name: String): Boolean = MediaVault.delete(a, name)
+    @JavascriptInterface fun mvExport(name: String): Boolean = MediaVault.export(a, name)
+    @JavascriptInterface fun brCmd(cmd: String, arg: Int) = ui { a.browser.cmd(cmd, arg) }
+    @JavascriptInterface fun brGray(on: Boolean) = ui { a.browser.gray(on) }
+
     // ---- Device state ----------------------------------------------------------------------
 
     @JavascriptInterface
