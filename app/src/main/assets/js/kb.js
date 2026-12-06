@@ -143,9 +143,6 @@
   }));
   el.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
-  // Flip the field's input mode before the tap focuses it, so the phone keyboard opens on the first tap.
-  const pre = e => { const inp = e.target && e.target.closest && e.target.closest('input[data-kb],textarea[data-kb],label'); const f = inp && (inp.matches('label') ? inp.querySelector('input[data-kb],textarea[data-kb]') : inp); if (!f) return; if (Kb.enabled()) f.setAttribute('inputmode', 'none'); else f.removeAttribute('inputmode'); };
-  document.addEventListener('pointerdown', pre, true); document.addEventListener('touchstart', pre, true);
   document.addEventListener('focusin', e => {
     const inp = e.target; if (!inp.matches || !inp.matches('input[data-kb],textarea[data-kb]')) return;
     const on = Kb.enabled(), has = inp.getAttribute('inputmode') === 'none';

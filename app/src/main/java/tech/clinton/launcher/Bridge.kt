@@ -17,6 +17,7 @@ import android.location.LocationManager
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.content.ComponentName
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.CalendarContract
@@ -47,6 +48,22 @@ class Bridge(private val a: MainActivity) {
     // ---- Apps ----------------------------------------------------------------------------
 
     // ---- Recent apps (usage-stats based; Android gives launchers no task list) ---------------
+
+    // ---- System keyboard (Clinton Tech e-ink keyboard as the phone's keyboard) ---------------
+    @JavascriptInterface
+    fun imeState(): String = try {
+        val id = ComponentName(a, ClinKeyboardService::class.java).flattenToShortString()
+        val imm = a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        val enabled = imm.enabledInputMethodList.any { it.id == id }
+        val cur = Settings.Secure.getString(a.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
+        JSONObject().put("enabled", enabled).put("active", cur == id).toString()
+    } catch (_: Exception) { "{}" }
+
+    @JavascriptInterface fun imeEnable() { ui { start(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
+
+    @JavascriptInterface fun imePick() {
+        ui { try { (a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker() } catch (_: Exception) {} }
+    }
 
     @JavascriptInterface
     fun hasUsageAccess(): Boolean = try {
