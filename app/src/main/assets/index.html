@@ -81,9 +81,17 @@
 <section id="spot" class="layer">
   <div class="bar">
     <label class="field"><span class="ic-wrap" data-ic="sparkle"></span><input id="s-q" data-kb="spot" data-enter="go" inputmode="none" type="text" placeholder="Ask Clin-AI or search…" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send"></label>
+    <button class="xbtn" data-open="chat" aria-label="Chat with Bumble"><span class="ic-wrap" data-ic="message"></span></button>
     <button class="xbtn" data-close="spot" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button>
   </div>
   <div class="scroll"><div class="res" id="s-res"></div></div>
+</section>
+
+<!-- CHAT: Bumble offline, your AI when online; every reply is read aloud -->
+<section id="chat" class="layer">
+  <div class="bar" style="justify-content:space-between"><span class="eyebrow">Chat</span><span style="display:flex;gap:10px;align-items:center"><button class="chip" id="ch-voice">Voice on</button><button class="xbtn" data-close="chat" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button></span></div>
+  <div class="scroll" id="ch-scroll"><div class="pad" id="ch-list"></div></div>
+  <div class="cin"><label class="field"><input id="ch-q" data-kb="chat" data-keep="1" data-enter="send" inputmode="none" type="text" placeholder="Type to Bumble…" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send"></label><button class="xbtn" id="ch-send" aria-label="Send"><span class="ic-wrap" data-ic="send"></span></button></div>
 </section>
 
 <!-- PROFILE / SETTINGS -->

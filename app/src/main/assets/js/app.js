@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true, ovl: false, ovlb: false, grec: true, sbg: 'auto', voice: false, voiceEng: 'auto' };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true, ovl: false, ovlb: false, grec: true, voice: true, sbg: 'auto', voiceEng: 'auto' };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -138,7 +138,7 @@
   /* ================= layers ================= */
   const stack = [];
   let vaultOK = false;
-  const hooks = { drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, recents: renderRecents, profile: renderProfile, spot: openSpot, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet };
+  const hooks = { drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, recents: renderRecents, profile: renderProfile, spot: openSpot, chat: openChat, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet };
   function open(id) {
     hideSheet();
     if (stack.includes(id)) return;
@@ -148,7 +148,7 @@
   }
   function close(id) {
     const i = stack.indexOf(id); if (i < 0) return;
-    stack.splice(i, 1); $('#' + id).classList.remove('open'); if (id === 'vault') vaultOK = false; if (id === 'aiedit') $('#ae-body').innerHTML = ''; if (!stack.length) body.classList.remove('ov');
+    stack.splice(i, 1); $('#' + id).classList.remove('open'); if (id === 'vault') vaultOK = false; if (id === 'chat') { try { N.stopSpeak(); } catch (e) {} } if (id === 'aiedit') $('#ae-body').innerHTML = ''; if (!stack.length) body.classList.remove('ov');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
   function closeAll() { stack.slice().forEach(close); hideSheet(); }
@@ -480,7 +480,7 @@
   function renderSpot() {
     const q = $('#s-q').value.trim(); let h = '';
     if (!q && !ansHTML) {
-      h += `<div class="chips">${['What’s my day?', 'Battery', 'Weather', 'Open Settings'].map(t => `<button class="chip" data-ask="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
+      h += `<div class="chips">${['What’s my day?', 'Battery', 'Weather', 'Open Settings'].map(t => `<button class="chip" data-ask="${esc(t)}">${esc(t)}</button>`).join('')}<button class="chip" data-open="chat">Chat with Bumble</button></div>`;
       h += `<div class="hint">${N.hasAI() ? 'Ask anything. Clin-AI can see a summary of your day to help.' : 'Works offline: apps, maths, your day, and a clumsy friend called Bumble to chat with. Add an AI key in Profile › AI providers for deeper answers.'}</div>`;
     }
     if (q) {
@@ -550,6 +550,50 @@
     ansHTML = `<div class="ans"><span class="tag">Bumble</span>${esc(r.text).replace(/\n/g, '<br>')}${note ? `<div class="via">${esc(note)}</div>` : ''}${chips}</div>`; renderSpot();
     return true;
   }
+  /* ================= chat: Bumble offline, your AI when online; replies are read aloud ================= */
+  const chat = { msgs: [], busy: false };
+  const isOnline = () => { try { if (N.getNet() === 'none') return false; } catch (e) {} return navigator.onLine !== false; };
+  function chatRender() {
+    const l = $('#ch-list'); if (!l) return;
+    const lastBot = chat.msgs.length - 1;
+    let h = chat.msgs.length ? '' : '<div class="ce">Say hi to Bumble</div>';
+    h += chat.msgs.map((m, i) => `<div class="cm ${m.me ? 'me' : 'bot'}"><div class="cb">${esc(m.t).replace(/\n/g, '<br>')}</div>${m.who ? `<div class="cw">${esc(m.who)}</div>` : ''}${!m.me && i === lastBot && m.chips && m.chips.length ? `<div class="chips">${m.chips.map(t => `<button class="chip" data-ask="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}</div>`).join('');
+    if (chat.busy) h += '<div class="cm bot"><div class="cb"><span class="think"><i></i><i></i><i></i></span></div></div>';
+    l.innerHTML = h; const sc = $('#ch-scroll'); sc.scrollTop = sc.scrollHeight;
+    const v = $('#ch-voice'); if (v) v.textContent = cfg.voice ? 'Voice on' : 'Voice off';
+  }
+  function chatBot(t, who, chips, quiet) { chat.msgs.push({ t, who, chips: chips || [] }); if (chat.msgs.length > 60) chat.msgs.shift(); chat.busy = false; chatRender(); if (!quiet) speakOut(t); }
+  function buddyTurn(q, note) {
+    if (!window.Buddy) { chatBot('Bumble is not available in this build.', ''); return; }
+    const r = Buddy.reply(q); chatBot(r.text, note || 'Bumble', r.chips);
+  }
+  function chatSend(q) {
+    q = String(q || '').trim(); if (!q || chat.busy) return;
+    try { N.stopSpeak(); } catch (e) {}
+    chat.msgs.push({ me: true, t: q }); $('#ch-q').value = ''; chatRender();
+    const l = localAnswer(q); if (l) { chatBot(l, 'Clin'); return; }
+    if (N.hasAI() && isOnline()) {
+      chat.busy = true; chatRender();
+      const hist = chat.msgs.slice(-11, -1).map(m => (m.me ? 'User: ' : 'Assistant: ') + m.t).join('\n');
+      const sys = 'You are Clin-AI, a warm, quick friend chatting inside an Android launcher. Reply in plain spoken English with no markdown and no emoji, in at most 3 short sentences unless asked for more, because your answer is read aloud. Phone context (JSON): ' + JSON.stringify(aiContext());
+      aiRaw(sys, (hist ? hist + '\n' : '') + 'User: ' + q, 500).then(r => {
+        if (r && r.ok && r.text) chatBot(r.text, r.via ? 'via ' + r.via : 'Clin-AI');
+        else buddyTurn(q, 'AI unreachable · Bumble answered');
+      });
+      return;
+    }
+    buddyTurn(q, N.hasAI() ? 'Offline · Bumble answered' : 'Bumble');
+  }
+  function openChat() {
+    if (!chat.msgs.length && window.Buddy) { const r = Buddy.reply('hello'); chatBot(r.text, 'Bumble', ['Tell me a joke', 'What is a conjunction?', 'Parse: I am tired but happy'], true); } else chatRender();
+    setTimeout(() => { try { $('#ch-q').focus(); } catch (e) {} }, 380);
+  }
+  $('#ch-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); chatSend(e.target.value); } });
+  $('#ch-q').addEventListener('input', () => { try { N.stopSpeak(); } catch (e) {} });
+  $('#ch-send').addEventListener('click', () => chatSend($('#ch-q').value));
+  $('#ch-voice').addEventListener('click', () => { cfg.voice = !cfg.voice; save(); if (!cfg.voice) { try { N.stopSpeak(); } catch (e) {} } chatRender(); });
+  $('#ch-list').addEventListener('click', e => { const k = e.target.closest('[data-ask]'); if (k) chatSend(k.dataset.ask); });
+
   function aiContext() {
     const o = { now: new Date().toString() };
     if (!cfg.ctx) return o;

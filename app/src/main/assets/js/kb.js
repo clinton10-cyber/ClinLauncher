@@ -110,7 +110,7 @@
       case 'clipback': setClipOpen(false); return;
       case 'clipclear': clips = []; render(); return;
       case 'paste': { let c = ''; try { c = Native.getClipboard ? Native.getClipboard() : ''; } catch (e) {} if (c) insert(c.replace(/[\r\n]+/g, ' ').trim()); return; }
-      case 'enter': { if (t && t.tagName === 'TEXTAREA') { insert('\n'); return; } const x = t; if (x) x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); hide(); return; }
+      case 'enter': { if (t && t.tagName === 'TEXTAREA') { insert('\n'); return; } const x = t; if (x) x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); if (!(x && x.dataset.keep)) hide(); return; }
       default:
         if (k.startsWith('sg:')) { applySugg(+k.slice(3)); return; }
         if (k.startsWith('ci:')) { const c = clips[+k.slice(3)]; if (c) { insert(c.replace(/[\r\n]+/g, ' ').trim()); setClipOpen(false); } return; }
