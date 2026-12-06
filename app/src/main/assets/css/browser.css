@@ -1,7 +1,7 @@
 /* Clinton Browser layer · launcher paper/ink tokens · compact "premium" column (max 340px) */
 #browser{background:var(--paper);align-items:center}
-#br-col{flex:1;min-height:0;width:100%;max-width:340px;display:flex;flex-direction:column}
-#br-col .bar{padding:calc(var(--st) + 10px) 18px 8px;gap:8px}
+#br-col{flex:1;min-height:0;width:100%;max-width:none;display:flex;flex-direction:column}
+#br-col .bar{padding:calc(var(--st) + 10px) 10px 8px;gap:8px}
 #br-col .bar .field{height:46px;border-radius:16px;padding:0 14px;gap:8px}
 #br-col .bar input{font-size:1rem}
 #br-col .xbtn{width:40px;height:40px}
@@ -12,7 +12,7 @@
 .br-meta span:last-child{flex:none}
 .br-prog{height:2px;margin:0 26px 8px}
 .br-prog i{display:block;height:100%;width:0;background:var(--ink)}
-#br-slot{flex:1;min-height:0;margin:0 18px;position:relative;border:var(--lw) solid var(--ink);border-radius:20px;overflow:hidden;background:var(--paper)}
+#br-slot{flex:1;min-height:0;margin:0 6px 6px;position:relative;border:var(--lw) solid var(--ink);border-radius:16px;overflow:hidden;background:var(--paper)}
 #browser[data-inc] #br-slot{border-style:dashed}
 #browser[data-inc] #br-title::before{content:"● ";letter-spacing:0}
 #br-start{position:absolute;inset:0;overflow:auto;padding:16px 16px 22px;display:none}

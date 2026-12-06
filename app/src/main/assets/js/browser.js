@@ -11,7 +11,7 @@
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
   const fname = u => { try { return (decodeURIComponent(new URL(u).pathname.split('/').pop()) || host(u)).slice(0, 40); } catch (e) { return String(u).slice(0, 40); } };
   const sz = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-  const ENG = { ddg: ['DuckDuckGo', 'https://duckduckgo.com/?q='], wiki: ['Wikipedia', 'https://en.m.wikipedia.org/w/index.php?search='] };
+  const ENG = { google: ['Google', 'https://www.google.com/search?q='], ddg: ['DuckDuckGo', 'https://duckduckgo.com/?q='], wiki: ['Wikipedia', 'https://en.m.wikipedia.org/w/index.php?search='] };
   const IC = {
     back: '<path d="M15 5l-7 7 7 7"/>', fwd: '<path d="M9 5l7 7-7 7"/>', grab: '<path d="M12 4v10M7.5 10l4.5 4.5 4.5-4.5M5 19h14"/>',
     tabs: '<rect x="3" y="4" width="18" height="16" rx="5"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -19,7 +19,8 @@
   };
   const svg = k => '<svg class="ic" viewBox="0 0 24 24">' + IC[k] + '</svg>';
 
-  let cfg = Object.assign({ gray: true, se: 'ddg', cp: true }, LS.get('br.cfg', {}));
+  let cfg = Object.assign({ gray: true, se: 'google', cp: true }, LS.get('br.cfg', {}));
+  if (!LS.get('br.se2', 0)) { if (cfg.se === 'ddg') cfg.se = 'google'; LS.set('br.se2', 1); }
   let marks = LS.get('br.marks', [
     { t: 'Wikipedia', u: 'https://en.m.wikipedia.org' }, { t: 'Gutenberg', u: 'https://www.gutenberg.org' },
     { t: 'Standard Ebooks', u: 'https://standardebooks.org' }, { t: 'NPR Text', u: 'https://text.npr.org' },
@@ -38,7 +39,7 @@
     s = s.trim(); if (!s) return '';
     if (/^https?:\/\//i.test(s)) return s;
     if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(s)) return 'https://' + s;
-    return ENG[cfg.se][1] + encodeURIComponent(s);
+    return (ENG[cfg.se] || ENG.google)[1] + encodeURIComponent(s);
   }
   function go(text) {
     const u = norm(text); if (!u) return;
@@ -169,7 +170,7 @@
       t = 'Settings';
       const tg = (k, l, s) => '<div class="br-set"><div>' + l + '<small>' + s + '</small></div><button data-br="tg" data-i="' + k + '">' + (cfg[k] ? '■ On' : '□ Off') + '</button></div>';
       h = tg('gray', 'E‑ink grayscale', 'Removes colour from pages') + tg('cp', 'Close private tabs on exit', 'Erase them when you leave the browser') +
-        '<div class="br-set"><div>Search engine<small>Used by the address bar</small></div><button data-br="se">' + ENG[cfg.se][0] + '</button></div>' +
+        '<div class="br-set"><div>Search engine<small>Used by the address bar</small></div><button data-br="se">' + (ENG[cfg.se] || ENG.google)[0] + '</button></div>' +
         '<button class="br-btn" data-br="wipe">Erase bookmarks and history</button>';
     }
     $('#br-sheet').innerHTML = '<div class="br-sh"><h3>' + esc(t) + '</h3><button class="chip" data-br="sheetx">Close ✕</button></div><div class="br-sb">' + h + '</div>';
@@ -200,7 +201,7 @@
       case 'clrh': hist = []; save(); renderSheet(); break;
       case 'wipe': marks = []; hist = []; save(); renderSheet(); renderStart(); break;
       case 'tg': cfg[i] = !cfg[i]; save(); if (i === 'gray') N.brGray(cfg.gray); renderSheet(); break;
-      case 'se': cfg.se = cfg.se === 'ddg' ? 'wiki' : 'ddg'; save(); renderSheet(); break;
+      case 'se': { const k = Object.keys(ENG); cfg.se = k[(k.indexOf(cfg.se) + 1) % k.length]; } save(); renderSheet(); break;
       case 'cons': closeSheet(); setTimeout(() => N.brCmd('console', 0), 80); break;
       case 'ext': if (t && t.u) N.openUrl(t.u); break;
       case 'ink': if (window.__openLayer) window.__openLayer('ink'); break;
