@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.util.LruCache
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -216,24 +217,66 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun applySystemUi() {
-        var f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         val sbg = getSharedPreferences("clin", Context.MODE_PRIVATE).getString("sbg", "auto")
-        if (!night) f = f or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         // dark icons on a white or paper bar, light icons on a black or night bar
         val lightBar = when (sbg) { "white" -> true; "black" -> false; else -> !night }
-        if (lightBar) f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-        window.statusBarColor = when (sbg) { "white" -> 0xFFFFFFFF.toInt(); "black" -> 0xFF000000.toInt(); else -> 0 }
-        if (statusHidden) f = f or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        window.decorView.systemUiVisibility = f
+        window.statusBarColor = when (sbg) {
+            "white" -> 0xFFFFFFFF.toInt()
+            "black" -> 0xFF000000.toInt()
+            else -> 0
+        }
+        window.navigationBarColor = 0
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            // Modern path: WindowInsetsController reliably hides the system status bar
+            window.setDecorFitsSystemWindows(false)
+            val c = window.insetsController
+            if (c != null) {
+                c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (statusHidden) {
+                    c.hide(WindowInsets.Type.statusBars())
+                } else {
+                    c.show(WindowInsets.Type.statusBars())
+                }
+                // Keep the navigation bar visible (gesture bar / buttons) but draw edge-to-edge
+                c.show(WindowInsets.Type.navigationBars())
+                val appearance = (if (lightBar) WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS else 0) or
+                    (if (!night) WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS else 0)
+                c.setSystemBarsAppearance(
+                    appearance,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                )
+            }
+        } else {
+            var f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            if (!night) f = f or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            if (lightBar) f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            if (statusHidden) {
+                f = f or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            }
+            window.decorView.systemUiVisibility = f
+        }
+
         val bg = if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt()
         window.setBackgroundDrawable(ColorDrawable(bg))
         web.setBackgroundColor(bg)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Re-hide after the system briefly shows bars (notifications, volume, etc.)
+        if (hasFocus) applySystemUi()
+    }
+
     override fun onResume() {
         super.onResume()
+        applySystemUi()
         checkOta(false)
         js("window.__resume&&window.__resume()")
     }
