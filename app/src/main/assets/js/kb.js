@@ -30,7 +30,8 @@
     else if (k === 'enter') { if (t && t.tagName === 'TEXTAREA') { cls += ' w16 fn'; label = '↵'; } else { cls += ' w16 go'; label = (t && t.dataset.enter) || 'go'; } }
     if (k === 'shift' && shift) cls += ' on';
     if (page === 'abc' && k.length === 1 && shift) label = k.toUpperCase();
-    return `<button class="${cls}" data-k="${k}">${label.replace(/&/, '&amp;').replace(/</, '&lt;')}</button>`;
+    const ea = x => String(x).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return `<button class="${cls}" data-k="${ea(k)}">${ea(label)}</button>`;
   }
   function render() {
     const body = clipOpen ? clipHTML() : R[page].map(r => `<div class="kr">${r.map(keyHTML).join('')}</div>`).join('');
@@ -134,13 +135,41 @@
   function startRep() { repT = setTimeout(() => { rep = setInterval(() => press('bksp'), 65); }, 380); }
   function stopRep() { clearTimeout(repT); clearInterval(rep); rep = null; }
 
+  /* long-press a key for accents and related symbols */
+  const ALT = { a: 'àáâäãåā', e: 'èéêëēę', i: 'ìíîïī', o: 'òóôöõøō', u: 'ùúûüū', y: 'ýÿ', c: 'çćč', n: 'ñń', s: 'ßśš', z: 'žźż', l: 'ł', d: 'ð', t: 'þ',
+    1: '¹½⅓¼', 2: '²⅔', 3: '³¾', 4: '⁴', 5: '⁵', 0: '°∅ⁿ', '.': ',?!:;…', ',': ';:', '-': '_–—•', '/': '\\|', "'": '`´‘’', '"': '“”„«»', '?': '¿', '!': '¡',
+    '$': '€£¥¢₦', '&': '§¶', '(': '[{<', ')': ']}>', '+': '±×÷=', '*': '†‡★', '#': '№', '%': '‰', '=': '≠≈≤≥', '_': '‾', ':': ';', '<': '≤«', '>': '≥»', '@': '©®™', '~': '≈', '€': '£¥¢₦$' };
+  let cur = null, lpT = null, altEl = null, altSel = 0;
+  const altsOf = k => { const a = ALT[k.toLowerCase()]; return !a ? '' : (page === 'abc' && shift ? a.toUpperCase() : a); };
+  function hideAlt() { if (altEl) { altEl.remove(); altEl = null; } }
+  function altPick(x) {
+    if (!altEl) return; const kids = [...altEl.children]; let best = 0, bd = 1e9;
+    kids.forEach((c, i) => { const r = c.getBoundingClientRect(), d = Math.abs(x - (r.left + r.width / 2)); if (d < bd) { bd = d; best = i; } });
+    altSel = best; kids.forEach((c, i) => c.classList.toggle('on', i === best));
+  }
+  function showAlt(b, a, x) {
+    hideAlt(); altEl = document.createElement('div'); altEl.id = 'kalt';
+    altEl.innerHTML = [...a].map(c => '<i>' + c.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</i>').join('');
+    document.body.appendChild(altEl);
+    const r = b.getBoundingClientRect(), w = altEl.offsetWidth, left = Math.max(4, Math.min(innerWidth - w - 4, r.left + r.width / 2 - w / 2));
+    altEl.style.left = left + 'px'; altEl.style.top = Math.max(4, r.top - altEl.offsetHeight - 8) + 'px'; altPick(x);
+  }
+  function endKey(commit) {
+    clearTimeout(lpT); lpT = null; const c = cur; cur = null; stopRep();
+    el.querySelectorAll('.dn').forEach(x => x.classList.remove('dn'));
+    if (!c) { hideAlt(); return; }
+    if (altEl) { const ch = altEl.children[altSel] && altEl.children[altSel].textContent; hideAlt(); if (commit && ch) { insert(ch); if (page === 'abc' && shift === 1) { shift = 0; render(); } } }
+    else if (commit && !c.fired) press(c.k);
+  }
   el.addEventListener('pointerdown', e => {
     e.preventDefault(); const b = e.target.closest('[data-k]'); if (!b) return;
-    b.classList.add('dn'); press(b.dataset.k); if (b.dataset.k === 'bksp') startRep();
+    const k = b.dataset.k; b.classList.add('dn');
+    if (k.length === 1 && altsOf(k)) { cur = { b, k, fired: false }; const x = e.clientX; lpT = setTimeout(() => { if (!cur) return; cur.fired = true; try { Native.haptic(); } catch (er) {} showAlt(b, altsOf(k), x); }, 380); return; }
+    press(k); if (k === 'bksp') startRep();
   });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => el.addEventListener(ev, e => {
-    stopRep(); const b = e.target.closest && e.target.closest('.dn'); if (b) b.classList.remove('dn'); else el.querySelectorAll('.dn').forEach(x => x.classList.remove('dn'));
-  }));
+  el.addEventListener('pointermove', e => { if (altEl) altPick(e.clientX); });
+  el.addEventListener('pointerup', () => endKey(true));
+  ['pointercancel', 'pointerleave'].forEach(ev => el.addEventListener(ev, () => endKey(false)));
   el.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
   document.addEventListener('focusin', e => {

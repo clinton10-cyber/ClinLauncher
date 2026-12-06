@@ -515,3 +515,7 @@ body.kb #chat .scroll::after{display:none}
 #ink:has(#ink-stage.playing) #ink-back{display:inline-flex}
 #ink-cv{width:100%;aspect-ratio:3/2;image-rendering:pixelated;image-rendering:crisp-edges;border:2px solid var(--ink);border-radius:6px;background:var(--paper);touch-action:none}
 .ink-help{font-family:var(--mono);font-size:.62rem;letter-spacing:.14em;color:var(--ink2);text-align:center}
+
+#kalt{position:fixed;z-index:80;display:flex;gap:2px;padding:4px;background:var(--paper);border:2px solid var(--ink);border-radius:12px;pointer-events:none}
+#kalt i{font-style:normal;min-width:36px;height:44px;display:grid;place-items:center;font-size:1.3rem;border-radius:8px}
+#kalt i.on{background:var(--ink);color:var(--paper)}

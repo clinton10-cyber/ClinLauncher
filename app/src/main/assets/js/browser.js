@@ -15,7 +15,7 @@
   const IC = {
     back: '<path d="M15 5l-7 7 7 7"/>', fwd: '<path d="M9 5l7 7-7 7"/>', grab: '<path d="M12 4v10M7.5 10l4.5 4.5 4.5-4.5M5 19h14"/>',
     tabs: '<rect x="3" y="4" width="18" height="16" rx="5"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-    reload: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', reload: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
   const svg = k => '<svg class="ic" viewBox="0 0 24 24">' + IC[k] + '</svg>';
 
@@ -67,6 +67,7 @@
     $('#browser').innerHTML =
       '<div id="br-col"><div class="bar"><label class="field"><span class="br-sec" id="br-sec">⌂</span>' +
       '<input id="br-url" data-kb="search" data-enter="go" inputmode="none" type="text" placeholder="Search or enter address" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>' +
+      '<button class="xbtn" data-br="gosearch" aria-label="Search"><span class="ic-wrap">' + svg('search') + '</span></button>' +
       '<button class="xbtn" data-br="reload" aria-label="Reload"><span class="ic-wrap">' + svg('reload') + '</span></button>' +
       '<button class="xbtn" data-close="browser" aria-label="Close browser"><span class="ic-wrap">' + svg('x') + '</span></button></div>' +
       '<div class="br-meta"><span id="br-title">Clinton Browser</span><span id="br-tabn"></span></div>' +
@@ -185,6 +186,7 @@
     switch (k) {
       case 'back': if (homeMode) { homeMode = false; apply(); } else N.brCmd('back', 0); break;
       case 'fwd': N.brCmd('fwd', 0); break;
+      case 'gosearch': { const u = $('#br-url'); if (u) { u.blur(); try { Kb.hide(); } catch (e) {} go(u.value); } break; }
       case 'reload': if (t && t.u && !homeMode) N.brCmd('reload', 0); break;
       case 'home': homeMode = true; closeSheet(); renderStart(); apply(); break;
       case 'tabs': case 'menu': case 'marks': case 'hist': case 'set': openSheet(k); break;

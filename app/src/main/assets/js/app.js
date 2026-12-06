@@ -771,7 +771,7 @@
       if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'grec') { try { N.setGestureRecents(!!cfg.grec); } catch (e) {} } if (k === 'voice') { applyVoice(); if (cfg.voice) speakOut('Voice is on.'); else { try { N.stopSpeak(); } catch (e) {} } } if (k === 'wpm') { try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} syncWallpaper(); } if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
       save(); s.classList.toggle('on', val(k)); return;
     }
-    const u = e.target.closest('[data-unhide]'); if (u) { cfg.hidden = cfg.hidden.filter(p => p !== u.dataset.unhide); save(); renderProfile(); renderHome(); return; }
+    const u = e.target.closest('[data-unhide]'); if (u) { const up = u.dataset.unhide; pinGuard(() => { cfg.hidden = cfg.hidden.filter(p => p !== up); save(); renderProfile(); renderHome(); }); return; }
     const a = e.target.closest('[data-act]'); if (a) act(a.dataset.act);
   });
 
@@ -895,9 +895,12 @@
   $('#hp-q').addEventListener('input', e => hpList(e.target.value));
   $('#hp-list').addEventListener('click', e => {
     const r = e.target.closest('[data-hp]'); if (!r) return; const p = r.dataset.hp; buzz();
-    if (cfg.hidden.includes(p)) cfg.hidden = cfg.hidden.filter(x => x !== p); else { cfg.hidden.push(p); S.notifs = S.notifs.filter(n => n.pkg !== p); }
-    save(); r.classList.toggle('on', cfg.hidden.includes(p)); S.badges = new Set(S.notifs.map(n => n.pkg)); renderHome(); renderDock();
+    const flip = () => {
+      if (cfg.hidden.includes(p)) cfg.hidden = cfg.hidden.filter(x => x !== p); else { cfg.hidden.push(p); S.notifs = S.notifs.filter(n => n.pkg !== p); }
+      save(); r.classList.toggle('on', cfg.hidden.includes(p)); S.badges = new Set(S.notifs.map(n => n.pkg)); renderHome(); renderDock();
     if (stack.includes('drawer')) drawList($('#d-q').value); if (stack.includes('vault')) renderVault(); if (stack.includes('profile')) renderProfile();
+    };
+    if (cfg.hidden.includes(p)) pinGuard(() => { flip(); }); else flip();
   });
   function renderVault() {
     const hid = cfg.hidden.map(p => S.byPkg[p]).filter(Boolean);
@@ -931,6 +934,11 @@
   function showPinSheet() {
     $('#sheet').innerHTML = `<div class="sh"><span class="ri" style="width:44px;height:44px">${ico('lock')}</span><div><b>Vault PIN</b><small>Protects the hidden-apps vault</small></div></div><button class="act" data-sa="pin-change"><span class="ic-wrap">${ico('lock')}</span>Change PIN</button><button class="act" data-sa="pin-remove"><span class="ic-wrap">${ico('trash')}</span>Remove PIN</button>`;
     $('#sheet').dataset.p = ''; $('#scrim').classList.add('open'); $('#sheet').classList.add('open');
+  }
+  /* Anything that reveals or unhides an app needs the vault PIN first (when one is set). */
+  function pinGuard(cb) {
+    if (N.getPref('pin') && !vaultOK) askPin('Enter vault PIN', async p => { if (await hashPin(p) === N.getPref('pin')) { close('pin'); cb(); } else pinError(); });
+    else cb();
   }
   function openVault() {
     if (N.getPref('pin') && !vaultOK) {
@@ -1290,7 +1298,7 @@
       case 'open': launch(p); break;
       case 'pin': cfg.pinned = cfg.pinned || []; if (cfg.pinned.includes(p)) cfg.pinned = cfg.pinned.filter(x => x !== p); else cfg.pinned.push(p); save(); renderHome(); toast(cfg.pinned.includes(p) ? 'Added to home' : 'Removed from home'); break;
       case 'hide': cfg.hidden.push(p); save(); S.notifs = S.notifs.filter(n => n.pkg !== p); S.badges.delete(p); renderHome(); renderDock(); if (stack.includes('drawer')) drawList($('#d-q').value); toast('Hidden · find it in the vault'); break;
-      case 'unhide': cfg.hidden = cfg.hidden.filter(x => x !== p); save(); loadState(); renderHome(); renderDock(); if (stack.includes('vault')) renderVault(); toast('Unhidden'); break;
+      case 'unhide': pinGuard(() => { cfg.hidden = cfg.hidden.filter(x => x !== p); save(); loadState(); renderHome(); renderDock(); if (stack.includes('vault')) renderVault(); toast('Unhidden'); }); break;
       case 'lk-new-pattern': hideSheet(); lockSetup('pattern'); break;
       case 'lk-new-pin': hideSheet(); lockSetup('pin'); break;
       case 'lk-bio': N.lockSetBio(!N.lockState().bio); hideSheet(); toast('Fingerprint shortcut ' + (N.lockState().bio ? 'on' : 'off')); break;

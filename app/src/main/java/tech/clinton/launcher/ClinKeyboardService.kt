@@ -189,13 +189,33 @@ class ClinKeyboardService : InputMethodService() {
                 background = box(if (go || on) ink else if (fn) paper2 else paper, ink, 11, 2)
                 isSoundEffectsEnabled = true
             }
+            val letterLike = k.length == 1 || k == "SPACE"
             tv.setOnTouchListener { v, e ->
-                when (e.action) {
+                when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        v.alpha = .55f; v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); press(k)
-                        if (k == "BKSP") { val rr = object : Runnable { override fun run() { press("BKSP"); h.postDelayed(this, 55) } }; rep = rr; h.postDelayed(rr, 380) }
+                        v.alpha = .55f; v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        longFired = false
+                        if (k == "BKSP") {
+                            press("BKSP"); val rr = object : Runnable { override fun run() { press("BKSP"); h.postDelayed(this, 55) } }; rep = rr; h.postDelayed(rr, 380)
+                        } else if (!letterLike) press(k)
+                        else {
+                            val lp = Runnable {
+                                longFired = true
+                                if (k == "SPACE") (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker()
+                                else { val a = altsFor(k); if (a.isNotEmpty()) { v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); showAlts(v, a, e.rawX) } }
+                            }
+                            lpRun = lp; h.postDelayed(lp, 380)
+                        }
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.alpha = 1f; rep?.let { h.removeCallbacks(it) }; rep = null }
+                    MotionEvent.ACTION_MOVE -> if (popup != null) selectAlt(e.rawX)
+                    MotionEvent.ACTION_UP -> {
+                        v.alpha = 1f; rep?.let { h.removeCallbacks(it) }; rep = null; lpRun?.let { h.removeCallbacks(it) }; lpRun = null
+                        if (popup != null) { val c = popChars.getOrNull(popSel); dismissAlts(); if (c != null) typeChar(c) }
+                        else if (letterLike && !longFired) press(k)
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        v.alpha = 1f; rep?.let { h.removeCallbacks(it) }; rep = null; lpRun?.let { h.removeCallbacks(it) }; lpRun = null; dismissAlts()
+                    }
                 }
                 true
             }
@@ -226,6 +246,64 @@ class ClinKeyboardService : InputMethodService() {
                 ic.commitText(out, 1); shiftAfter(); renderSugg()
             }
         }
+    }
+
+
+    // ---- long-press alternates ---------------------------------------------------------------
+    private var longFired = false
+    private var lpRun: Runnable? = null
+    private var popup: android.widget.PopupWindow? = null
+    private var popViews: List<TextView> = emptyList()
+    private var popChars: List<String> = emptyList()
+    private var popSel = 0
+    private var popX = 0
+    private val iw get() = dp(40)
+
+    private val ALT = mapOf(
+        "a" to "àáâäãåā", "e" to "èéêëēę", "i" to "ìíîïī", "o" to "òóôöõøō", "u" to "ùúûüū", "y" to "ýÿ", "c" to "çćč",
+        "n" to "ñń", "s" to "ßśš", "z" to "žźż", "l" to "ł", "d" to "ð", "t" to "þ",
+        "1" to "¹½⅓¼", "2" to "²⅔", "3" to "³¾", "4" to "⁴", "5" to "⁵", "0" to "°∅ⁿ",
+        "." to ",?!:;…", "," to ";:", "-" to "_–—•", "/" to "\\|", "'" to "`´‘’", "\"" to "“”„«»", "?" to "¿", "!" to "¡",
+        "\$" to "€£¥¢₦", "&" to "§¶", "(" to "[{<", ")" to "]}>", "+" to "±×÷=", "*" to "†‡★", "#" to "№", "%" to "‰",
+        "=" to "≠≈≤≥", "_" to "‾", ":" to ";", "<" to "≤«", ">" to "≥»", "@" to "©®™", "~" to "≈", "€" to "£¥¢₦$"
+    )
+
+    private fun altsFor(k: String): String {
+        val a = ALT[k.lowercase()] ?: return ""
+        return if (page == 0 && shift > 0) a.uppercase() else a
+    }
+
+    private fun showAlts(anchor: View, alts: String, rawX: Float) {
+        dismissAlts()
+        popChars = alts.map { it.toString() }
+        val ih = dp(48)
+        val bx = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = box(paper, ink, 12, 2); setPadding(dp(4), dp(4), dp(4), dp(4)) }
+        popViews = popChars.map { c -> label(c, 22f).also { bx.addView(it, LinearLayout.LayoutParams(iw, ih)) } }
+        val pw = android.widget.PopupWindow(bx, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        pw.isTouchable = false; pw.isFocusable = false
+        val loc = IntArray(2); anchor.getLocationOnScreen(loc)
+        val total = popChars.size * iw + dp(8)
+        val sw = resources.displayMetrics.widthPixels
+        popX = (loc[0] - dp(4)).coerceIn(0, maxOf(0, sw - total))
+        try { pw.showAtLocation(root, Gravity.NO_GRAVITY, popX, loc[1] - ih - dp(18)); popup = pw } catch (_: Exception) { popup = null; return }
+        selectAlt(rawX)
+    }
+
+    private fun selectAlt(rawX: Float) {
+        if (popup == null) return
+        val idx = (((rawX - popX - dp(4)) / iw).toInt()).coerceIn(0, popChars.size - 1)
+        popSel = idx
+        popViews.forEachIndexed { i, tv ->
+            tv.setTextColor(if (i == idx) paper else ink)
+            tv.background = if (i == idx) box(ink, ink, 8, 1) else null
+        }
+    }
+
+    private fun dismissAlts() { try { popup?.dismiss() } catch (_: Exception) {}; popup = null }
+
+    private fun typeChar(c: String) {
+        val ic = currentInputConnection ?: return
+        ic.commitText(c, 1); shiftAfter(); renderSugg()
     }
 
     /** After ". " capitalise the next letter, like a normal keyboard. */
