@@ -264,6 +264,10 @@ class Bridge(private val a: MainActivity) {
         }
     }
 
+    /** PNG (base64) of the launcher background for the given theme; becomes the phone wallpaper. */
+    @JavascriptInterface
+    fun setWallpaperImage(b64: String, night: Boolean) { a.setWallpaperImage(b64, night) }
+
     /** Keep the system wallpaper a flat colour matching the launcher theme (light and dark). */
     @JavascriptInterface
     fun setWallpaperMatch(on: Boolean) { ui { a.setWallpaperMatch(on) } }

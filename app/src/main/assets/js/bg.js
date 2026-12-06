@@ -157,5 +157,13 @@
   window.Bg = {
     init() { resize(); if (!timer) timer = setInterval(tick, 260); },
     redraw: resize,
+    /* the whole launcher background (paper grain, doodles, globe) flattened to one static image for the phone wallpaper */
+    snapshot() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2), c = document.createElement('canvas');
+      c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+      const x = c.getContext('2d'); x.fillStyle = css('--paper'); x.fillRect(0, 0, c.width, c.height);
+      [cPaper, cDoodle, cGlobe].forEach(l => { try { x.drawImage(l, 0, 0, c.width, c.height); } catch (e) {} });
+      return c.toDataURL('image/png').split(',')[1];
+    },
   };
 })();

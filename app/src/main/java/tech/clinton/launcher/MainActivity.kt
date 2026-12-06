@@ -238,24 +238,36 @@ class MainActivity : Activity() {
     fun applyWallpaper() {
         val p = getSharedPreferences("clin", Context.MODE_PRIVATE)
         if (!p.getBoolean("wpm", true)) return
-        val col = if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt()
-        if (p.getInt("wp_last", 0) == col) return
+        val f = java.io.File(filesDir, if (night) "wp_night.png" else "wp_light.png")
+        val key = (if (night) "n" else "l") + (if (f.exists()) f.lastModified() else 0L)
+        if (p.getString("wp_last", "") == key) return
         Thread {
             try {
-                val m = resources.displayMetrics
-                val bmp = android.graphics.Bitmap.createBitmap(maxOf(64, m.widthPixels / 8), maxOf(128, m.heightPixels / 8), android.graphics.Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(col)
+                val flat = android.graphics.Bitmap.createBitmap(64, 128, android.graphics.Bitmap.Config.ARGB_8888)
+                flat.eraseColor(if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt())
+                val bmp = (if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.absolutePath) else null) ?: flat
                 val wm = android.app.WallpaperManager.getInstance(this)
                 if (Build.VERSION.SDK_INT >= 24) wm.setBitmap(bmp, null, true, android.app.WallpaperManager.FLAG_SYSTEM or android.app.WallpaperManager.FLAG_LOCK)
                 else wm.setBitmap(bmp)
-                p.edit().putInt("wp_last", col).apply()
+                p.edit().putString("wp_last", key).apply()
             } catch (_: Throwable) {}
         }.start()
     }
 
+    /** Store the launcher background picture for one theme and use it as the wallpaper when that theme is active. */
+    fun setWallpaperImage(b64: String, forNight: Boolean) {
+        try {
+            val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+            val f = java.io.File(filesDir, if (forNight) "wp_night.png" else "wp_light.png")
+            if (f.exists() && f.length() == bytes.size.toLong() && f.readBytes().contentEquals(bytes)) { runOnUiThread { applyWallpaper() }; return }
+            f.writeBytes(bytes)
+            runOnUiThread { if (forNight == night) applyWallpaper() }
+        } catch (_: Throwable) {}
+    }
+
     fun setWallpaperMatch(on: Boolean) {
         val p = getSharedPreferences("clin", Context.MODE_PRIVATE)
-        p.edit().putBoolean("wpm", on).putInt("wp_last", 0).apply()
+        p.edit().putBoolean("wpm", on).putString("wp_last", "").apply()
         if (on) applyWallpaper()
     }
 
