@@ -73,7 +73,7 @@
       '<div id="br-slot"><div id="br-start"></div></div>' +
       '<div class="br-dock">' + dock + '</div></div><div id="br-sheet" hidden></div>';
     $('#browser').addEventListener('click', e => {
-      const b = e.target.closest('[data-br]'); if (b) act(b.dataset.br, b.dataset.i, b.dataset.go);
+      const b = e.target.closest('[data-br]'); if (b) act(b.dataset.br, b.dataset.i, b.dataset.go, b.dataset.d);
     });
     const u = $('#br-url');
     u.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); u.blur(); go(u.value); } });
@@ -147,12 +147,12 @@
         const KL = { video: 'Video', image: 'Image', hls: 'Stream', dash: 'Stream', blob: 'Blob' };
         h = '<p class="br-sub">' + media.length + ' found on this page</p>' + media.map((m, i) => {
           const sv = saves[m.u], direct = m.k === 'video' || m.k === 'image';
-          const x = !direct ? '<span class="br-tag">N/A</span>' : sv && sv.done ? '<span class="br-tag">SAVED</span>' :
+          const x = !direct ? '<span class="br-tag">N/A</span>' : sv && sv.done ? '<span class="br-tag">' + (sv.phone ? 'ON PHONE' : 'IN VAULT') + '</span>' :
             sv && !sv.err ? '<span class="br-tag">' + (sv.p >= 0 ? sv.p + '%' : '…') + '</span>' :
-            '<button class="br-x" data-br="save" data-i="' + i + '" aria-label="Save to vault">⇩</button>';
-          return rowx(KL[m.k] + ' · ' + host(m.u), sv && sv.err ? sv.err : fname(m.u), '', x);
+            '<button class="br-x br-xs" data-br="save" data-d="vault" data-i="' + i + '" aria-label="Save to vault">VAULT</button><button class="br-x br-xs" data-br="save" data-d="phone" data-i="' + i + '" aria-label="Download to phone">PHONE</button>';
+          return rowx(KL[m.k] + ' · ' + host(m.u), sv && sv.err ? sv.err : sv && sv.done && sv.note ? sv.note : fname(m.u), '', x);
         }).join('') +
-        '<p class="br-note" style="text-align:left">Saved files go to your private vault. Streams (HLS/DASH), blob players and DRM-protected video cannot be saved. Only save what you have the right to keep.</p>';
+        '<p class="br-note" style="text-align:left">VAULT keeps the file private inside the launcher. PHONE downloads it to your gallery (Movies or Pictures / Clinton Browser). Streams (HLS/DASH), blob players and DRM-protected video cannot be saved. Only save what you have the right to keep.</p>';
       }
     } else if (sheet === 'vault') {
       t = 'Vault';
@@ -179,7 +179,7 @@
   function openVault() { vaultOK = true; try { vItems = N.mvList() || []; } catch (e) { vItems = []; } delArm = false; vMsg = ''; openSheet('vault'); }
   const gate = cb => { if (vaultOK) cb(); else if (window.__vaultGate) window.__vaultGate(cb); else cb(); };
 
-  function act(k, i, u) {
+  function act(k, i, u, d) {
     const t = curT();
     switch (k) {
       case 'back': if (homeMode) { homeMode = false; apply(); } else N.brCmd('back', 0); break;
@@ -208,7 +208,7 @@
       case 'save': {
         const m = media && media[+i]; if (!m) break;
         const id = 's' + Date.now() + i; saves[m.u] = { id, p: -1 }; byId[id] = m.u;
-        N.brSave(id, m.u, (t && t.t) || fname(m.u)); renderSheet(); break;
+        N.brSave(id, m.u, (t && t.t) || fname(m.u), d || 'vault'); renderSheet(); break;
       }
       case 'vault': gate(openVault); break;
       case 'vopen': vIdx = +i; delArm = false; vMsg = ''; openSheet('view'); break;

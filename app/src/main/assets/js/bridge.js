@@ -54,7 +54,7 @@
       setClipboard: t => B.setClipboard(t),
       brBounds: (x, y, w, h) => B.brBounds(Math.round(x), Math.round(y), Math.round(w), Math.round(h)), brVisible: v => B.brVisible(!!v),
       brLoad: u => B.brLoad(String(u)), brCmd: (c, a) => B.brCmd(String(c), a | 0), brNewTab: (u, i) => B.brNewTab(String(u || ''), !!i), brGray: o => B.brGray(!!o),
-      brSave: (id, u, t) => B.brSave(String(id), String(u), String(t || '')),
+      brSave: (id, u, t, d) => B.brSave(String(id), String(u), String(t || ''), String(d || 'vault')),
       mvList: () => J(B.mvList(), []), mvDelete: n => B.mvDelete(String(n)), mvExport: n => B.mvExport(String(n)),
     };
     return;

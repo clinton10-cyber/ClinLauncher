@@ -350,10 +350,19 @@ return JSON.stringify(o.slice(0,80))})()"""
     }
 
     /** Save one direct media URL into the vault. Progress comes back through window.__brSave. */
-    fun save(id: String, url: String, title: String) {
+    fun save(id: String, url: String, title: String, dest: String = "vault") {
         val t = tabs.getOrNull(cur)
         val ua = t?.web?.settings?.userAgentString ?: ""
+        val toPhone = dest == "phone"
         MediaVault.download(act, id, url, t?.url ?: "", ua, title) { o ->
+            if (toPhone && o.optBoolean("done")) {
+                /* "Phone": copy into the gallery (Movies / Pictures / Clinton Browser), then drop the private copy */
+                val name = o.optString("name")
+                val ok = MediaVault.export(act, name, "Clinton Browser")
+                if (ok) MediaVault.delete(act, name)
+                o.put("phone", ok)
+                if (!ok) o.put("note", "Saved to the vault instead (saving to the gallery needs Android 10 or newer)")
+            }
             act.js("window.__brSave&&window.__brSave(" + JSONObject.quote(o.toString()) + ")")
         }
     }

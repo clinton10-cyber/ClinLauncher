@@ -68,7 +68,7 @@ object MediaVault {
     fun delete(c: Context, name: String): Boolean = file(c, name)?.delete() ?: false
 
     /** Copy a vault file out to the gallery (Movies/ClinVault or Pictures/ClinVault). Needs Android 10+. */
-    fun export(c: Context, name: String): Boolean {
+    fun export(c: Context, name: String, folder: String = "ClinVault"): Boolean {
         val f = file(c, name) ?: return false
         if (Build.VERSION.SDK_INT < 29) return false
         val kind = kindOf(name)
@@ -77,7 +77,7 @@ object MediaVault {
         val v = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(name))
-            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) "Movies" else "Pictures") + "/ClinVault")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) "Movies" else "Pictures") + "/" + folder)
         }
         val coll = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val uri = c.contentResolver.insert(coll, v) ?: return false

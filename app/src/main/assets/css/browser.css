@@ -1,7 +1,7 @@
-/* Clinton Browser layer · launcher paper/ink tokens · compact "premium" column (max 430px) */
+/* Clinton Browser layer · launcher paper/ink tokens · compact "premium" column (max 340px) */
 #browser{background:var(--paper);align-items:center}
-#br-col{flex:1;min-height:0;width:100%;max-width:430px;display:flex;flex-direction:column}
-#br-col .bar{padding:calc(var(--st) + 10px) 22px 8px;gap:8px}
+#br-col{flex:1;min-height:0;width:100%;max-width:340px;display:flex;flex-direction:column}
+#br-col .bar{padding:calc(var(--st) + 10px) 18px 8px;gap:8px}
 #br-col .bar .field{height:46px;border-radius:16px;padding:0 14px;gap:8px}
 #br-col .bar input{font-size:1rem}
 #br-col .xbtn{width:40px;height:40px}
@@ -12,7 +12,7 @@
 .br-meta span:last-child{flex:none}
 .br-prog{height:2px;margin:0 26px 8px}
 .br-prog i{display:block;height:100%;width:0;background:var(--ink)}
-#br-slot{flex:1;min-height:0;margin:0 22px;position:relative;border:var(--lw) solid var(--ink);border-radius:20px;overflow:hidden;background:var(--paper)}
+#br-slot{flex:1;min-height:0;margin:0 18px;position:relative;border:var(--lw) solid var(--ink);border-radius:20px;overflow:hidden;background:var(--paper)}
 #browser[data-inc] #br-slot{border-style:dashed}
 #browser[data-inc] #br-title::before{content:"● ";letter-spacing:0}
 #br-start{position:absolute;inset:0;overflow:auto;padding:16px 16px 22px;display:none}
@@ -26,7 +26,7 @@
 .br-tile i{font:800 22px var(--sans);font-style:normal;line-height:1;letter-spacing:-.03em}
 .br-tile b{font:400 9px var(--mono);letter-spacing:.1em;text-transform:uppercase;text-align:center;overflow-wrap:anywhere}
 .br-tile:active,.br-x:active,.br-btn:active,.br-seg button:active{background:var(--ink);color:var(--paper)}
-.br-dock{display:grid;grid-template-columns:repeat(5,1fr);margin:8px 22px calc(var(--sb) + 10px);border:var(--lw) solid var(--ink);border-radius:22px;overflow:hidden}
+.br-dock{display:grid;grid-template-columns:repeat(5,1fr);width:calc(100% - 36px);max-width:304px;margin:8px auto calc(var(--sb) + 10px);border:var(--lw) solid var(--ink);border-radius:22px;overflow:hidden}
 .br-dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:54px}
 .br-dock button:active{background:var(--ink);color:var(--paper)}
 .br-dock .g{width:23px;height:23px;position:relative}
@@ -37,7 +37,7 @@
 .br-dock .dis{opacity:.3;pointer-events:none}
 #br-sheet{position:absolute;inset:0;background:var(--paper);z-index:5;display:flex;flex-direction:column;align-items:center}
 #br-sheet[hidden]{display:none}
-.br-sh,.br-sb{width:100%;max-width:430px}
+.br-sh,.br-sb{width:100%;max-width:340px}
 .br-sh{display:flex;align-items:center;justify-content:space-between;padding:calc(var(--st) + 12px) 22px 10px 26px}
 .br-sh h3{font-size:1.5rem;font-weight:800;letter-spacing:-.04em}
 .br-sh .chip{padding:8px 14px;font:700 .62rem var(--mono);letter-spacing:.18em;text-transform:uppercase}
@@ -64,3 +64,9 @@
 .br-th .br-tag{position:absolute;right:5px;top:5px;margin:0;background:var(--paper);color:var(--ink);padding:1px 6px;font-size:.5rem}
 .br-media{border:var(--lw) solid var(--ink);border-radius:16px;overflow:hidden;background:#000}
 .br-media video,.br-media img{width:100%;max-height:50vh;display:block;object-fit:contain}
+
+.br-xs{width:auto;min-width:44px;height:30px;padding:0 9px;border-radius:15px;font:700 .54rem var(--mono);letter-spacing:.1em;margin-right:6px}
+.br-row .br-xs:last-child{margin-right:9px}
+#br-col .bar{min-width:0}
+#br-col .bar .field{flex:1;min-width:0}
+#br-col .xbtn{width:36px;height:36px;flex:none}
