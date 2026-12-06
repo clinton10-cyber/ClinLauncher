@@ -9,7 +9,9 @@
   };
   const LBL = { shift: '⇧', bksp: '⌫', sym: '123', abc: 'ABC', more: '#+=', comma: ',', dot: '.', space: 'clinton tech' };
   let t = null, page = 'abc', shift = 0, startVal = '', lastShift = 0, rep = null, repT = null;
-  let clipOpen = false, clips = [], sugg = [];
+  let clipOpen = false, clips = [], pins = [], sugg = [];
+  try { clips = JSON.parse(localStorage.getItem('kb.clips') || '[]') || []; pins = JSON.parse(localStorage.getItem('kb.pins') || '[]') || []; } catch (e) { clips = []; pins = []; }
+  const saveClips = () => { try { localStorage.setItem('kb.clips', JSON.stringify(clips)); localStorage.setItem('kb.pins', JSON.stringify(pins)); } catch (e) {} };
   const NOLEARN = { key: 1, url: 1, code: 1, model: 1 };          /* never learn from secret/technical fields */
   const BASE = ('the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is are was were been has had did said each tell does set three want air play small end put home read hand port large spell add even land here must big high such follow act why ask men change went light kind off need house picture try again animal point mother world near build self earth father head stand own page should country found answer school grow study still learn plant cover food sun four between state keep eye never last let thought city tree cross farm hard start might story saw far sea draw left late run while press close night real life few north open seem together next white children begin got walk example ease paper group always music those both mark often letter until mile river car feet care second book carry took science eat room friend began idea fish mountain stop once base hear horse cut sure watch color face wood main enough plain girl usual young ready above ever red list though feel talk bird soon body dog family direct pose leave song measure door product black short numeral class wind question happen complete ship area half rock order fire south problem piece told knew pass since top whole king space heard best hour better true during hundred five remember step early hold west ground interest reach fast verb sing listen six table travel less morning ten simple several vowel toward war lay against pattern slow center love person money serve appear road map rain rule govern pull cold notice voice unit power town fine certain fly fall lead cry dark machine note wait plan figure star box noun field rest correct able pound done beauty drive stood contain front teach week final gave green oh quick develop ocean warm free minute strong special mind behind clear tail produce fact street inch multiply nothing course stay wheel full force blue object decide surface deep moon island foot system busy test record boat common gold possible plane stead dry wonder laugh thousand ago ran check game shape equate miss brought heat snow tire bring yes distant fill east paint language among settings weather battery camera messages calendar notes music clock phone contacts browser gallery calculator maps whatsapp email hello thanks please sorry tomorrow today tonight meeting reminder alarm timer flashlight wifi bluetooth brightness volume').split(' ');
   let vocab = [], learned = {};
@@ -75,17 +77,19 @@
     if (!t) return; const pos = t.selectionStart == null ? t.value.length : t.selectionStart, m = t.value.slice(0, pos - 1).match(/[A-Za-z']+$/); if (m) learn(m[0]);
   }
 
-  /* ---- clipboard history (memory only, never written to disk: it can hold keys and passwords) ---- */
+  /* ---- clipboard history: kept on the phone between sessions; pinned clips survive CLEAR ---- */
   function pullClip() {
     let c = ''; try { c = Native.getClipboard ? Native.getClipboard() : ''; } catch (e) {}
     c = String(c || '').trim(); if (!c || c.length > 4000) return;
-    clips = [c].concat(clips.filter(x => x !== c)).slice(0, 8);
+    clips = [c].concat(clips.filter(x => x !== c)).slice(0, 40); saveClips();
   }
   function clipHTML() {
     pullClip();
-    const items = clips.length ? clips.map((c, i) => `<button class="ci" data-k="ci:${i}">${esc2(c.replace(/\s+/g, ' ').slice(0, 90))}</button>`).join('') : '<div class="ce">Nothing copied yet</div>';
+    const all = pins.concat(clips.filter(x => !pins.includes(x)));
+    const items = all.length ? all.map((c, i) => `<div class="cirow"><button class="ci" data-k="ci:${i}">${pins.includes(c) ? '★ ' : ''}${esc2(c.replace(/\s+/g, ' ').slice(0, 90))}</button><button class="cp" data-k="cp:${i}" aria-label="Pin">${pins.includes(c) ? '★' : '☆'}</button><button class="cp" data-k="cx:${i}" aria-label="Delete">✕</button></div>`).join('') : '<div class="ce">Nothing copied yet</div>';
     return `<div class="kclip">${items}</div><div class="kr kcb"><button class="k fn" data-k="clipback">ABC</button><button class="k fn" data-k="clipclear">CLEAR</button></div>`;
   }
+  const clipAll = () => pins.concat(clips.filter(x => !pins.includes(x)));
   function setClipOpen(v) { clipOpen = v; render(); document.documentElement.style.setProperty('--kbh', el.offsetHeight + 'px'); }
 
   function insert(s) {
@@ -109,12 +113,14 @@
       case 'hide': hide(); return;
       case 'clip': setClipOpen(!clipOpen); return;
       case 'clipback': setClipOpen(false); return;
-      case 'clipclear': clips = []; render(); return;
+      case 'clipclear': clips = clips.filter(x => pins.includes(x)); saveClips(); render(); return;
       case 'paste': { let c = ''; try { c = Native.getClipboard ? Native.getClipboard() : ''; } catch (e) {} if (c) insert(c.replace(/[\r\n]+/g, ' ').trim()); return; }
       case 'enter': { if (t && t.tagName === 'TEXTAREA') { insert('\n'); return; } const x = t; if (x) x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); if (!(x && x.dataset.keep)) hide(); return; }
       default:
         if (k.startsWith('sg:')) { applySugg(+k.slice(3)); return; }
-        if (k.startsWith('ci:')) { const c = clips[+k.slice(3)]; if (c) { insert(c.replace(/[\r\n]+/g, ' ').trim()); setClipOpen(false); } return; }
+        if (k.startsWith('cp:')) { const c = clipAll()[+k.slice(3)]; if (c) { pins = pins.includes(c) ? pins.filter(x => x !== c) : [c].concat(pins).slice(0, 20); if (!clips.includes(c)) clips.unshift(c); saveClips(); render(); } return; }
+        if (k.startsWith('cx:')) { const c = clipAll()[+k.slice(3)]; if (c) { clips = clips.filter(x => x !== c); pins = pins.filter(x => x !== c); saveClips(); render(); } return; }
+        if (k.startsWith('ci:')) { const c = clipAll()[+k.slice(3)]; if (c) { insert(c.replace(/[\r\n]+/g, ' ').trim()); setClipOpen(false); } return; }
         insert(page === 'abc' && shift ? k.toUpperCase() : k);
         if (page === 'abc' && shift === 1) { shift = 0; render(); }
     }
@@ -122,7 +128,7 @@
 
   function show(inp) {
     t = inp; startVal = inp.value; page = 'abc'; clipOpen = false; shift = inp.dataset.cap === '1' && !inp.value ? 1 : 0;
-    render(); el.classList.add('open'); body.classList.add('kb');
+    pullClip(); render(); el.classList.add('open'); body.classList.add('kb');
     document.documentElement.style.setProperty('--kbh', el.offsetHeight + 'px');
     setTimeout(() => { try { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }, 120);
   }

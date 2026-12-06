@@ -31,6 +31,33 @@ class ClinKeyboardService : InputMethodService() {
     private var enterAction = EditorInfo.IME_ACTION_NONE
     private var isPassword = false
     private val h = Handler(Looper.getMainLooper())
+    private var clipOpen = false
+    private val clipPrefs get() = getSharedPreferences("clinkb", Context.MODE_PRIVATE)
+    private fun loadList(key: String): MutableList<String> {
+        val out = mutableListOf<String>()
+        try { val a = org.json.JSONArray(clipPrefs.getString(key, "[]")); for (i in 0 until a.length()) out.add(a.getString(i)) } catch (_: Exception) {}
+        return out
+    }
+    private fun saveList(key: String, l: List<String>) { clipPrefs.edit().putString(key, org.json.JSONArray(l).toString()).apply() }
+    /** Clipboard history lives on the phone and survives restarts; pinned clips survive CLEAR. Never captured from password fields. */
+    private fun pullClip() {
+        if (isPassword) return
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
+            if (t.isNullOrEmpty() || t.length > 4000) return
+            val l = loadList("clips"); l.remove(t); l.add(0, t); saveList("clips", l.take(60))
+        } catch (_: Exception) {}
+    }
+    private val clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { pullClip() }
+    override fun onCreate() {
+        super.onCreate()
+        try { (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).addPrimaryClipChangedListener(clipListener) } catch (_: Exception) {}
+    }
+    override fun onDestroy() {
+        try { (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).removePrimaryClipChangedListener(clipListener) } catch (_: Exception) {}
+        super.onDestroy()
+    }
     private var rep: Runnable? = null
 
     private val BASE = ("the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is are was were been has had did said very much more many where here why").split(" ")
@@ -46,12 +73,12 @@ class ClinKeyboardService : InputMethodService() {
         return if (sp.contains("night")) sp.getBoolean("night", false) else (resources.configuration.uiMode and 0x30) == 0x20
     }
     private var builtNight = false
-    private fun soundOn() = getSharedPreferences("clin", Context.MODE_PRIVATE).getString("p_kbsound", "1") != "0"
+    private fun vol(): Int = (getSharedPreferences("clin", Context.MODE_PRIVATE).getString("p_kbvol", "60") ?: "60").toIntOrNull()?.coerceIn(0, 100) ?: 60
     private fun click(k: String) {
-        if (!soundOn()) return
+        val v = vol(); if (v <= 0) return
         try {
             val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-            am.playSoundEffect(when (k) { "SPACE" -> android.media.AudioManager.FX_KEYPRESS_SPACEBAR; "BKSP" -> android.media.AudioManager.FX_KEYPRESS_DELETE; "ENTER" -> android.media.AudioManager.FX_KEYPRESS_RETURN; else -> android.media.AudioManager.FX_KEYPRESS_STANDARD }, -1f)
+            am.playSoundEffect(when (k) { "SPACE" -> android.media.AudioManager.FX_KEYPRESS_SPACEBAR; "BKSP" -> android.media.AudioManager.FX_KEYPRESS_DELETE; "ENTER" -> android.media.AudioManager.FX_KEYPRESS_RETURN; else -> android.media.AudioManager.FX_KEYPRESS_STANDARD }, v / 100f)
         } catch (_: Exception) {}
     }
     private val paper get() = if (night()) 0xFF121212.toInt() else 0xFFF1EFE8.toInt()
@@ -78,6 +105,7 @@ class ClinKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        clipOpen = false
         if (::root.isInitialized && builtNight != night()) { setInputView(onCreateInputView()) }
         val cls = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
         val variation = (info?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
@@ -96,6 +124,7 @@ class ClinKeyboardService : InputMethodService() {
         }
         val caps = (info?.inputType ?: 0) and (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0
         shift = if (caps && cls == InputType.TYPE_CLASS_TEXT && page == 0) 1 else 0
+        pullClip()
         if (::keysBox.isInitialized) render()
     }
 
@@ -110,13 +139,14 @@ class ClinKeyboardService : InputMethodService() {
 
     private fun topBar(): View {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val brand = label("CLINTON TECH · KEYBOARD", 10f, true).apply { setTextColor(ink2); gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, 0, 0); letterSpacing = 0.12f }
+        val brand = label("CLINTON TECH · KEYBOARD", 10f, true).apply { setTextColor(ink2); gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, 0, 0); letterSpacing = 0.12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         bar.addView(brand, LinearLayout.LayoutParams(0, -1, 1f))
         fun pill(t: String, f: () -> Unit) = label(t, 11f, true).apply {
             background = box(paper, ink, 12, 2); setPadding(dp(12), 0, dp(12), 0)
             setOnClickListener { f() }
         }
         val lp = { LinearLayout.LayoutParams(-2, dp(28)).apply { marginStart = dp(6) } }
+        bar.addView(pill("CLIP") { clipOpen = !clipOpen; if (clipOpen) pullClip(); render() }, lp())
         bar.addView(pill("PASTE") {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
@@ -176,6 +206,7 @@ class ClinKeyboardService : InputMethodService() {
 
     private fun render() {
         keysBox.removeAllViews()
+        if (clipOpen) { renderClips(); return }
         val rows: List<List<String>> = when (page) {
             0 -> listOf(abc[0].map { "$it" }, abc[1].map { "$it" }, listOf("SHIFT") + "zxcvbnm".map { "$it" } + listOf("BKSP"))
             1 -> listOf(sym[0].map { "$it" }, sym[1].map { "$it" }, listOf("MORE") + listOf("*", "\"", "'", ":", ";", "!", "?") + listOf("BKSP"))
@@ -318,6 +349,44 @@ class ClinKeyboardService : InputMethodService() {
     private fun typeChar(c: String) {
         val ic = currentInputConnection ?: return
         ic.commitText(c, 1); shiftAfter(); renderSugg()
+    }
+
+
+    // ---- clipboard panel ---------------------------------------------------------------------
+    private fun renderClips() {
+        suggBox.removeAllViews()
+        val pins = loadList("pins"); val clips = loadList("clips")
+        val all = pins + clips.filter { it !in pins }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (all.isEmpty()) list.addView(label("Nothing copied yet", 14f).apply { setTextColor(ink2) }, LinearLayout.LayoutParams(-1, dp(60)))
+        all.forEach { c ->
+            val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val isPin = c in pins
+            val t = TextView(this).apply {
+                text = (if (isPin) "★ " else "") + c.replace(Regex("\\s+"), " ").take(120); setTextColor(ink); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.MONOSPACE; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(10), 0, dp(10), 0); gravity = Gravity.CENTER_VERTICAL; background = box(paper, ink, 10, 2)
+                setOnClickListener { currentInputConnection?.commitText(c, 1); clipOpen = false; render() }
+            }
+            fun mini(g: String, f: () -> Unit) = label(g, 16f).apply { background = box(paper, ink, 10, 2); setOnClickListener { f() } }
+            rowv.addView(t, LinearLayout.LayoutParams(0, dp(46), 1f))
+            rowv.addView(mini(if (isPin) "★" else "☆") {
+                val np = loadList("pins"); if (isPin) np.remove(c) else np.add(0, c)
+                saveList("pins", np.take(20)); if (!clips.contains(c)) saveList("clips", listOf(c) + clips); renderClips()
+            }, LinearLayout.LayoutParams(dp(44), dp(46)).apply { marginStart = dp(4) })
+            rowv.addView(mini("✕") {
+                saveList("clips", loadList("clips").filter { it != c }); saveList("pins", loadList("pins").filter { it != c }); renderClips()
+            }, LinearLayout.LayoutParams(dp(44), dp(46)).apply { marginStart = dp(4) })
+            list.addView(rowv, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+        }
+        val sv = android.widget.ScrollView(this).apply { addView(list) }
+        keysBox.removeAllViews()
+        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(190)))
+        val br = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun fnKey(txt: String, f: () -> Unit) = label(txt, 13f, true).apply { background = box(paper2, ink, 11, 2); setOnClickListener { f() } }
+        br.addView(fnKey("ABC") { clipOpen = false; render() }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(4) })
+        br.addView(fnKey("CLEAR") { saveList("clips", loadList("clips").filter { it in loadList("pins") }); renderClips() }, LinearLayout.LayoutParams(0, -1, 1f))
+        keysBox.addView(br, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(4) })
     }
 
     /** After ". " capitalise the next letter, like a normal keyboard. */

@@ -70,3 +70,50 @@
 #br-col .bar{min-width:0}
 #br-col .bar .field{flex:1;min-width:0}
 #br-col .xbtn{width:36px;height:36px;flex:none}
+
+/* ---- Chrome-style layout: tab strip, address bar, start page, 3-button dock ---- */
+#br-col .bar{padding:6px 10px 6px}
+.br-tabs{display:flex;align-items:center;gap:8px;padding:calc(var(--st) + 8px) 10px 4px}
+.br-fav{flex:none;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font:800 1rem var(--sans)}
+.br-name{flex:none;font:600 1.12rem var(--sans);letter-spacing:-.01em}
+.br-pill{flex:1;min-width:0;display:flex;align-items:center;gap:6px;height:38px;padding:0 6px 0 12px;border:1.5px dashed var(--ink);border-radius:14px}
+.br-pill em{flex:1;min-width:0;font-style:normal;font-size:.92rem;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.br-pill button{flex:none;width:26px;height:26px;font-size:1.1rem;line-height:1}
+.br-plus,.br-count{flex:none;width:38px;height:38px;display:grid;place-items:center}
+.br-plus .ic{width:26px;height:26px;stroke-width:2.2}
+.br-count{border:var(--lw) solid var(--ink);border-radius:10px;font:700 1rem var(--sans)}
+.br-count i{font-style:normal}
+.br-sec{width:18px;height:18px;display:grid;place-items:center}
+.br-sec .ic{width:18px;height:18px}
+.br-sec.warn{opacity:.55}
+#br-col .bar .field{border:1.5px dashed var(--ink);height:44px}
+#br-col .xbtn{position:relative}
+#br-col .xbtn .bd{position:absolute;top:2px;right:0;min-width:14px;height:14px;border-radius:7px;background:var(--ink);color:var(--paper);font:700 9px var(--mono);font-style:normal;display:grid;place-items:center;padding:0 3px}
+#br-col .xbtn .bd:empty{display:none}
+.br-prog{margin:0 10px 4px}
+#br-slot{margin:0;border:none;border-radius:0;border-top:1px solid color-mix(in srgb,var(--ink) 25%,transparent)}
+#browser[data-inc] #br-slot{border-top-style:dashed}
+#browser[data-inc] .br-fav::after{content:"";}
+#br-start{padding:26px 18px 22px;text-align:center}
+.br-g{font:800 clamp(3.2rem,18vw,4.6rem) var(--sans);letter-spacing:-.05em;line-height:1;margin:14px 0 24px}
+.br-sf{height:52px;border:1.5px dashed var(--ink);border-radius:26px;padding:0 18px;gap:12px;text-align:left}
+.br-sf .ic-wrap{width:22px;height:22px;flex:none}
+.br-sf input{flex:1;min-width:0;font-size:1rem;background:none;border:0;outline:0;color:var(--ink)}
+.br-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 0}
+.br-btns button{height:50px;border:var(--lw) solid var(--ink);border-radius:12px;font:600 .98rem var(--sans)}
+.br-btns button:active{background:var(--ink);color:var(--paper)}
+.br-sc{text-align:left;font:600 1.15rem var(--sans);margin:30px 0 14px;padding-bottom:6px;border-bottom:2px solid var(--ink);width:fit-content}
+#br-start .br-tiles{grid-template-columns:1fr 1fr;gap:14px;max-width:320px;margin:0 auto}
+#br-start .br-tile{min-height:104px;border:1.5px dashed var(--ink);border-radius:14px;gap:10px}
+#br-start .br-tile .g{width:36px;height:36px}
+#br-start .br-tile .g .ic{width:36px;height:36px}
+#br-start .br-tile b{font:600 .95rem var(--sans);letter-spacing:0;text-transform:none}
+.br-dock{grid-template-columns:repeat(3,1fr);width:100%;max-width:none;margin:0;padding:0 0 var(--sb);border:none;border-top:1px solid var(--ink);border-radius:0;overflow:visible}
+.br-dock button{height:62px;position:relative}
+.br-dock button+button{border-left:1px solid color-mix(in srgb,var(--ink) 35%,transparent)}
+.br-dock .g{width:28px;height:28px}
+.br-dock .g .ic{width:28px;height:28px}
+.br-dock b{font:500 .78rem var(--sans);letter-spacing:0;text-transform:none}
+.br-sf{display:flex;align-items:center;width:100%}
+.br-sf .ic-wrap{display:block;width:22px;height:22px;flex:none}
+.br-sf .ic-wrap .ic{width:22px;height:22px}

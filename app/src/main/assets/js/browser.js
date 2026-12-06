@@ -14,8 +14,8 @@
   const ENG = { google: ['Google', 'https://www.google.com/search?q='], ddg: ['DuckDuckGo', 'https://duckduckgo.com/?q='], wiki: ['Wikipedia', 'https://en.m.wikipedia.org/w/index.php?search='] };
   const IC = {
     back: '<path d="M15 5l-7 7 7 7"/>', fwd: '<path d="M9 5l7 7-7 7"/>', grab: '<path d="M12 4v10M7.5 10l4.5 4.5 4.5-4.5M5 19h14"/>',
-    tabs: '<rect x="3" y="4" width="18" height="16" rx="5"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-    search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', reload: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
+    tabs: '<path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', plus: '<path d="M12 5v14M5 12h14"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/>', news: '<rect x="4" y="5" width="14" height="14" rx="2"/><path d="M18 9h2v8a2 2 0 0 1-2 2M7 9h8M7 12.5h8M7 16h5"/>', book: '<path d="M6 4h12v16H6zM6 17h12M9 4v13"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>', reload: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
   const svg = k => '<svg class="ic" viewBox="0 0 24 24">' + IC[k] + '</svg>';
 
@@ -25,13 +25,13 @@
     { t: 'Wikipedia', u: 'https://en.m.wikipedia.org' }, { t: 'Gutenberg', u: 'https://www.gutenberg.org' },
     { t: 'Standard Ebooks', u: 'https://standardebooks.org' }, { t: 'NPR Text', u: 'https://text.npr.org' },
     { t: 'Hacker News', u: 'https://news.ycombinator.com' }, { t: 'Wikisource', u: 'https://en.m.wikisource.org' }]);
-  let hist = LS.get('br.hist', []);
+  try { localStorage.removeItem('br.hist'); } catch (e) {}   // history is gone for good: never stored, no way to view it
   let st = { cur: -1, tabs: [], back: false, fwd: false };
   let built = false, onTop = false, sheet = '', kbOpen = false, homeMode = false, mode = 'n';
   let media = null, saves = {}, byId = {}, vaultOK = false, vItems = [], vIdx = -1, vMsg = '', delArm = false;
   const priv = () => mode === 'p';
   const curT = () => { const t = st.tabs[st.cur]; return t && !!t.i === priv() ? t : null; };
-  const save = () => { LS.set('br.cfg', cfg); LS.set('br.marks', marks); LS.set('br.hist', hist); };
+  const save = () => { LS.set('br.cfg', cfg); LS.set('br.marks', marks); };
   const showStart = () => homeMode || !curT() || !curT().u;
   const inMode = () => st.tabs.filter(x => !!x.i === priv());
 
@@ -44,7 +44,6 @@
   function go(text) {
     const u = norm(text); if (!u) return;
     homeMode = false; closeSheet();
-    if (!priv()) { hist.unshift({ u, d: Date.now() }); hist = hist.slice(0, 100); save(); }   // private tabs leave no history
     if (!curT()) N.brNewTab(u, priv()); else N.brLoad(u);
     apply();
   }
@@ -65,15 +64,18 @@
     const dock = [['back', 'Back'], ['fwd', 'Next'], ['grab', 'Grab'], ['tabs', 'Tabs'], ['menu', 'Menu']].map(([k, l]) =>
       '<button data-br="' + k + '"><span class="g">' + svg(k) + (k === 'tabs' ? '<i id="br-tc">0</i>' : k === 'grab' ? '<i class="bd" id="br-mc"></i>' : '') + '</span><b>' + l + '</b></button>').join('');
     $('#browser').innerHTML =
-      '<div id="br-col"><div class="bar"><label class="field"><span class="br-sec" id="br-sec">⌂</span>' +
-      '<input id="br-url" data-kb="search" data-enter="go" inputmode="none" type="text" placeholder="Search or enter address" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>' +
-      '<button class="xbtn" data-br="gosearch" aria-label="Search"><span class="ic-wrap">' + svg('search') + '</span></button>' +
+      '<div id="br-col"><div class="br-tabs"><span class="br-fav" id="br-fav">C</span><b class="br-name" id="br-title">Browser</b>' +
+      '<span class="br-pill"><em id="br-pt">New tab</em><button data-br="closecur" aria-label="Close tab">×</button></span>' +
+      '<button class="br-plus" data-br="newtab" aria-label="New tab">' + svg('plus') + '</button>' +
+      '<button class="br-count" data-br="tabs" aria-label="Tabs"><i id="br-tc">1</i></button><span id="br-tabn" hidden></span></div>' +
+      '<div class="bar"><label class="field"><span class="br-sec" id="br-sec">' + svg('lock') + '</span>' +
+      '<input id="br-url" data-kb="search" data-enter="search" inputmode="none" type="text" placeholder="Search or enter address" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>' +
       '<button class="xbtn" data-br="reload" aria-label="Reload"><span class="ic-wrap">' + svg('reload') + '</span></button>' +
-      '<button class="xbtn" data-close="browser" aria-label="Close browser"><span class="ic-wrap">' + svg('x') + '</span></button></div>' +
-      '<div class="br-meta"><span id="br-title">Clinton Browser</span><span id="br-tabn"></span></div>' +
+      '<button class="xbtn" data-br="menu" aria-label="Menu"><span class="ic-wrap">' + svg('dots') + '</span><i class="bd" id="br-mc"></i></button></div>' +
       '<div class="br-prog"><i id="br-bar"></i></div>' +
       '<div id="br-slot"><div id="br-start"></div></div>' +
-      '<div class="br-dock">' + dock + '</div></div><div id="br-sheet" hidden></div>';
+      '<div class="br-dock">' + [['home', 'Home', 'home'], ['tabs', 'Tabs', 'tabs'], ['menu', 'Menu', 'menu']].map(([k, l, ic]) =>
+        '<button data-br="' + k + '"><span class="g">' + svg(ic) + '</span><b>' + l + '</b></button>').join('') + '</div></div><div id="br-sheet" hidden></div>';
     $('#browser').addEventListener('click', e => {
       const b = e.target.closest('[data-br]'); if (b) act(b.dataset.br, b.dataset.i, b.dataset.go, b.dataset.d);
     });
@@ -91,10 +93,11 @@
     $('#br-start').style.display = start ? 'block' : 'none';
     try { N.brVisible(onTop && !sheet && !kbOpen && !start); } catch (e) {}
     const inp = $('#br-url'); if (document.activeElement !== inp) inp.value = (t && !homeMode) ? t.u : '';
-    $('#br-sec').textContent = (!t || homeMode || !t.u) ? '⌂' : (t.u.indexOf('https') === 0 ? '▣' : '△');
-    $('#br-title').textContent = start ? (priv() ? 'Private browsing' : 'Clinton Browser') : (t.t || host(t.u));
+    $('#br-sec').classList.toggle('warn', !!(t && !homeMode && t.u && t.u.indexOf('https') !== 0));
+    const nm = start ? (priv() ? 'Private' : 'Browser') : (t.t || host(t.u));
+    $('#br-title').textContent = priv() ? 'Private' : 'Clinton'; $('#br-pt').textContent = nm; $('#br-fav').textContent = (start ? 'C' : (host(t.u)[0] || 'C')).toUpperCase();
     $('#br-tabn').textContent = 'Tab ' + (t ? list.indexOf(t) + 1 : 1) + ' / ' + Math.max(list.length, 1);
-    $('#br-tc').textContent = list.length;
+    $('#br-tc').textContent = Math.max(list.length, 1);
     $('#br-mc').textContent = (t && !start && t.m > 0) ? t.m : '';
     $('#br-bar').style.width = (t && t.p > 0 && t.p < 100 && !start ? t.p : 0) + '%';
     const dis = (k, off) => { const b = $('[data-br="' + k + '"]'); if (b) b.classList.toggle('dis', off); };
@@ -106,12 +109,15 @@
     const n = new Date();
     const tm = n.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
     const d = n.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    const sc = [['globe', 'Wikipedia', 'https://en.m.wikipedia.org'], ['news', 'News', 'https://text.npr.org'], ['book', 'Docs', 'https://www.gutenberg.org'], ['gear', 'Settings', '']];
     $('#br-start').innerHTML =
-      '<div class="br-hero"><div class="brand">Clinton · ' + (priv() ? 'Private' : 'Browser') + '</div><div class="rule" style="margin:16px auto 0"></div><div class="br-time">' + tm + '</div><div class="br-date">' + d + '</div></div>' +
-      (priv() ? '<p class="br-note">Private tabs keep no history. When you close them, cookies and storage for the sites you opened are erased.</p>' : '') +
-      '<div class="eyebrow br-h">Quick access</div><div class="br-tiles">' +
-      marks.slice(0, 6).map(m => '<button class="br-tile" data-br="go" data-go="' + esc(m.u) + '"><i>' + esc((m.t[0] || '?').toUpperCase()) + '</i><b>' + esc(m.t) + '</b></button>').join('') + '</div>' +
-      '<div class="eyebrow br-h">Library</div><div class="br-tiles"><button class="br-tile" data-br="vault"><i>▤</i><b>Vault</b></button><button class="br-tile" data-br="ink"><i>▶</i><b>Games</b></button><button class="br-tile" data-br="private"><i>◑</i><b>Private</b></button></div>';
+      '<div class="br-g">Google</div>' +
+      (priv() ? '<p class="br-note">This browser keeps no history. Private tabs also erase cookies and storage for the sites you opened when you close them.</p>' : '') +
+      '<label class="field br-sf"><span class="ic-wrap">' + svg('search') + '</span><input id="br-sq" data-kb="search" data-enter="search" inputmode="none" type="text" placeholder="Search Google or type a URL" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>' +
+      '<div class="br-btns"><button data-br="gsearch">Google Search</button><button data-br="lucky">I’m Feeling Lucky</button></div>' +
+      '<div class="br-sc">Shortcuts</div><div class="br-tiles">' +
+      sc.map(a => '<button class="br-tile" ' + (a[2] ? 'data-br="go" data-go="' + a[2] + '"' : 'data-br="set"') + '><span class="g">' + svg(a[0]) + '</span><b>' + a[1] + '</b></button>').join('') + '</div>';
+    const q = $('#br-sq'); if (q) q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); q.blur(); try { Kb.hide(); } catch (er) {} go(q.value); } });
   }
 
   /* ---------- sheets ---------- */
@@ -126,7 +132,7 @@
     if (sheet === 'menu') {
       t = 'Menu';
       h = '<div class="br-tiles">' + [['＋', 'New tab', 'newtab'], ['◑', 'Private tab', 'private'], ['⌂', 'Start page', 'home'], ['★', 'Bookmark', 'addm'],
-        ['☰', 'Bookmarks', 'marks'], ['↺', 'History', 'hist'], ['⇩', 'Grab media', 'grab'], ['▤', 'Vault', 'vault'], ['▶', 'Games', 'ink'],
+        ['☰', 'Bookmarks', 'marks'], ['⇩', 'Grab media', 'grab'], ['▤', 'Vault', 'vault'], ['▶', 'Games', 'ink'],
         ['›_', 'Console', 'cons'], ['↗', 'Open outside', 'ext'], ['⚙', 'Settings', 'set']].map(a => tile(a[0], a[1], a[2])).join('') + '</div>';
     } else if (sheet === 'tabs') {
       t = 'Tabs';
@@ -137,10 +143,6 @@
     } else if (sheet === 'marks') {
       t = 'Bookmarks';
       h = marks.map((m, i) => rowx(m.t, m.u, 'data-br="go" data-go="' + esc(m.u) + '"', xb('data-br="delm" data-i="' + i + '"'))).join('') || '<p class="br-sub">No bookmarks yet</p>';
-    } else if (sheet === 'hist') {
-      t = 'History';
-      h = hist.map(x => rowx(host(x.u), x.u, 'data-br="go" data-go="' + esc(x.u) + '"')).join('') || '<p class="br-sub">Nothing here yet</p>';
-      if (hist.length) h += '<button class="br-btn" data-br="clrh">Clear history</button>';
     } else if (sheet === 'grab') {
       t = 'Grab media';
       if (media === null) h = '<p class="br-sub">Scanning this page…</p>';
@@ -172,7 +174,7 @@
       const tg = (k, l, s) => '<div class="br-set"><div>' + l + '<small>' + s + '</small></div><button data-br="tg" data-i="' + k + '">' + (cfg[k] ? '■ On' : '□ Off') + '</button></div>';
       h = tg('gray', 'E‑ink grayscale', 'Removes colour from pages') + tg('cp', 'Close private tabs on exit', 'Erase them when you leave the browser') +
         '<div class="br-set"><div>Search engine<small>Used by the address bar</small></div><button data-br="se">' + (ENG[cfg.se] || ENG.google)[0] + '</button></div>' +
-        '<button class="br-btn" data-br="wipe">Erase bookmarks and history</button>';
+        '<button class="br-btn" data-br="wipe">Erase bookmarks</button>';
     }
     $('#br-sheet').innerHTML = '<div class="br-sh"><h3>' + esc(t) + '</h3><button class="chip" data-br="sheetx">Close ✕</button></div><div class="br-sb">' + h + '</div>';
   }
@@ -186,10 +188,12 @@
     switch (k) {
       case 'back': if (homeMode) { homeMode = false; apply(); } else N.brCmd('back', 0); break;
       case 'fwd': N.brCmd('fwd', 0); break;
-      case 'gosearch': { const u = $('#br-url'); if (u) { u.blur(); try { Kb.hide(); } catch (e) {} go(u.value); } break; }
+      case 'gsearch': { const q = $('#br-sq'); if (q && q.value.trim()) go(q.value); else if (q) q.focus(); break; }
+      case 'lucky': { const q = $('#br-sq'); if (q && q.value.trim()) go('https://www.google.com/search?btnI=1&q=' + encodeURIComponent(q.value.trim())); else if (q) q.focus(); break; }
+      case 'closecur': if (t) N.brCmd('close', st.cur); break;
       case 'reload': if (t && t.u && !homeMode) N.brCmd('reload', 0); break;
       case 'home': homeMode = true; closeSheet(); renderStart(); apply(); break;
-      case 'tabs': case 'menu': case 'marks': case 'hist': case 'set': openSheet(k); break;
+      case 'tabs': case 'menu': case 'marks': case 'set': openSheet(k); break;
       case 'sheetx': closeSheet(); break;
       case 'go': go(u); break;
       case 'mode': { setMode(i); const x = st.tabs.findIndex(y => !!y.i === priv()); if (x >= 0) N.brCmd('switch', x); renderSheet(); break; }
@@ -200,8 +204,7 @@
       case 'closetab': N.brCmd('close', +i); break;
       case 'addm': if (t && t.u && !priv() && !marks.some(m => m.u === t.u)) { marks.push({ t: t.t || host(t.u), u: t.u }); save(); } openSheet('marks'); break;
       case 'delm': marks.splice(+i, 1); save(); renderSheet(); break;
-      case 'clrh': hist = []; save(); renderSheet(); break;
-      case 'wipe': marks = []; hist = []; save(); renderSheet(); renderStart(); break;
+      case 'wipe': marks = []; save(); renderSheet(); renderStart(); break;
       case 'tg': cfg[i] = !cfg[i]; save(); if (i === 'gray') N.brGray(cfg.gray); renderSheet(); break;
       case 'se': { const k = Object.keys(ENG); cfg.se = k[(k.indexOf(cfg.se) + 1) % k.length]; } save(); renderSheet(); break;
       case 'cons': closeSheet(); setTimeout(() => N.brCmd('console', 0), 80); break;

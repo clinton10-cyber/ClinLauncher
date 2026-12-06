@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, ksnd: true, csb: true, grec: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto' };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, kvol: 60, csb: true, grec: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto' };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -198,6 +198,9 @@
   }
   const SBG = ['auto', 'white', 'black'];
   const FXL = ['off', 'twinkle', 'rain', 'snow', 'fireflies', 'waves', 'comets'];
+  const KV = [[0, 'OFF'], [25, 'LOW'], [60, 'MEDIUM'], [85, 'HIGH'], [100, 'MAX']];
+  const kvolLbl = () => (KV.find(x => x[0] === cfg.kvol) || KV[2])[1];
+  function kvolApply() { try { N.setPref('kbvol', String(cfg.kvol == null ? 60 : cfg.kvol)); } catch (e) {} }
   let IME = { enabled: false, active: false };
   function imeRead() { try { IME = JSON.parse(N.imeState()) || IME; } catch (e) {} }
   function imeLbl() { return IME.active ? 'ACTIVE' : IME.enabled ? 'SWITCH ›' : 'ENABLE ›'; }
@@ -499,7 +502,7 @@
     box.addEventListener('touchmove', e => { if (!card) return; const dx = e.touches[0].clientX - x0; dy = e.touches[0].clientY - y0; if (dy < -12 && Math.abs(dy) > Math.abs(dx)) { moved = true; card.style.transition = 'none'; card.style.transform = `translateY(${dy}px)`; } }, { passive: true });
     box.addEventListener('touchend', () => {
       if (!card) return; const c = card; card = null; c.style.transition = '';
-      if (moved && dy < -90) { c.classList.add('gone'); rcGone.add(c.dataset.rp); setTimeout(() => { c.remove(); if (!$$('#rc-body .rc-card').length) renderRecents(); }, 260); buzz(); }
+      if (moved && dy < -90) { c.classList.add('gone'); rcGone.add(c.dataset.rp); try { N.killApps(JSON.stringify([c.dataset.rp])); } catch (e) {} setTimeout(() => { c.remove(); if (!$$('#rc-body .rc-card').length) renderRecents(); }, 260); buzz(); }
       else { c.style.transform = ''; }
     }, { passive: true });
     box.addEventListener('click', e => { const c = e.target.closest('.rc-card'); if (!c || moved) { moved = false; return; } close('recents'); launch(c.dataset.rp); });
@@ -713,7 +716,7 @@
     ['kb', 'E‑ink keyboard', 'Use Clin’s own keyboard in launcher fields'],
     ['ctx', 'Share day context with Clin‑AI', 'Sends notification titles, events and battery with each question to your AI provider'],
   ];
-  const val = k => k === 'theme' ? cfg.theme === 'night' : k === 'ksnd' ? cfg.ksnd !== false : !!cfg[k];
+  const val = k => k === 'theme' ? cfg.theme === 'night' : !!cfg[k];
   function accessRow(act, title, sub, on) { return `<button class="it" data-act="${act}"><span class="lt">${title}<small>${sub}</small></span><span class="val">${on ? 'ON' : 'GRANT ›'}</span></button>`; }
   function renderProfile() {
     const hid = cfg.hidden.filter(p => S.byPkg[p]);
@@ -724,7 +727,7 @@
         <button class="it" data-act="clinset"><span class="lt">Clin Settings<small>Grid, icon size, text, spacing · notch &amp; island</small></span><span class="val">OPEN ›</span></button></div>
       <div class="hd"><h3 style="font-size:.74rem">Look &amp; feel</h3></div>
       <div class="set">${TG.slice(0, 6).map(([k, t, s]) => `<button class="it ${val(k) ? 'on' : ''}" data-set="${k}"><span class="lt">${t}<small>${s}</small></span><span class="sw"></span></button>`).join('')}</div>
-      <div class="set"><button class="it ${cfg.ksnd !== false ? 'on' : ''}" data-set="ksnd"><span class="lt">Keyboard sound<small>Key click on the e-ink keyboard, in the launcher and as the phone keyboard</small></span><span class="sw"></span></button></div>
+      <div class="set"><button class="it" data-act="kvol"><span class="lt">Keyboard volume<small>Key click loudness · tap to change · Off for silent</small></span><span class="val">${kvolLbl()} ›</span></button></div>
       <div class="set"><button class="it ${cfg.csb ? 'on' : ''}" data-set="csb"><span class="lt">Clin status bar<small>Hides Android’s time, network &amp; battery and shows Clin’s own</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it ${cfg.wpm ? 'on' : ''}" data-set="wpm"><span class="lt">Match phone wallpaper<small>Sets your wallpaper to a still copy of the launcher background (paper, doodles, ink globe) in light and dark, so gaps blend in</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it" data-act="sbg"><span class="lt">Status bar background<small>Auto follows the theme, or force a solid white or black bar</small></span><span class="val">${(SBG.includes(cfg.sbg) ? cfg.sbg : 'auto').toUpperCase()} ›</span></button></div>
@@ -770,7 +773,6 @@
     if (s) {
       const k = s.dataset.set; buzz();
       if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'grec') { try { N.setGestureRecents(!!cfg.grec); } catch (e) {} } if (k === 'voice') { applyVoice(); if (cfg.voice) speakOut('Voice is on.'); else { try { N.stopSpeak(); } catch (e) {} } } if (k === 'wpm') { try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} syncWallpaper(); } if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
-      if (k === 'ksnd') { try { N.setPref('kbsound', cfg.ksnd !== false ? '1' : '0'); } catch (er) {} }
       save(); s.classList.toggle('on', val(k)); return;
     }
     const u = e.target.closest('[data-unhide]'); if (u) { const up = u.dataset.unhide; pinGuard(() => { cfg.hidden = cfg.hidden.filter(p => p !== up); save(); renderProfile(); renderHome(); }); return; }
@@ -1241,7 +1243,7 @@
     el.addEventListener('pointercancel', () => { if (ISL.cur) ISL.hideT = setTimeout(hideIsland, 1800); });
   })();
   document.addEventListener('visibilitychange', () => { if (document.hidden) { ISL.q = []; hideIsland(); } else { imeRead(); try { if (stack[stack.length - 1] === 'profile' || $('#profile.open')) renderProfile(); } catch (e) {} } });
-  imeRead(); try { N.setPref('kbsound', cfg.ksnd !== false ? '1' : '0'); } catch (e) {}
+  imeRead(); kvolApply();
 
   /* ================= actions ================= */
   function act(a) {
@@ -1251,13 +1253,17 @@
       case 'voiceeng': cfg.voiceEng = VENG[(VENG.indexOf(cfg.voiceEng) + 1) % VENG.length]; save(); applyVoice(); renderProfile(); if (cfg.voice) speakOut('This is my voice.'); break;
       case 'ttsset': try { N.openTtsSettings(); } catch (e) {} break;
       case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;
+      case 'kvol': { const i = KV.findIndex(x => x[0] === cfg.kvol); cfg.kvol = KV[(i + 1) % KV.length][0]; save(); kvolApply(); try { N.keyClick(0); } catch (e) {} renderProfile(); break; }
       case 'ime': { if (IME.enabled) N.imePick(); else N.imeEnable(); break; }
       case 'fx': { const i = FXL.indexOf(cfg.fx); cfg.fx = FXL[(i + 1) % FXL.length]; save(); applyFx(); renderProfile(); break; }
       case 'sbh': { const i = SBH.findIndex(x => x[0] === sbhOf()[0]); cfg.sbh = SBH[(i + 1) % SBH.length][0]; save(); applySbh(); renderProfile(); break; }
       case 'sbg': cfg.sbg = SBG[(SBG.indexOf(cfg.sbg) + 1) % SBG.length]; save(); applySbg(); renderProfile(); break;
       case 'a11y': N.openSystem('a11y'); toast('Find ClinLauncher under Downloaded or Installed apps and switch it on'); break;
       case 'usage-access': N.openSystem('usage_access'); break;
-      case 'rc-clear': cfg.rcClear = Date.now(); save(); renderRecents(); break;
+      case 'rc-clear': {
+        let n = 0; try { n = N.killApps(JSON.stringify((N.getRecents() || []).map(r => r.p))); } catch (e) {}
+        cfg.rcClear = Date.now(); save(); renderRecents(); toast(n > 0 ? 'Closed ' + n + ' app' + (n > 1 ? 's' : '') + ' and freed memory' : 'Cleared'); break;
+      }
       case 'loc-perm': N.requestPerm('location'); break;
       case 'write-set': N.openSystem('write_settings'); break;
       case 'dnd-access': N.openSystem('dnd_access'); break;

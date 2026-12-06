@@ -65,6 +65,21 @@ class Bridge(private val a: MainActivity) {
         ui { try { (a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker() } catch (_: Exception) {} }
     }
 
+    /** Really frees memory: asks Android to stop the background processes of these apps (it never touches the app on screen or music/calls). */
+    @JavascriptInterface
+    fun killApps(json: String): Int {
+        var n = 0
+        try {
+            val am = a.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val arr = JSONArray(json)
+            for (i in 0 until arr.length()) {
+                val p = arr.optString(i); if (p.isEmpty() || p == a.packageName) continue
+                try { am.killBackgroundProcesses(p); n++ } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {}
+        return n
+    }
+
     @JavascriptInterface
     fun hasUsageAccess(): Boolean = try {
         val ops = a.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
@@ -247,11 +262,12 @@ class Bridge(private val a: MainActivity) {
     /** Key click for the launcher's own keyboard; honours the "Keyboard sound" setting. */
     @JavascriptInterface
     fun keyClick(kind: Int) {
-        if (prefs.getString("p_kbsound", "1") == "0") return
+        val v = (prefs.getString("p_kbvol", "60") ?: "60").toIntOrNull()?.coerceIn(0, 100) ?: 60
+        if (v <= 0) return
         ui {
             try {
                 val am = a.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-                am.playSoundEffect(when (kind) { 1 -> android.media.AudioManager.FX_KEYPRESS_SPACEBAR; 2 -> android.media.AudioManager.FX_KEYPRESS_DELETE; 3 -> android.media.AudioManager.FX_KEYPRESS_RETURN; else -> android.media.AudioManager.FX_KEYPRESS_STANDARD }, -1f)
+                am.playSoundEffect(when (kind) { 1 -> android.media.AudioManager.FX_KEYPRESS_SPACEBAR; 2 -> android.media.AudioManager.FX_KEYPRESS_DELETE; 3 -> android.media.AudioManager.FX_KEYPRESS_RETURN; else -> android.media.AudioManager.FX_KEYPRESS_STANDARD }, v / 100f)
             } catch (_: Exception) {}
         }
     }
