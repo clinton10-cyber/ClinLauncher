@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true, grec: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, voiceEng: 'auto' };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true, grec: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto' };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -197,6 +197,8 @@
     $('#csb-b').innerHTML = (b.charging ? '⚡' : '') + `<span class="bat"><i style="width:${lv}%"></i></span>${b.level >= 0 ? lv + '%' : ''}`;
   }
   const SBG = ['auto', 'white', 'black'];
+  const FXL = ['off', 'twinkle', 'rain', 'snow', 'fireflies', 'waves', 'comets'];
+  function applyFx() { if (window.Bg) Bg.fx(FXL.includes(cfg.fx) ? cfg.fx : 'off'); }
   const SBH = [[14, 'Slim'], [16, 'Normal'], [22, 'Tall'], [30, 'Taller']];
   const sbhOf = () => (SBH.find(x => x[0] === cfg.sbh) || SBH[1]);
   function applySbh() {
@@ -723,6 +725,7 @@
       <div class="set"><button class="it ${cfg.wpm ? 'on' : ''}" data-set="wpm"><span class="lt">Match phone wallpaper<small>Sets your wallpaper to a still copy of the launcher background (paper, doodles, ink globe) in light and dark, so gaps blend in</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it" data-act="sbg"><span class="lt">Status bar background<small>Auto follows the theme, or force a solid white or black bar</small></span><span class="val">${(SBG.includes(cfg.sbg) ? cfg.sbg : 'auto').toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it" data-act="sbh"><span class="lt">Status bar height<small>Slim, normal, tall or taller</small></span><span class="val">${sbhOf()[1].toUpperCase()} ›</span></button></div>
+      <div class="set"><button class="it" data-act="fx"><span class="lt">Background animation<small>Twinkle, ink rain, snowfall, fireflies, waves or comets behind the home screen</small></span><span class="val">${((window.Bg && Bg.fxNames[FXL.includes(cfg.fx) ? cfg.fx : 'off']) || 'Off').toUpperCase()} ›</span></button></div>
       ${real ? (() => { let ti = { vox: false, engine: 'System voice' }; try { ti = N.ttsInfo(); } catch (e) {} const eng = VENG.includes(cfg.voiceEng) ? cfg.voiceEng : 'auto';
         return `<div class="hd"><h3 style="font-size:.74rem">Voice</h3></div><div class="set"><button class="it ${cfg.voice ? 'on' : ''}" data-set="voice"><span class="lt">AI speaks answers<small>Reads Clin-AI and Bumble replies aloud, fully on-device</small></span><span class="sw"></span></button>
         <button class="it" data-act="voiceeng"><span class="lt">Voice engine<small>${ti.vox ? 'VoxSherpa found: Kokoro / Piper offline voices' : 'VoxSherpa not installed: using the system voice'}</small></span><span class="val">${eng.toUpperCase()} ›</span></button>
@@ -1233,6 +1236,7 @@
       case 'voiceeng': cfg.voiceEng = VENG[(VENG.indexOf(cfg.voiceEng) + 1) % VENG.length]; save(); applyVoice(); renderProfile(); if (cfg.voice) speakOut('This is my voice.'); break;
       case 'ttsset': try { N.openTtsSettings(); } catch (e) {} break;
       case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;
+      case 'fx': { const i = FXL.indexOf(cfg.fx); cfg.fx = FXL[(i + 1) % FXL.length]; save(); applyFx(); renderProfile(); break; }
       case 'sbh': { const i = SBH.findIndex(x => x[0] === sbhOf()[0]); cfg.sbh = SBH[(i + 1) % SBH.length][0]; save(); applySbh(); renderProfile(); break; }
       case 'sbg': cfg.sbg = SBG[(SBG.indexOf(cfg.sbg) + 1) % SBG.length]; save(); applySbg(); renderProfile(); break;
       case 'a11y': N.openSystem('a11y'); toast('Find ClinLauncher under Downloaded or Installed apps and switch it on'); break;
@@ -1372,7 +1376,7 @@
     if (q.get('open')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); open(q.get('open')); }
     body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); applySbg(); applySbh(); applyVoice(); try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} setTimeout(syncWallpaper, 1500); syncWallpaper();
     try { N.setGestureRecents(!!cfg.grec); } catch (e) {}
-    Bg.init(); loadWeather();
+    Bg.init(); applyFx(); loadWeather();
     const sp = $('#splash');
     if (q.has('nosplash')) sp.remove(); else { setTimeout(() => sp.classList.add('out'), 1800); setTimeout(() => sp.remove(), 2400); }
     setInterval(tickClock, 1000);

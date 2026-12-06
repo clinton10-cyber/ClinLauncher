@@ -20,12 +20,13 @@ input{font:inherit;color:inherit;background:none;border:0;outline:0;-webkit-user
 svg{display:block}
 .ic{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 
-#paper,#doodle,#globe{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#paper,#doodle,#globe,#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #paper{z-index:0}
 #doodle{z-index:1;opacity:0;transition:opacity .5s steps(5)}
 #globe{z-index:1;opacity:0;transition:opacity .5s steps(5)}
-body.on-home #doodle,body.on-home #globe{opacity:1}
-body.on-home.cover #doodle,body.on-home.cover #globe{opacity:0}
+#fx{z-index:1;opacity:0;transition:opacity .5s steps(5);pointer-events:none}
+body.on-home #doodle,body.on-home #globe,body.on-home #fx{opacity:1}
+body.on-home.cover #doodle,body.on-home.cover #globe,body.on-home.cover #fx{opacity:0}
 
 /* layers ---------------------------------------------------------------- */
 .layer{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;opacity:0;visibility:hidden;pointer-events:none;

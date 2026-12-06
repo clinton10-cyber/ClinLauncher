@@ -144,18 +144,80 @@
     x.fillStyle = ink; x.globalAlpha = .9; x.beginPath(); x.arc(ox, oy, 2.2, 0, 6.3); x.fill();
     x.restore(); x.globalAlpha = 1;
   }
+
+  /* ---------- moving backgrounds (hand-inked, stepped like a slow e-ink panel) ---------- */
+  const cFx = (() => { let c = document.getElementById('fx'); if (!c) { c = document.createElement('canvas'); c.id = 'fx'; document.body.insertBefore(c, cGlobe.nextSibling); } return c; })();
+  let fxMode = 'off', fctx = null, fp = [], ft = 0;
+  const FX_NAMES = { off: 'Off', twinkle: 'Twinkle', rain: 'Ink rain', snow: 'Snowfall', fireflies: 'Fireflies', waves: 'Waves', comets: 'Comets' };
+  function fxInit() {
+    if (!W) return; fctx = size(cFx, 1); fp = []; ft = 0; const r = rng(11);
+    const n = { twinkle: 26, rain: 40, snow: 38, fireflies: 16, waves: 0, comets: 0 }[fxMode] || 0;
+    for (let i = 0; i < n; i++) fp.push({ x: r() * W, y: r() * H, a: r() * 6.28, v: .4 + r(), s: 1 + r() * 2, ph: r() * 6.28, t: r() });
+    if (fctx) fctx.clearRect(0, 0, W, H);
+  }
+  function fxStep() {
+    if (!fctx || fxMode === 'off') return;
+    const x = fctx, ink = css('--ink'); ft++; x.clearRect(0, 0, W, H); x.strokeStyle = ink; x.fillStyle = ink; x.lineCap = 'round'; x.lineJoin = 'round';
+    if (fxMode === 'twinkle') {
+      fp.forEach(p => {
+        const k = (Math.sin(ft * .35 * p.v + p.ph) + 1) / 2; if (k < .25) return; x.globalAlpha = .2 + k * .55; x.lineWidth = .9;
+        const s = 2 + p.s * 2 * k; x.beginPath(); x.moveTo(p.x - s, p.y); x.lineTo(p.x + s, p.y); x.moveTo(p.x, p.y - s); x.lineTo(p.x, p.y + s);
+        if (k > .8) { x.moveTo(p.x - s * .6, p.y - s * .6); x.lineTo(p.x + s * .6, p.y + s * .6); x.moveTo(p.x + s * .6, p.y - s * .6); x.lineTo(p.x - s * .6, p.y + s * .6); } x.stroke();
+      });
+    } else if (fxMode === 'rain') {
+      x.lineWidth = .9; fp.forEach(p => {
+        p.y += 9 * p.v; p.x -= 2.2 * p.v; if (p.y > H + 12) { p.y = -12; p.x = Math.random() * (W + 40); }
+        x.globalAlpha = .18 + p.v * .22; x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x - 2.2 * p.v * 1.6, p.y - 9 * p.v * 1.6); x.stroke();
+        if (p.y > H - 14 && p.v > 1) { x.globalAlpha = .25; x.beginPath(); x.ellipse(p.x, H - 4, 5, 1.4, 0, 0, 6.3); x.stroke(); }
+      });
+    } else if (fxMode === 'snow') {
+      fp.forEach(p => {
+        p.y += .9 * p.v + .4; p.x += Math.sin(ft * .08 + p.ph) * .9; if (p.y > H + 4) { p.y = -4; p.x = Math.random() * W; }
+        x.globalAlpha = .22 + p.v * .22; x.beginPath(); x.arc(p.x, p.y, p.s * .55 + .4, 0, 6.3);
+        if (p.s > 2.2) { x.stroke(); } else x.fill();
+      });
+    } else if (fxMode === 'fireflies') {
+      fp.forEach(p => {
+        p.a += (Math.random() - .5) * .7; p.x += Math.cos(p.a) * 2.2 * p.v; p.y += Math.sin(p.a) * 2.2 * p.v;
+        if (p.x < 0) p.x = W; if (p.x > W) p.x = 0; if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
+        const k = (Math.sin(ft * .2 + p.ph) + 1) / 2; x.globalAlpha = .15 + k * .6; x.beginPath(); x.arc(p.x, p.y, 1.2 + k * 1.6, 0, 6.3); x.fill();
+        x.globalAlpha = .12 + k * .2; x.lineWidth = .8; x.beginPath(); x.arc(p.x, p.y, 4 + k * 4, 0, 6.3); x.stroke();
+      });
+    } else if (fxMode === 'waves') {
+      for (let l = 0; l < 5; l++) {
+        const y0 = H * (.8 + l * .035), amp = 5 + l * 2.2; x.globalAlpha = .14 + (4 - l) * .05; x.lineWidth = 1; x.beginPath();
+        for (let px = 0; px <= W; px += 6) { const py = y0 + Math.sin(px * .018 + ft * .22 + l * 1.3) * amp + Math.sin(px * .04 - ft * .12 + l) * amp * .35; px ? x.lineTo(px, py) : x.moveTo(px, py); }
+        x.stroke();
+      }
+    } else if (fxMode === 'comets') {
+      if (ft % 9 === 0 && fp.length < 3) fp.push({ x: Math.random() * W * 1.1, y: -10, vx: -(5 + Math.random() * 4), vy: 6 + Math.random() * 4, l: 0 });
+      fp = fp.filter(p => p.y < H + 40 && p.x > -60);
+      fp.forEach(p => {
+        p.x += p.vx; p.y += p.vy; p.l++;
+        for (let i = 0; i < 9; i++) { x.globalAlpha = (1 - i / 9) * .6; x.lineWidth = 1.6 - i * .14; x.beginPath(); x.moveTo(p.x - p.vx * i * .45, p.y - p.vy * i * .45); x.lineTo(p.x - p.vx * (i + 1) * .45, p.y - p.vy * (i + 1) * .45); x.stroke(); }
+        x.globalAlpha = .85; x.beginPath(); x.arc(p.x, p.y, 2.2, 0, 6.3); x.fill();
+      });
+    }
+    x.globalAlpha = 1;
+  }
   function tick() {
     if (document.hidden || !document.body.classList.contains('on-home') || document.body.classList.contains('cover') || document.body.classList.contains('noanim') || document.body.classList.contains('ov')) return;
     rot = (rot + 2.4) % 360; drawGlobe();
   }
+  function fxTick() {
+    if (fxMode === 'off' || document.hidden || !document.body.classList.contains('on-home') || document.body.classList.contains('cover') || document.body.classList.contains('noanim')) return;
+    fxStep();
+  }
 
   function resize() {
     W = window.innerWidth; H = window.innerHeight;
-    paper(); doodles(); globeSetup(); drawGlobe();
+    paper(); doodles(); globeSetup(); drawGlobe(); fxInit();
   }
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(resize, 120); });
   window.Bg = {
-    init() { resize(); if (!timer) timer = setInterval(tick, 260); },
+    init() { resize(); if (!timer) { timer = setInterval(tick, 260); setInterval(fxTick, 120); } },
+    fx(m) { fxMode = FX_NAMES[m] ? m : 'off'; fxInit(); if (fxMode === 'off' && fctx) fctx.clearRect(0, 0, W, H); },
+    fxNames: FX_NAMES,
     redraw: resize,
     /* the whole launcher background (paper grain, doodles, globe) flattened to one static image for the phone wallpaper */
     snapshot() {
