@@ -505,7 +505,41 @@
       N.askAIRaw(id, system, prompt, max || 1500);
     });
   }
-  const matchApps = q => { q = q.toLowerCase(); return visibleApps().filter(a => a.l.toLowerCase().includes(q)).sort((a, b) => (b.l.toLowerCase().startsWith(q) - a.l.toLowerCase().startsWith(q))); };
+  /* typo-tolerant app matching: substring first, then edit distance (swaps, missing / extra / wrong letters) on the whole name and on each word */
+  const norm = t => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
+  function dist(a, b) {                                   /* Damerau-Levenshtein */
+    const al = a.length, bl = b.length; if (!al) return bl; if (!bl) return al;
+    const d = []; for (let i = 0; i <= al; i++) { d[i] = [i]; } for (let j = 1; j <= bl; j++) d[0][j] = j;
+    for (let i = 1; i <= al; i++) for (let j = 1; j <= bl; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1; d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+    return d[al][bl];
+  }
+  function fuzzyScore(q, label) {                         /* lower is better, Infinity = no match */
+    const nq = norm(q), nl = norm(label); if (nq.length < 3 || !nl) return Infinity;
+    const words = String(label).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    let best = Math.min(dist(nq, nl), ...words.map(w => dist(nq, w)), dist(nq, nl.slice(0, nq.length)) + 0.5);   /* also a typo'd prefix */
+    const lim = nq.length <= 4 ? 1 : nq.length <= 7 ? 2 : 3;
+    /* every letter of the query in order (e.g. "whtsapp", "yutube") */
+    let k = 0; for (const ch of nl) if (ch === nq[k]) k++; if (k === nq.length && nq.length >= 4) best = Math.min(best, 1.5);
+    return best <= lim ? best : Infinity;
+  }
+  const matchApps = q => {
+    q = q.toLowerCase(); const all = visibleApps();
+    const hit = all.filter(a => a.l.toLowerCase().includes(q)).sort((a, b) => (b.l.toLowerCase().startsWith(q) - a.l.toLowerCase().startsWith(q)));
+    if (hit.length || q.trim().length < 3) return hit;
+    return all.map(a => [fuzzyScore(q, a.l), a]).filter(x => x[0] < Infinity).sort((x, y) => x[0] - y[0] || x[1].l.length - y[1].l.length).map(x => x[1]);
+  };
+  /* "opn whatsap", "oepn camra", "lauch youtub" ... */
+  const OPEN_VERBS = ['open', 'launch', 'start', 'run', 'show', 'goto'];
+  function openIntent(s) {
+    const m = s.trim().match(/^(please\s+|pls\s+|can you\s+|could you\s+|bumble\s*,?\s*)*([a-z]+)\s+(?:to\s+|the\s+|my\s+)?(.+)$/); if (!m) return null;
+    let verb = m[2], rest = m[3].replace(/\s+(please|pls|app|now)$/, '');
+    if (verb === 'go') verb = 'goto';
+    const ok = OPEN_VERBS.some(v => verb === v || (verb.length >= 3 && dist(verb, v) <= (v.length <= 4 ? 1 : 2)));
+    return ok && rest ? rest : null;
+  }
   function openSpot() { $('#s-q').value = ''; ansHTML = ''; aiWait = null; renderSpot(); setTimeout(() => $('#s-q').focus(), 380); }
   function row(icon, title, sub, attrs) { return `<button class="row" ${attrs}><span class="ri">${icon}</span><span class="rt">${title}${sub ? `<small>${sub}</small>` : ''}</span></button>`; }
   function renderSpot() {
@@ -553,8 +587,8 @@
   }
   function localAnswer(q) {
     const s = q.toLowerCase().trim(), d = new Date();
-    let m = s.match(/^(?:open|launch|start|go to)\s+(.+)$/);
-    if (m) { const a = matchApps(m[1])[0]; if (a) { launch(a.p); closeAll(); return `Opening ${a.l}.`; } return `I couldn’t find an app called “${m[1]}”.`; }
+    const oi = openIntent(s);
+    if (oi) { const a = matchApps(oi)[0]; if (a) { launch(a.p); closeAll(); return `Opening ${a.l}.`; } return `I couldn’t find an app called “${oi}”. Try the first few letters of its name.`; }
     const c = calc(q); if (c !== null) return q + ' ' + c;
     if (s.length < 40) {
       if (/\btime\b/.test(s)) return `It’s ${fmtClock(d)}.`;
@@ -563,6 +597,8 @@
       if (/\bweather|temperature\b/.test(s)) return S.wx ? `${S.wx.temp}° ${cfg.f ? 'F' : 'C'}, ${wmo(S.wx.code)[1].toLowerCase()}.` : 'Allow location access in Profile to see local weather.';
       if (/(my day|agenda|schedule|summary|notifications?|messages?|what.?s up)/.test(s)) { const p = summaryParts(); return p.length ? 'You have ' + p.join(', ') + '.' : 'Your day is calm. No messages, no meetings.'; }
     }
+    /* just an app name, maybe misspelled: open it when the match is clear */
+    if (!/\s/.test(s) && s.length >= 4) { const a = matchApps(s)[0]; if (a && (norm(a.l) === norm(s) || fuzzyScore(s, a.l) <= 1)) { launch(a.p); closeAll(); return `Opening ${a.l}.`; } }
     return null;
   }
   /* Bumble: the clumsy offline buddy. Used when there is no AI key, or the AI can't be reached. */
