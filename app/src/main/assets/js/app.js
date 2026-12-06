@@ -38,7 +38,7 @@
   /* Virtual apps: show in the drawer / home like real apps, but open inside the launcher. */
   const SETTINGS_PKG = 'clin:settings', SETTINGS_APP = { p: SETTINGS_PKG, l: 'Clin Settings' };
   const BUMBLE_PKG = 'clin:bumble', BUMBLE_APP = { p: BUMBLE_PKG, l: 'Bumble' };
-  const INK_PKG = 'clin:ink', INK_APP = { p: INK_PKG, l: 'Ink Run' };
+  const INK_PKG = 'clin:ink', INK_APP = { p: INK_PKG, l: 'Ink Games' };
   const VIRTUAL = { [SETTINGS_PKG]: SETTINGS_APP, [BUMBLE_PKG]: BUMBLE_APP, [INK_PKG]: INK_APP };
   const isVirtual = p => !!VIRTUAL[p];
   const launch = p => {
@@ -140,7 +140,7 @@
   function loadApps() {
     S.apps = N.getApps(); S.byPkg = {}; S.apps.forEach(a => { S.byPkg[a.p] = a; });
     Object.keys(VIRTUAL).forEach(p => { S.byPkg[p] = VIRTUAL[p]; });
-    if (window.Kb) Kb.vocab = S.apps.map(a => a.l).concat(['Bumble', 'Chat', 'Ink', 'Run']);
+    if (window.Kb) Kb.vocab = S.apps.map(a => a.l).concat(['Bumble', 'Chat', 'Ink', 'Games']);
     S.roles = N.getRoles();
     if (!cfg.pinned) { cfg.pinned = defaultPinned(); save(); }
     /* ensure Bumble is on home once (for installs that already had a pinned list) */

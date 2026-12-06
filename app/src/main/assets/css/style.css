@@ -497,7 +497,20 @@ body.kb #chat .cin{margin-bottom:var(--kbh,300px);padding-bottom:10px}
 body.kb #chat .scroll::after{display:none}
 
 
-/* Ink Run: e-ink style mini game */
-#ink-stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:0 18px calc(var(--sb,0px) + 24px);touch-action:none;user-select:none}
-#ink-cv{width:100%;max-width:560px;aspect-ratio:3/2;image-rendering:pixelated;image-rendering:crisp-edges;border:2px solid var(--ink);border-radius:6px;background:var(--paper);touch-action:none}
+/* Ink Games: five e-ink style mini games */
+#ink-stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:8px 18px calc(var(--sb,0px) + 24px);user-select:none;overflow-y:auto}
+#ink-menu{width:100%;max-width:560px;display:flex;flex-direction:column;gap:10px}
+.ink-card{display:flex;align-items:center;gap:14px;text-align:left;width:100%;padding:16px 16px;border:1.6px solid var(--ink);border-radius:16px;background:var(--paper);color:var(--ink);font-family:var(--sans)}
+.ink-card:active{background:var(--ink);color:var(--paper)}
+.ink-n{font-family:var(--mono);font-size:.72rem;letter-spacing:.14em;opacity:.6}
+.ink-t{flex:1;font-size:1.12rem;font-weight:700;display:flex;flex-direction:column;gap:3px}
+.ink-t small{font-family:var(--mono);font-weight:400;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;opacity:.65}
+.ink-go{font-size:1.4rem;opacity:.7}
+.ink-play{display:none;width:100%;max-width:560px;margin:auto 0;flex-direction:column;align-items:center;gap:16px;touch-action:none}
+#ink-stage.playing #ink-menu{display:none}
+#ink-stage.playing .ink-play{display:flex}
+#ink-stage:not(.playing)~*{}
+#ink-back{display:none}
+#ink:has(#ink-stage.playing) #ink-back{display:inline-flex}
+#ink-cv{width:100%;aspect-ratio:3/2;image-rendering:pixelated;image-rendering:crisp-edges;border:2px solid var(--ink);border-radius:6px;background:var(--paper);touch-action:none}
 .ink-help{font-family:var(--mono);font-size:.62rem;letter-spacing:.14em;color:var(--ink2);text-align:center}

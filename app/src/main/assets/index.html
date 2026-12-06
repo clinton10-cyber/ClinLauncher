@@ -95,8 +95,11 @@
 </section>
 
 <section id="ink" class="layer">
-  <div class="bar" style="justify-content:space-between"><span class="eyebrow">Ink Run</span><button class="xbtn" data-close="ink" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button></div>
-  <div id="ink-stage"><canvas id="ink-cv" width="120" height="80"></canvas><div class="ink-help">TAP ANYWHERE TO JUMP · DODGE THE BLOCKS AND BIRDS</div></div>
+  <div class="bar" style="justify-content:space-between"><span style="display:flex;gap:12px;align-items:center"><button class="chip" id="ink-back" aria-label="Back to games">‹ Games</button><span class="eyebrow" id="ink-title">Ink Games</span></span><button class="xbtn" data-close="ink" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button></div>
+  <div id="ink-stage">
+    <div id="ink-menu"></div>
+    <div class="ink-play"><canvas id="ink-cv" width="120" height="80"></canvas><div class="ink-help">TAP · SWIPE · DRAG · ALL WITH ONE THUMB</div></div>
+  </div>
 </section>
 
 <!-- PROFILE / SETTINGS -->
