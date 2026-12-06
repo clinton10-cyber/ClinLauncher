@@ -252,6 +252,10 @@ class Bridge(private val a: MainActivity) {
         }
     }
 
+    /** Height in dp of Clin's own status bar. */
+    @JavascriptInterface
+    fun setStatusH(h: Int) { ui { a.setCsbHeight(h) } }
+
     /** "wifi", "cell" or "none" for the custom status bar. */
     @JavascriptInterface
     fun getNet(): String = try {

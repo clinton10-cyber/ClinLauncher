@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     lateinit var web: WebView
     private var night = false
     private var lastTop = 0
+    var csbH = 16
     private var lastBottom = 0
     var statusHidden = true
     private var bridgeRef: Bridge? = null
@@ -64,6 +65,7 @@ class MainActivity : Activity() {
         OtaUpdater.onAppStart(this)
 
         statusHidden = getSharedPreferences("clin", Context.MODE_PRIVATE).getBoolean("csb", true)
+        csbH = getSharedPreferences("clin", Context.MODE_PRIVATE).getInt("csbh", 16)
         if (Build.VERSION.SDK_INT >= 28) {
             window.attributes = window.attributes.also {
                 it.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -185,7 +187,7 @@ class MainActivity : Activity() {
     private fun pushInsets() {
         val d = resources.displayMetrics.density
         val raw = (lastTop / d).toInt()
-        val t = if (statusHidden) maxOf(raw, 16) else raw   // Clin's own bar sits inside the status-bar area, text centred
+        val t = if (statusHidden) maxOf(raw, csbH) else raw   // Clin's own bar sits inside the status-bar area, text centred
         val b = (lastBottom / d).toInt()
         js(
             "(function(){var r=document.documentElement.style;" +
@@ -204,6 +206,12 @@ class MainActivity : Activity() {
     }
 
     fun applyStatusBg() { applySystemUi() }
+
+    fun setCsbHeight(h: Int) {
+        csbH = h.coerceIn(12, 40)
+        getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putInt("csbh", csbH).apply()
+        pushInsets()
+    }
 
     fun setNight(n: Boolean) {
         night = n

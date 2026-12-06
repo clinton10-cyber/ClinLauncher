@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true, grec: true, voice: true, sbg: 'auto', voiceEng: 'auto' };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true, grec: true, voice: true, sbg: 'auto', sbh: 16, voiceEng: 'auto' };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -190,6 +190,12 @@
     $('#csb-b').innerHTML = (b.charging ? '⚡' : '') + `<span class="bat"><i style="width:${lv}%"></i></span>${b.level >= 0 ? lv + '%' : ''}`;
   }
   const SBG = ['auto', 'white', 'black'];
+  const SBH = [[14, 'Slim'], [16, 'Normal'], [22, 'Tall'], [30, 'Taller']];
+  const sbhOf = () => (SBH.find(x => x[0] === cfg.sbh) || SBH[1]);
+  function applySbh() {
+    const h = sbhOf()[0], rs = document.documentElement.style; rs.setProperty('--csbh', h + 'px');
+    try { N.setStatusH(h); } catch (e) { const r = parseFloat(rs.getPropertyValue('--rst')) || 0; if (cfg.csb) rs.setProperty('--st', Math.max(r, h) + 'px'); }
+  }
   function applySbg() {
     const m = SBG.includes(cfg.sbg) ? cfg.sbg : 'auto'; body.dataset.sbg = m;
     try { N.setStatusBg(m); } catch (e) {}
@@ -670,6 +676,7 @@
       <div class="set">${TG.slice(0, 6).map(([k, t, s]) => `<button class="it ${val(k) ? 'on' : ''}" data-set="${k}"><span class="lt">${t}<small>${s}</small></span><span class="sw"></span></button>`).join('')}</div>
       <div class="set"><button class="it ${cfg.csb ? 'on' : ''}" data-set="csb"><span class="lt">Clin status bar<small>Hides Android’s time, network &amp; battery and shows Clin’s own</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it" data-act="sbg"><span class="lt">Status bar background<small>Auto follows the theme, or force a solid white or black bar</small></span><span class="val">${(SBG.includes(cfg.sbg) ? cfg.sbg : 'auto').toUpperCase()} ›</span></button></div>
+      <div class="set"><button class="it" data-act="sbh"><span class="lt">Status bar height<small>Slim, normal, tall or taller</small></span><span class="val">${sbhOf()[1].toUpperCase()} ›</span></button></div>
       ${real ? (() => { let ti = { vox: false, engine: 'System voice' }; try { ti = N.ttsInfo(); } catch (e) {} const eng = VENG.includes(cfg.voiceEng) ? cfg.voiceEng : 'auto';
         return `<div class="hd"><h3 style="font-size:.74rem">Voice</h3></div><div class="set"><button class="it ${cfg.voice ? 'on' : ''}" data-set="voice"><span class="lt">AI speaks answers<small>Reads Clin-AI and Bumble replies aloud, fully on-device</small></span><span class="sw"></span></button>
         <button class="it" data-act="voiceeng"><span class="lt">Voice engine<small>${ti.vox ? 'VoxSherpa found: Kokoro / Piper offline voices' : 'VoxSherpa not installed: using the system voice'}</small></span><span class="val">${eng.toUpperCase()} ›</span></button>
@@ -1180,6 +1187,7 @@
       case 'voiceeng': cfg.voiceEng = VENG[(VENG.indexOf(cfg.voiceEng) + 1) % VENG.length]; save(); applyVoice(); renderProfile(); if (cfg.voice) speakOut('This is my voice.'); break;
       case 'ttsset': try { N.openTtsSettings(); } catch (e) {} break;
       case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;
+      case 'sbh': { const i = SBH.findIndex(x => x[0] === sbhOf()[0]); cfg.sbh = SBH[(i + 1) % SBH.length][0]; save(); applySbh(); renderProfile(); break; }
       case 'sbg': cfg.sbg = SBG[(SBG.indexOf(cfg.sbg) + 1) % SBG.length]; save(); applySbg(); renderProfile(); break;
       case 'a11y': N.openSystem('a11y'); toast('Find ClinLauncher under Downloaded or Installed apps and switch it on'); break;
       case 'usage-access': N.openSystem('usage_access'); break;
@@ -1302,7 +1310,7 @@
     if (q.has('night')) { cfg.theme = 'night'; applyTheme(); }
     if (q.has('nocover')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); }
     if (q.get('open')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); open(q.get('open')); }
-    body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); applySbg(); applyVoice();
+    body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); applySbg(); applySbh(); applyVoice();
     try { N.setGestureRecents(!!cfg.grec); } catch (e) {}
     Bg.init(); loadWeather();
     const sp = $('#splash');
