@@ -20,7 +20,7 @@ import android.widget.TextView
 class ClinKeyboardService : InputMethodService() {
 
     private val abc = listOf("qwertyuiop", "asdfghjkl", "^zxcvbnm<")
-    private val sym = listOf("1234567890", "@#$_&-+()/", "~*\"':;!?<")
+    private val sym = listOf("1234567890", "@#\$_&-+()/", "~*\"':;!?<")
     private var page = 0            // 0 abc, 1 sym, 2 more
     private var shift = 0           // 0 off, 1 once, 2 caps lock
     private var lastShiftTap = 0L
