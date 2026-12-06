@@ -94,6 +94,11 @@
   <div class="cin"><label class="field"><input id="ch-q" data-kb="chat" data-keep="1" data-enter="send" inputmode="none" type="text" placeholder="Type to Bumble…" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send"></label><button class="xbtn" id="ch-send" aria-label="Send"><span class="ic-wrap" data-ic="send"></span></button></div>
 </section>
 
+<section id="ink" class="layer">
+  <div class="bar" style="justify-content:space-between"><span class="eyebrow">Ink Run</span><button class="xbtn" data-close="ink" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button></div>
+  <div id="ink-stage"><canvas id="ink-cv" width="120" height="80"></canvas><div class="ink-help">TAP ANYWHERE TO JUMP · DODGE THE BLOCKS AND BIRDS</div></div>
+</section>
+
 <!-- PROFILE / SETTINGS -->
 <section id="profile" class="layer">
   <div class="bar" style="justify-content:space-between"><span class="eyebrow">Profile &amp; Settings</span><button class="xbtn" data-close="profile" aria-label="Close"><span class="ic-wrap" data-ic="x"></span></button></div>
@@ -183,6 +188,7 @@
 <script src="js/bg.js"></script>
 <script src="js/kb.js"></script>
 <script src="js/buddy.js"></script>
+<script src="js/ink.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -34,7 +34,7 @@ body.on-home.cover #doodle,body.on-home.cover #globe{opacity:0}
 #home{z-index:5;opacity:1;visibility:visible;pointer-events:auto;padding:calc(var(--st) + 14px) 22px 0}
 #drawer{z-index:20;background:var(--paper);transform:translateY(8%)}
 #panel{z-index:30;background:var(--paper);transform:translateY(-6%)}
-#agenda,#profile,#spot,#chat,#recents{z-index:32;background:var(--paper);transform:translateY(5%)}
+#agenda,#profile,#spot,#chat,#recents,#ink{z-index:32;background:var(--paper);transform:translateY(5%)}
 #glance{z-index:40;background:var(--paper);transform:translateY(0);opacity:1;visibility:visible;pointer-events:auto;
   transition:transform .55s var(--ease),opacity .3s linear .25s,visibility 0s .6s}
 #glance.gone{transform:translateY(-100%);opacity:0;visibility:hidden;pointer-events:none}
@@ -496,3 +496,8 @@ body[data-sbg=black] #csb{background:#000;--ink:#fff;--ink2:#bbb}
 body.kb #chat .cin{margin-bottom:var(--kbh,300px);padding-bottom:10px}
 body.kb #chat .scroll::after{display:none}
 
+
+/* Ink Run: e-ink style mini game */
+#ink-stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:0 18px calc(var(--sb,0px) + 24px);touch-action:none;user-select:none}
+#ink-cv{width:100%;max-width:560px;aspect-ratio:3/2;image-rendering:pixelated;image-rendering:crisp-edges;border:2px solid var(--ink);border-radius:6px;background:var(--paper);touch-action:none}
+.ink-help{font-family:var(--mono);font-size:.62rem;letter-spacing:.14em;color:var(--ink2);text-align:center}

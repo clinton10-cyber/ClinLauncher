@@ -38,11 +38,13 @@
   /* Virtual apps: show in the drawer / home like real apps, but open inside the launcher. */
   const SETTINGS_PKG = 'clin:settings', SETTINGS_APP = { p: SETTINGS_PKG, l: 'Clin Settings' };
   const BUMBLE_PKG = 'clin:bumble', BUMBLE_APP = { p: BUMBLE_PKG, l: 'Bumble' };
-  const VIRTUAL = { [SETTINGS_PKG]: SETTINGS_APP, [BUMBLE_PKG]: BUMBLE_APP };
+  const INK_PKG = 'clin:ink', INK_APP = { p: INK_PKG, l: 'Ink Run' };
+  const VIRTUAL = { [SETTINGS_PKG]: SETTINGS_APP, [BUMBLE_PKG]: BUMBLE_APP, [INK_PKG]: INK_APP };
   const isVirtual = p => !!VIRTUAL[p];
   const launch = p => {
     if (p === SETTINGS_PKG) { setTimeout(() => { closeAll(); open('clinset'); }, 30); return; }
     if (p === BUMBLE_PKG) { setTimeout(() => { closeAll(); open('chat'); }, 30); return; }
+    if (p === INK_PKG) { setTimeout(() => { closeAll(); open('ink'); }, 30); return; }
     N.launch(p);
   };
 
@@ -97,6 +99,7 @@
   function iconHTML(app) {
     if (app.p === SETTINGS_PKG) return ico('sliders');
     if (app.p === BUMBLE_PKG) return ico('message');
+    if (app.p === INK_PKG) return ico('game');
     const o = ICONSET[app.p];
     if (o) {
       if (o.t === 'svg' && o.v) return o.v;
@@ -137,7 +140,7 @@
   function loadApps() {
     S.apps = N.getApps(); S.byPkg = {}; S.apps.forEach(a => { S.byPkg[a.p] = a; });
     Object.keys(VIRTUAL).forEach(p => { S.byPkg[p] = VIRTUAL[p]; });
-    if (window.Kb) Kb.vocab = S.apps.map(a => a.l).concat(['Bumble', 'Chat']);
+    if (window.Kb) Kb.vocab = S.apps.map(a => a.l).concat(['Bumble', 'Chat', 'Ink', 'Run']);
     S.roles = N.getRoles();
     if (!cfg.pinned) { cfg.pinned = defaultPinned(); save(); }
     /* ensure Bumble is on home once (for installs that already had a pinned list) */
@@ -155,7 +158,7 @@
   /* ================= layers ================= */
   const stack = [];
   let vaultOK = false;
-  const hooks = { drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, recents: renderRecents, profile: renderProfile, spot: openSpot, chat: openChat, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet };
+  const hooks = { drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, recents: renderRecents, profile: renderProfile, spot: openSpot, chat: openChat, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet, ink: () => { try { Ink.start(); } catch (e) {} } };
   function open(id) {
     hideSheet();
     if (stack.includes(id)) return;
@@ -165,7 +168,7 @@
   }
   function close(id) {
     const i = stack.indexOf(id); if (i < 0) return;
-    stack.splice(i, 1); $('#' + id).classList.remove('open'); if (id === 'vault') vaultOK = false; if (id === 'chat') { try { N.stopSpeak(); } catch (e) {} } if (id === 'aiedit') $('#ae-body').innerHTML = ''; if (!stack.length) body.classList.remove('ov');
+    stack.splice(i, 1); $('#' + id).classList.remove('open'); if (id === 'vault') vaultOK = false; if (id === 'chat') { try { N.stopSpeak(); } catch (e) {} } if (id === 'ink') { try { Ink.stop(); } catch (e) {} } if (id === 'aiedit') $('#ae-body').innerHTML = ''; if (!stack.length) body.classList.remove('ov');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
   function closeAll() { stack.slice().forEach(close); hideSheet(); }
@@ -286,6 +289,7 @@
       arr.splice(i < 0 ? arr.length : i, 0, app);
     };
     insert(BUMBLE_APP);
+    insert(INK_APP);
     insert(SETTINGS_APP);
     return arr;
   };
