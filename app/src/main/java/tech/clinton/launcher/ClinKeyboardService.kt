@@ -41,7 +41,19 @@ class ClinKeyboardService : InputMethodService() {
         m
     }
 
-    private fun night(): Boolean = (resources.configuration.uiMode and 0x30) == 0x20
+    private fun night(): Boolean {
+        val sp = getSharedPreferences("clin", Context.MODE_PRIVATE)
+        return if (sp.contains("night")) sp.getBoolean("night", false) else (resources.configuration.uiMode and 0x30) == 0x20
+    }
+    private var builtNight = false
+    private fun soundOn() = getSharedPreferences("clin", Context.MODE_PRIVATE).getString("p_kbsound", "1") != "0"
+    private fun click(k: String) {
+        if (!soundOn()) return
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            am.playSoundEffect(when (k) { "SPACE" -> android.media.AudioManager.FX_KEYPRESS_SPACEBAR; "BKSP" -> android.media.AudioManager.FX_KEYPRESS_DELETE; "ENTER" -> android.media.AudioManager.FX_KEYPRESS_RETURN; else -> android.media.AudioManager.FX_KEYPRESS_STANDARD }, -1f)
+        } catch (_: Exception) {}
+    }
     private val paper get() = if (night()) 0xFF121212.toInt() else 0xFFF1EFE8.toInt()
     private val paper2 get() = if (night()) 0xFF1B1B1A.toInt() else 0xFFE9E6DC.toInt()
     private val ink get() = if (night()) 0xFFEBE8DE.toInt() else 0xFF121212.toInt()
@@ -49,6 +61,7 @@ class ClinKeyboardService : InputMethodService() {
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     override fun onCreateInputView(): View {
+        builtNight = night()
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(paper)
@@ -65,6 +78,7 @@ class ClinKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        if (::root.isInitialized && builtNight != night()) { setInputView(onCreateInputView()) }
         val cls = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
         val variation = (info?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
         isPassword = cls == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
@@ -194,7 +208,7 @@ class ClinKeyboardService : InputMethodService() {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         v.alpha = .55f; v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        longFired = false
+                        longFired = false; click(k)
                         if (k == "BKSP") {
                             press("BKSP"); val rr = object : Runnable { override fun run() { press("BKSP"); h.postDelayed(this, 55) } }; rep = rr; h.postDelayed(rr, 380)
                         } else if (!letterLike) press(k)

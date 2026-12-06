@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, csb: true, grec: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto' };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, ksnd: true, csb: true, grec: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto' };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -713,7 +713,7 @@
     ['kb', 'E‑ink keyboard', 'Use Clin’s own keyboard in launcher fields'],
     ['ctx', 'Share day context with Clin‑AI', 'Sends notification titles, events and battery with each question to your AI provider'],
   ];
-  const val = k => k === 'theme' ? cfg.theme === 'night' : !!cfg[k];
+  const val = k => k === 'theme' ? cfg.theme === 'night' : k === 'ksnd' ? cfg.ksnd !== false : !!cfg[k];
   function accessRow(act, title, sub, on) { return `<button class="it" data-act="${act}"><span class="lt">${title}<small>${sub}</small></span><span class="val">${on ? 'ON' : 'GRANT ›'}</span></button>`; }
   function renderProfile() {
     const hid = cfg.hidden.filter(p => S.byPkg[p]);
@@ -724,6 +724,7 @@
         <button class="it" data-act="clinset"><span class="lt">Clin Settings<small>Grid, icon size, text, spacing · notch &amp; island</small></span><span class="val">OPEN ›</span></button></div>
       <div class="hd"><h3 style="font-size:.74rem">Look &amp; feel</h3></div>
       <div class="set">${TG.slice(0, 6).map(([k, t, s]) => `<button class="it ${val(k) ? 'on' : ''}" data-set="${k}"><span class="lt">${t}<small>${s}</small></span><span class="sw"></span></button>`).join('')}</div>
+      <div class="set"><button class="it ${cfg.ksnd !== false ? 'on' : ''}" data-set="ksnd"><span class="lt">Keyboard sound<small>Key click on the e-ink keyboard, in the launcher and as the phone keyboard</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it ${cfg.csb ? 'on' : ''}" data-set="csb"><span class="lt">Clin status bar<small>Hides Android’s time, network &amp; battery and shows Clin’s own</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it ${cfg.wpm ? 'on' : ''}" data-set="wpm"><span class="lt">Match phone wallpaper<small>Sets your wallpaper to a still copy of the launcher background (paper, doodles, ink globe) in light and dark, so gaps blend in</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it" data-act="sbg"><span class="lt">Status bar background<small>Auto follows the theme, or force a solid white or black bar</small></span><span class="val">${(SBG.includes(cfg.sbg) ? cfg.sbg : 'auto').toUpperCase()} ›</span></button></div>
@@ -755,7 +756,7 @@
       <div class="set"><button class="it" data-act="iconlist"><span class="lt">Icon studio<small>Paste SVG, pick a glyph, or let Claude draw your icons</small></span><span class="val">${Object.keys(ICONSET).length} CUSTOM ›</span></button></div>
       <div class="hd"><h3 style="font-size:.74rem">Privacy</h3></div>
       <div class="set">
-        <button class="it" data-act="hidepick"><span class="lt">Hide apps<small>Keep chosen apps out of home, drawer, search &amp; notifications</small></span><span class="val">${hid.length} ›</span></button>
+        <button class="it" data-act="hidepick"><span class="lt">Hide apps<small>Keep chosen apps out of home, drawer, search &amp; notifications</small></span><span class="val">${N.getPref('pin') ? '›' : hid.length + ' ›'}</span></button>
         <button class="it" data-act="vault"><span class="lt">Open vault<small>Where hidden apps live</small></span><span class="val">OPEN ›</span></button>
         ${real || true ? `<button class="it" data-act="lock-menu"><span class="lt">Launcher lock<small>Pattern or PIN (+ fingerprint) on the Glance screen</small></span><span class="val">${lockOn() ? 'ON ›' : 'SET ›'}</span></button>` : ''}
         <button class="it" data-act="pin-menu"><span class="lt">Vault PIN<small>Ask for a 4-digit PIN before opening the vault</small></span><span class="val">${N.getPref('pin') ? 'ON' : 'SET ›'}</span></button>
@@ -769,6 +770,7 @@
     if (s) {
       const k = s.dataset.set; buzz();
       if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'grec') { try { N.setGestureRecents(!!cfg.grec); } catch (e) {} } if (k === 'voice') { applyVoice(); if (cfg.voice) speakOut('Voice is on.'); else { try { N.stopSpeak(); } catch (e) {} } } if (k === 'wpm') { try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} syncWallpaper(); } if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
+      if (k === 'ksnd') { try { N.setPref('kbsound', cfg.ksnd !== false ? '1' : '0'); } catch (er) {} }
       save(); s.classList.toggle('on', val(k)); return;
     }
     const u = e.target.closest('[data-unhide]'); if (u) { const up = u.dataset.unhide; pinGuard(() => { cfg.hidden = cfg.hidden.filter(p => p !== up); save(); renderProfile(); renderHome(); }); return; }
@@ -1239,7 +1241,7 @@
     el.addEventListener('pointercancel', () => { if (ISL.cur) ISL.hideT = setTimeout(hideIsland, 1800); });
   })();
   document.addEventListener('visibilitychange', () => { if (document.hidden) { ISL.q = []; hideIsland(); } else { imeRead(); try { if (stack[stack.length - 1] === 'profile' || $('#profile.open')) renderProfile(); } catch (e) {} } });
-  imeRead();
+  imeRead(); try { N.setPref('kbsound', cfg.ksnd !== false ? '1' : '0'); } catch (e) {}
 
   /* ================= actions ================= */
   function act(a) {
@@ -1263,7 +1265,7 @@
       case 'open-cal': if (S.roles.calendar) N.launch(S.roles.calendar); break;
       case 'profile': close('spot'); open('profile'); break;
       case 'vault': openVault(); break;
-      case 'hidepick': open('hidepick'); break;
+      case 'hidepick': pinGuard(() => open('hidepick')); break;
       case 'iconlist': open('iconlist'); break;
       case 'aikeys': open('aikeys'); break;
       case 'clinset': if (stack.includes('spot')) close('spot'); open('clinset'); break;

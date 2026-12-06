@@ -98,7 +98,7 @@
     t.dispatchEvent(new Event('input', { bubbles: true })); refreshSugg();
   }
   function press(k) {
-    try { Native.haptic(); } catch (e) {}
+    try { Native.haptic(); Native.keyClick && Native.keyClick(k === 'space' ? 1 : k === 'bksp' ? 2 : k === 'enter' ? 3 : 0); } catch (e) {}
     switch (k) {
       case 'shift': { const n = Date.now(); shift = (n - lastShift < 350) ? 2 : (shift ? 0 : 1); lastShift = n; render(); return; }
       case 'sym': case 'abc': case 'more': page = k; render(); return;

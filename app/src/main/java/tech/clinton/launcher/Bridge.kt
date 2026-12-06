@@ -244,6 +244,18 @@ class Bridge(private val a: MainActivity) {
         a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "1.0"
     } catch (_: Exception) { "1.0" }
 
+    /** Key click for the launcher's own keyboard; honours the "Keyboard sound" setting. */
+    @JavascriptInterface
+    fun keyClick(kind: Int) {
+        if (prefs.getString("p_kbsound", "1") == "0") return
+        ui {
+            try {
+                val am = a.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                am.playSoundEffect(when (kind) { 1 -> android.media.AudioManager.FX_KEYPRESS_SPACEBAR; 2 -> android.media.AudioManager.FX_KEYPRESS_DELETE; 3 -> android.media.AudioManager.FX_KEYPRESS_RETURN; else -> android.media.AudioManager.FX_KEYPRESS_STANDARD }, -1f)
+            } catch (_: Exception) {}
+        }
+    }
+
     @JavascriptInterface
     fun haptic() {
         ui { a.web.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
