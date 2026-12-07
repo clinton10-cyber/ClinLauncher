@@ -278,6 +278,9 @@ class Bridge(private val a: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setPaper(c: String) { ui { a.setPaperColor(c) } }
+
+    @JavascriptInterface
     fun hasA11y(): Boolean = try {
         (Settings.Secure.getString(a.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
             .contains(a.packageName + "/")

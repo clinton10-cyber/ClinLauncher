@@ -1,25 +1,27 @@
 /* Seasonal feel: accent colours, a string of lights along the top and a matching falling effect.
    Auto picks by date; the person can force one or turn it off in Profile. Exposed as window.Season. */
 (function () {
+  /* Each season repaints the whole launcher: background (paper) and ink, with matching lights and particles.
+     tone 'night' = light ink on a dark/rich background, 'paper' = dark ink on a light background. */
   const SEASONS = {
     christmas:   { name: 'Christmas',    tag: 'Merry Christmas',        fx: 'snow',     shape: 'bulb',
-      light: { acc: '#b3202a', acc2: '#1f7a3d', pal: ['#6b8fb5', '#1f7a3d', '#b3202a'], lights: ['#d32f2f', '#2e9e50', '#e8b520', '#3f7fd6'] },
-      night: { acc: '#ec5d65', acc2: '#52bb77', pal: ['#ebe8de', '#9cc4ff', '#ec5d65'], lights: ['#ff5a5f', '#52d17c', '#ffd23f', '#6fa8ff'] } },
+      light: { tone: 'night', bg: '#A81D2B', bg2: '#8E1624', ink: '#FFF4E6', ink2: '#F5D2C9', ink3: '#DDA39B', pal: ['#ffffff', '#ffe9d6', '#ffd23f'], lights: ['#ffd23f', '#fff4e6', '#52d17c', '#9cc4ff'] },
+      night: { tone: 'night', bg: '#5E0F19', bg2: '#4A0B14', ink: '#F8EADB', ink2: '#E5BDB3', ink3: '#B8847C', pal: ['#ffffff', '#ffe9d6', '#ffd23f'], lights: ['#ffd23f', '#fff4e6', '#52d17c', '#9cc4ff'] } },
     newyear:     { name: 'New Year',     tag: 'Happy New Year',         fx: 'confetti', shape: 'bulb',
-      light: { acc: '#a87806', acc2: '#5b3fd1', pal: ['#c9971a', '#5b3fd1', '#138a8a', '#d1407a'] },
-      night: { acc: '#f0c64a', acc2: '#a08aff', pal: ['#f0c64a', '#a08aff', '#4fd0d0', '#ff7aae'] } },
+      light: { tone: 'night', bg: '#1B1745', bg2: '#141036', ink: '#F6DC8A', ink2: '#CBBB78', ink3: '#8E8458', pal: ['#f6dc8a', '#ff7aae', '#4fd0d0', '#ffffff'], lights: ['#f6dc8a', '#ff7aae', '#4fd0d0', '#ffffff'] },
+      night: { tone: 'night', bg: '#0B0A24', bg2: '#07061A', ink: '#F6DC8A', ink2: '#C2B374', ink3: '#857B52', pal: ['#f6dc8a', '#ff7aae', '#4fd0d0', '#ffffff'], lights: ['#f6dc8a', '#ff7aae', '#4fd0d0', '#ffffff'] } },
     valentine:   { name: 'Valentine',    tag: 'Happy Valentine\u2019s', fx: 'hearts',   shape: 'heart',
-      light: { acc: '#c2185b', acc2: '#e8838f', pal: ['#c2185b', '#e8838f', '#e04b6f'] },
-      night: { acc: '#ff6fa5', acc2: '#ff9aa8', pal: ['#ff6fa5', '#ff9aa8', '#ff5a7e'] } },
+      light: { tone: 'night', bg: '#C2185B', bg2: '#A8134D', ink: '#FFF0F5', ink2: '#FFD0E0', ink3: '#E8A0BB', pal: ['#ffffff', '#ffc9dc', '#ff8fb3'], lights: ['#fff0f5', '#ffc9dc', '#ffd23f'] },
+      night: { tone: 'night', bg: '#6B0F35', bg2: '#540A29', ink: '#FFE9F1', ink2: '#F0B7CC', ink3: '#B97E96', pal: ['#ffffff', '#ffc9dc', '#ff8fb3'], lights: ['#fff0f5', '#ffc9dc', '#ffd23f'] } },
     easter:      { name: 'Easter',       tag: 'Happy Easter',           fx: 'petals',   shape: 'egg',
-      light: { acc: '#7b5ea7', acc2: '#3c9a6d', pal: ['#e58db1', '#7fb8d9', '#9ccb68', '#e8bb3c', '#b08be0'] },
-      night: { acc: '#b79be0', acc2: '#62c795', pal: ['#f2a7c3', '#a7d8f0', '#c8e6a0', '#ffe08a', '#d2b7f0'] } },
+      light: { tone: 'paper', bg: '#EEDDF7', bg2: '#E3CEF1', ink: '#2B2140', ink2: '#5E5078', ink3: '#8E80A8', pal: ['#e58db1', '#7fb8d9', '#9ccb68', '#e8bb3c', '#b08be0'], lights: ['#e58db1', '#7fb8d9', '#9ccb68', '#e8bb3c', '#b08be0'] },
+      night: { tone: 'night', bg: '#2A2140', bg2: '#211A34', ink: '#F1E8FF', ink2: '#BFB1DD', ink3: '#8A7CAA', pal: ['#f2a7c3', '#a7d8f0', '#c8e6a0', '#ffe08a', '#d2b7f0'], lights: ['#f2a7c3', '#a7d8f0', '#c8e6a0', '#ffe08a', '#d2b7f0'] } },
     independence:{ name: 'Independence', tag: 'Happy Independence Day', fx: 'confetti', shape: 'bulb',
-      light: { acc: '#008751', acc2: '#121212', pal: ['#008751', '#3aa876', '#121212'] },
-      night: { acc: '#2fc07e', acc2: '#ebe8de', pal: ['#2fc07e', '#ebe8de', '#7fdcae'] } },
+      light: { tone: 'night', bg: '#008751', bg2: '#00703F', ink: '#FFFFFF', ink2: '#D2EEDF', ink3: '#92CBB0', pal: ['#ffffff', '#bfe8d3', '#7fdcae'], lights: ['#ffffff', '#bfe8d3', '#7fdcae'] },
+      night: { tone: 'night', bg: '#04402A', bg2: '#033220', ink: '#F3FFF8', ink2: '#BFE3D0', ink3: '#7FAE96', pal: ['#ffffff', '#bfe8d3', '#7fdcae'], lights: ['#ffffff', '#bfe8d3', '#7fdcae'] } },
     halloween:   { name: 'Halloween',    tag: 'Happy Halloween',        fx: 'fireflies',shape: 'bulb',
-      light: { acc: '#d9650b', acc2: '#6a3fa0', pal: ['#d9650b', '#6a3fa0', '#121212'] },
-      night: { acc: '#ff8a2a', acc2: '#a278e0', pal: ['#ff8a2a', '#a278e0', '#ebe8de'] } },
+      light: { tone: 'night', bg: '#1C1022', bg2: '#150B1A', ink: '#FF9A3C', ink2: '#D08A47', ink3: '#8F5E30', pal: ['#ff8a2a', '#a278e0', '#ebe8de'], lights: ['#ff8a2a', '#a278e0', '#ebe8de'] },
+      night: { tone: 'night', bg: '#0E0813', bg2: '#09050D', ink: '#FF9A3C', ink2: '#C98441', ink3: '#85592D', pal: ['#ff8a2a', '#a278e0', '#ebe8de'], lights: ['#ff8a2a', '#a278e0', '#ebe8de'] } },
   };
   const ORDER = ['christmas', 'newyear', 'valentine', 'easter', 'independence', 'halloween'];
 
@@ -60,15 +62,18 @@
     garlandEl.innerHTML = `<svg width="${W}" height="22" viewBox="0 0 ${W} 22"><path d="${wire}" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".8"/>${items}</svg>`;
   }
 
-  /* setting: 'auto' | 'off' | a season key.  decorate: garland + falling effect.  theme: 'paper' | 'night' */
+  const VARS = ['--paper', '--paper2', '--ink', '--ink2', '--ink3', '--stag'];
+  /* setting: 'auto' | 'off' | a season key.  decorate: garland + falling effect.  theme: 'paper' | 'night' (the person's own choice) */
   function apply(setting, decorate, theme) {
     const key = resolve(setting || 'auto'), root = document.documentElement, night = theme === 'night';
-    if (!key) { delete root.dataset.season; ['--acc', '--acc2', '--stag'].forEach(p => root.style.removeProperty(p)); cur = null; build('', false); lastKey = ''; return null; }
+    if (!key) { delete root.dataset.season; VARS.forEach(p => root.style.removeProperty(p)); cur = null; build('', false); lastKey = ''; return null; }
     const S = SEASONS[key], col = night ? S.night : S.light;
-    root.dataset.season = key; root.style.setProperty('--acc', col.acc); root.style.setProperty('--acc2', col.acc2);
+    root.dataset.season = key;
+    root.style.setProperty('--paper', col.bg); root.style.setProperty('--paper2', col.bg2);
+    root.style.setProperty('--ink', col.ink); root.style.setProperty('--ink2', col.ink2); root.style.setProperty('--ink3', col.ink3);
     let tag = S.tag; if (key === 'newyear') { const d = new Date(); tag += ' ' + (d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear()); }
     root.style.setProperty('--stag', JSON.stringify(tag));
-    cur = { key, name: S.name, tag, fx: S.fx, pal: col.pal, lights: col.lights || col.pal };
+    cur = { key, name: S.name, tag, fx: S.fx, pal: col.pal, lights: col.lights, tone: col.tone, bg: col.bg, ink: col.ink };
     if (key !== lastKey || !!decorate !== lastOn || (night ? 'n' : 'p') !== lastTheme || !garlandEl || !garlandEl.firstChild) build(key, !!decorate);
     lastKey = key; lastOn = !!decorate; lastTheme = night ? 'n' : 'p';
     return cur;

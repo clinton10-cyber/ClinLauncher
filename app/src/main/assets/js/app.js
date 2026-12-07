@@ -213,10 +213,9 @@
     if (m === 'auto') { const k = window.Season ? Season.resolve('auto') : ''; return 'AUTO · ' + (k ? Season.nameOf(k).toUpperCase() : 'NONE'); }
     return Season.nameOf(m).toUpperCase();
   }
-  function applySeason() {
-    try { if (window.Season) Season.apply(cfg.season, cfg.sfx !== false, cfg.theme); } catch (e) {}
-    applyFx();
-  }
+  let seasonSig = '';
+  function applySeason() { seasonSig = window.Season ? Season.resolve(cfg.season) : ''; applyTheme(); }
+  function seasonCheck() { const k = window.Season ? Season.resolve(cfg.season) : ''; if (k !== seasonSig) applySeason(); }
   function applyFx() {
     if (!window.Bg) return;
     const sf = (window.Season && cfg.sfx !== false) ? Season.info() : null, mine = FXL.includes(cfg.fx) ? cfg.fx : 'off';
@@ -621,7 +620,7 @@
       return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
     };
     /* Pick up dots the finger is on, and dots a fast stroke crossed between samples. */
-    const absorb = q => {
+    const absorb = (q, prev) => {
       let changed = false;
       for (let n = 0; n < 8; n++) {
         const origin = lk.pat.length ? PN[lk.pat[lk.pat.length - 1]] : null;
@@ -630,7 +629,8 @@
           if (lk.pat.includes(i)) continue;
           const p = PN[i];
           const near = Math.hypot(p[0] - q[0], p[1] - q[1]) < HIT;
-          const onLine = origin && distSeg(p, origin, q) < 36 && Math.hypot(p[0] - origin[0], p[1] - origin[1]) > 24;
+          const seg = prev || origin;                 /* only the stretch the finger just travelled counts, so the rope can slip between dots */
+          const onLine = seg && distSeg(p, seg, q) < 14 && Math.hypot(p[0] - (origin || seg)[0], p[1] - (origin || seg)[1]) > 24;
           if (!near && !onLine) continue;
           const d = origin ? Math.hypot(p[0] - origin[0], p[1] - origin[1]) : 0;
           if (d < bestD) { bestD = d; best = i; }
@@ -644,7 +644,8 @@
     const move = e => {
       if (!lk.drawing || (e.pointerId != null && lk.pid != null && e.pointerId !== lk.pid)) return;
       const q = toLocal(e);
-      if (absorb(q)) buzz();
+      if (absorb(q, lk.prev)) buzz();
+      lk.prev = q;
       drawPat(q.join(','));
       if (e.cancelable) e.preventDefault();
     };
@@ -660,9 +661,9 @@
     if (window.PointerEvent) {
       box.addEventListener('pointerdown', e => {
         if (box.hidden || e.button > 0) return;
-        lk.drawing = true; lk.pid = e.pointerId; lk.pat = []; if (rope) rope.begin(); lkErr('');
+        lk.drawing = true; lk.pid = e.pointerId; lk.pat = []; lk.prev = null; if (rope) rope.begin(); lkErr('');
         try { box.setPointerCapture(e.pointerId); } catch (err) {}
-        const q = toLocal(e); if (absorb(q)) buzz(); drawPat(q.join(','));
+        const q = toLocal(e); if (absorb(q, null)) buzz(); lk.prev = q; drawPat(q.join(','));
         e.preventDefault();
       }, { passive: false });
       box.addEventListener('pointermove', move, { passive: false });
@@ -1613,15 +1614,20 @@
     loadWeather();
   }
   window.__openRecents = function () { if (!$('#glance').classList.contains('gone')) return; closeAll(); setTimeout(() => open('recents'), 60); };
-  window.__resume = function () { refreshAll(); renderCsb(); applySeason(); };
+  window.__resume = function () { refreshAll(); renderCsb(); seasonCheck(); };
   let nt; window.__notifChanged = function () { clearTimeout(nt); nt = setTimeout(() => { S.notifs = vis(N.getNotifications()); S.access = N.hasNotifAccess(); S.badges = new Set(S.notifs.map(n => n.pkg)); renderHome(); renderDock(); renderSummary(); renderGlance(); if (stack.includes('panel')) renderNotifs(); }, 150); };
   let at; window.__appsChanged = function () { clearTimeout(at); at = setTimeout(() => { loadApps(); renderHome(); if (stack.includes('drawer')) drawList($('#d-q').value); }, 500); };
 
   /* ================= theme + boot ================= */
   function applyTheme() {
-    document.documentElement.dataset.theme = cfg.theme; try { N.setNight(cfg.theme === 'night'); } catch (e) {}
+    let eff = cfg.theme, sc = null;
+    try { if (window.Season) sc = Season.apply(cfg.season, cfg.sfx !== false, cfg.theme); } catch (e) {}
+    if (sc) eff = sc.tone;                                   /* a season repaints the whole launcher: red for Christmas, etc. */
+    document.documentElement.dataset.theme = eff;
+    try { N.setNight(eff === 'night'); } catch (e) {}
+    try { N.setPaper(sc ? sc.bg : ''); } catch (e) {}
+    applyFx();
     if (window.Bg) Bg.redraw();
-    applySeason();
     syncWallpaper();
   }
   /* phone wallpaper = a static copy of the launcher background (paper, doodles, ink globe) in the current theme */
@@ -1633,7 +1639,7 @@
   }
   function boot() {
     hydrateIcons(); body.classList.add('on-home', 'cover'); body.classList.toggle('noanim', !cfg.anim);
-    applyTheme(); loadApps(); loadState(); applyUI(); renderHome(); renderDock(); renderGlance(); tickClock();
+    seasonSig = window.Season ? Season.resolve(cfg.season) : ''; applyTheme(); loadApps(); loadState(); applyUI(); renderHome(); renderDock(); renderGlance(); tickClock();
     const q = new URLSearchParams(location.search); // preview helpers
     if (q.has('night')) { cfg.theme = 'night'; applyTheme(); }
     if (q.has('nocover')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); }

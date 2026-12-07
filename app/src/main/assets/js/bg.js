@@ -151,7 +151,7 @@
   const FX_NAMES = { off: 'Off', twinkle: 'Twinkle', rain: 'Ink rain', snow: 'Snowfall', fireflies: 'Fireflies', waves: 'Waves', comets: 'Comets', confetti: 'Confetti', hearts: 'Hearts', petals: 'Petals' };
   function fxInit() {
     if (!W) return; fctx = size(cFx, 1); fp = []; ft = 0; const r = rng(11);
-    const n = { twinkle: 26, rain: 40, snow: 38, fireflies: 16, waves: 0, comets: 0, confetti: 46, hearts: 22, petals: 30 }[fxMode] || 0;
+    const n = { twinkle: 26, rain: 40, snow: fxPal ? 70 : 38, fireflies: 16, waves: 0, comets: 0, confetti: 46, hearts: 22, petals: 30 }[fxMode] || 0;
     for (let i = 0; i < n; i++) fp.push({ x: r() * W, y: r() * H, a: r() * 6.28, v: .4 + r(), s: 1 + r() * 2, ph: r() * 6.28, t: r() });
     if (fctx) fctx.clearRect(0, 0, W, H);
   }
@@ -174,8 +174,8 @@
     } else if (fxMode === 'snow') {
       fp.forEach((p, i) => { x.strokeStyle = x.fillStyle = col(i);
         p.y += .9 * p.v + .4; p.x += Math.sin(ft * .08 + p.ph) * .9; if (p.y > H + 4) { p.y = -4; p.x = Math.random() * W; }
-        x.globalAlpha = .22 + p.v * .22; x.beginPath(); x.arc(p.x, p.y, p.s * .55 + .4, 0, 6.3);
-        if (p.s > 2.2) { x.stroke(); } else x.fill();
+        x.globalAlpha = fxPal ? .6 + p.v * .3 : .22 + p.v * .22; x.beginPath(); x.arc(p.x, p.y, fxPal ? p.s * .95 + 1 : p.s * .55 + .4, 0, 6.3);
+        if (p.s > 2.2 && !fxPal) { x.stroke(); } else x.fill();
       });
     } else if (fxMode === 'fireflies') {
       fp.forEach((p, i) => { x.strokeStyle = x.fillStyle = col(i);

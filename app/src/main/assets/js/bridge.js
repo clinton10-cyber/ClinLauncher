@@ -17,7 +17,7 @@
       getBattery: () => J(B.getBattery(), { level: -1, charging: false }),
       getVersion: () => B.getVersion(),
       haptic: () => B.haptic(),
-      setNight: n => B.setNight(!!n), setStatusBg: m => B.setStatusBg(String(m)), setStatusH: h => B.setStatusH(h | 0), setWallpaperMatch: o => B.setWallpaperMatch(!!o), setWallpaperImage: (b, n) => B.setWallpaperImage(String(b), !!n),
+      setNight: n => B.setNight(!!n), setPaper: c => B.setPaper(c || ''), setStatusBg: m => B.setStatusBg(String(m)), setStatusH: h => B.setStatusH(h | 0), setWallpaperMatch: o => B.setWallpaperMatch(!!o), setWallpaperImage: (b, n) => B.setWallpaperImage(String(b), !!n),
       setStatusHidden: h => B.setStatusHidden(!!h), hasOverlayPerm: () => B.hasOverlayPerm(), hasA11y: () => B.hasA11y(), setGestureRecents: o => B.setGestureRecents(!!o), setOverlayBar: (o, b) => B.setOverlayBar(!!o, !!b), getNet: () => B.getNet(),
       getToggles: () => J(B.getToggles(), {}),
       setToggle: (n, on) => B.setToggle(n, !!on),

@@ -224,6 +224,18 @@ class MainActivity : Activity() {
         pushInsets()
     }
 
+    /** Launcher background colour: a season's colour when one is active, otherwise paper / night. */
+    private fun paperBg(): Int {
+        val def = if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt()
+        val s = getSharedPreferences("clin", Context.MODE_PRIVATE).getString("paper_bg", "") ?: ""
+        return try { if (s.isNotEmpty()) android.graphics.Color.parseColor(s) else def } catch (_: Throwable) { def }
+    }
+
+    fun setPaperColor(c: String) {
+        getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putString("paper_bg", c).apply()
+        applySystemUi()
+    }
+
     fun setNight(n: Boolean) {
         night = n
         getSharedPreferences("clin", Context.MODE_PRIVATE).edit().putBoolean("night", n).apply()
@@ -244,7 +256,7 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val flat = android.graphics.Bitmap.createBitmap(64, 128, android.graphics.Bitmap.Config.ARGB_8888)
-                flat.eraseColor(if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt())
+                flat.eraseColor(paperBg())
                 val bmp = (if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.absolutePath) else null) ?: flat
                 val wm = android.app.WallpaperManager.getInstance(this)
                 if (Build.VERSION.SDK_INT >= 24) wm.setBitmap(bmp, null, true, android.app.WallpaperManager.FLAG_SYSTEM or android.app.WallpaperManager.FLAG_LOCK)
@@ -319,7 +331,7 @@ class MainActivity : Activity() {
             window.decorView.systemUiVisibility = f
         }
 
-        val bg = if (night) 0xFF121212.toInt() else 0xFFF1EFE8.toInt()
+        val bg = paperBg()
         window.setBackgroundDrawable(ColorDrawable(bg))
         web.setBackgroundColor(bg)
     }
