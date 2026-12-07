@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, kvol: 60, csb: true, grec: true, shade: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto', rcGone: {}, season: 'auto', seasonLast: 'auto', sfx: true };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, stick: true, kb: true, kvol: 60, csb: true, grec: true, shade: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto', rcGone: {}, season: 'auto', seasonLast: 'auto', sfx: true };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -971,7 +971,7 @@
     ['kb', 'E‑ink keyboard', 'Use Clin’s own keyboard in launcher fields'],
     ['ctx', 'Share day context with Clin‑AI', 'Sends notification titles, events and battery with each question to your AI provider'],
   ];
-  const val = k => k === 'theme' ? cfg.theme === 'night' : !!cfg[k];
+  const val = k => k === 'theme' ? cfg.theme === 'night' : k === 'stick' ? cfg.stick !== false : !!cfg[k];
   function accessRow(act, title, sub, on) { return `<button class="it" data-act="${act}"><span class="lt">${title}<small>${sub}</small></span><span class="val">${on ? 'ON' : 'GRANT ›'}</span></button>`; }
   function renderProfile() {
     const hid = cfg.hidden.filter(p => S.byPkg[p]);
@@ -987,6 +987,7 @@
       <div class="set"><button class="it ${cfg.wpm ? 'on' : ''}" data-set="wpm"><span class="lt">Match phone wallpaper<small>Sets your wallpaper to a still copy of the launcher background (paper, doodles, ink globe) in light and dark, so gaps blend in</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it" data-act="sbg"><span class="lt">Status bar background<small>Auto follows the theme, or force a solid white or black bar</small></span><span class="val">${(SBG.includes(cfg.sbg) ? cfg.sbg : 'auto').toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it" data-act="sbh"><span class="lt">Status bar height<small>Slim, normal, tall or taller</small></span><span class="val">${sbhOf()[1].toUpperCase()} ›</span></button></div>
+      <div class="set"><button class="it ${cfg.stick !== false ? 'on' : ''}" data-set="stick"><span class="lt">Stickman<small>A rugged little guy lives on your home and lock screens. Tap anywhere and he goes there</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it" data-act="fx"><span class="lt">Background animation<small>Twinkle, ink rain, snowfall, fireflies, waves or comets behind the home screen</small></span><span class="val">${((window.Bg && Bg.fxNames[FXL.includes(cfg.fx) ? cfg.fx : 'off']) || 'Off').toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it ${cfg.season && cfg.season !== 'off' ? 'on' : ''}" data-set="seasonOn"><span class="lt">Season effects<small>Christmas, New Year, Valentine’s, Easter, Independence, Halloween · colours, lights and falling effects · saved across reboot</small></span><span class="sw"></span></button>
         <button class="it" data-act="season" ${!cfg.season || cfg.season === 'off' ? 'disabled style="opacity:.45"' : ''}><span class="lt">Season style<small>Auto follows the calendar date, or force one season</small></span><span class="val">${seasonLabel()} ›</span></button>
@@ -1700,7 +1701,7 @@
     }
     body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); applySbg(); applySbh(); applyVoice(); try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} setTimeout(syncWallpaper, 1500); syncWallpaper();
     try { N.setGestureRecents(!!cfg.grec); } catch (e) {}
-    Bg.init(); applyFx(); try { N.setPref('season', String(cfg.season || 'auto')); N.setPref('seasonLast', String(cfg.seasonLast || 'auto')); N.setPref('sfx', cfg.sfx === false ? '0' : '1'); N.setPref('fx', String(cfg.fx || 'off')); } catch (e) {} loadWeather();
+    Bg.init(); applyFx(); try { Stick.init(() => cfg.stick !== false); } catch (e) {} try { N.setPref('season', String(cfg.season || 'auto')); N.setPref('seasonLast', String(cfg.seasonLast || 'auto')); N.setPref('sfx', cfg.sfx === false ? '0' : '1'); N.setPref('fx', String(cfg.fx || 'off')); } catch (e) {} loadWeather();
     const sp = $('#splash');
     if (q.has('nosplash')) sp.remove(); else { setTimeout(() => sp.classList.add('out'), 1800); setTimeout(() => sp.remove(), 2400); }
     setInterval(tickClock, 1000);

@@ -543,3 +543,5 @@ body.kb #chat .scroll::after{display:none}
 @keyframes gl{0%{opacity:1}50%{opacity:.55}}
 body.noanim #garland .b{animation:none}
 html[data-season] #g-greet::after{content:var(--stag);display:block;margin-top:8px;color:var(--ink);font-family:var(--mono);font-size:.62rem;letter-spacing:.24em;text-transform:uppercase}
+
+#stick{position:fixed;inset:0;z-index:41;pointer-events:none;visibility:hidden}
