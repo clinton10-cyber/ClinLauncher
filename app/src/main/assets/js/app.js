@@ -181,6 +181,7 @@
 
   /* ================= layers ================= */
   const stack = [];
+  window.ClinStack = { top: () => stack.length ? stack[stack.length - 1] : '' };
   let vaultOK = false;
   const hooks = { drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, recents: renderRecents, profile: renderProfile, spot: openSpot, chat: openChat, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet, ink: () => { try { Ink.start(); } catch (e) {} }, browser: () => { try { Browser.start(); } catch (e) {} } };
   function open(id) {
@@ -190,19 +191,21 @@
     if (hooks[id]) hooks[id]();
     $('#' + id).classList.add('open'); stack.push(id); body.classList.add('ov');
     try { Browser.sync(stack[stack.length - 1]); } catch (e) {}
+    dispatchEvent(new Event('clin:layer'));
   }
   function close(id) {
     const i = stack.indexOf(id); if (i < 0) return;
     stack.splice(i, 1); $('#' + id).classList.remove('open'); if (id === 'vault') vaultOK = false; if (id === 'chat') { try { N.stopSpeak(); } catch (e) {} } if (id === 'ink') { try { Ink.stop(); } catch (e) {} } if (id === 'browser') { try { Browser.closed(); } catch (e) {} } try { Browser.sync(stack[stack.length - 1]); } catch (e) {} if (id === 'aiedit') $('#ae-body').innerHTML = ''; if (!stack.length) body.classList.remove('ov');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    dispatchEvent(new Event('clin:layer'));
   }
   function closeAll() { stack.slice().forEach(close); hideSheet(); }
 
-  function showGlance() { lockPass = false; lkClose(); closeAll(); body.classList.add('cover'); $('#glance').classList.remove('gone'); renderGlance(); }
+  function showGlance() { lockPass = false; lkClose(); closeAll(); body.classList.add('cover'); $('#glance').classList.remove('gone'); renderGlance(); dispatchEvent(new Event('clin:layer')); }
   function hideGlance() {
     if ($('#glance').classList.contains('gone')) return;
     if (!lockPass && lockOn()) { lkOpen('unlock', N.lockState().type, 'Unlock', null); return; }
-    flash(); buzz(); body.classList.remove('cover'); $('#glance').classList.add('gone');
+    flash(); buzz(); body.classList.remove('cover'); $('#glance').classList.add('gone'); dispatchEvent(new Event('clin:layer'));
     if (cfg.ui.islGreet && cfg.ui.isl !== 'off') setTimeout(greetIsland, 620);
     if (!cfg.seen) { cfg.seen = true; save(); if (N.real) setTimeout(() => toast('Tip: make Clin your default home app in Profile'), 900); }
   }
@@ -465,10 +468,10 @@
     $('#lk-d').hidden = type !== 'pin';
     $('#lk-x').hidden = mode === 'unlock';
     const st = N.lockState(); $('#lk-bio').hidden = !(mode === 'unlock' && st.bio);
-    lkDots(); drawPat(); $('#lockscr').classList.add('open');
+    lkDots(); drawPat(); $('#lockscr').classList.add('open'); dispatchEvent(new Event('clin:layer'));
     if (mode === 'unlock' && st.bio) setTimeout(() => N.lockBio(), 350);
   }
-  function lkClose() { $('#lockscr').classList.remove('open'); }
+  function lkClose() { $('#lockscr').classList.remove('open'); dispatchEvent(new Event('clin:layer')); }
   /* shatter / regenerate effect for the lock screen (off when animations are off) */
   const reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const calm = () => reduced || !cfg.anim;

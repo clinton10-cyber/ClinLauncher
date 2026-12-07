@@ -10,6 +10,9 @@
   let W = 0, H = 0, dpr = 1, plats = [], ground = 0, ink = '#111', paper = '#eee', enabled = () => true;
   let scope = '', running = false, last = 0, acc = 0, platT = 0, gate = 0, shown = false;
   const GR = 2300, LEG = 25;
+  // every launcher-owned screen he's allowed to roam: scope name -> its root element
+  const STAGE = { home: '#home', drawer: '#drawer', recents: '#recents', chat: '#chat', ink: '#ink', iconlist: '#iconlist', lockscr: '#lockscr', glance: '#glance' };
+  let prop = null; // null | 'gun' | 'knife' — cosmetic only, set via Stick.setProp()
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -30,7 +33,7 @@
     const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > .05;
   }
   function collect() {
-    const root = scope === 'glance' ? $('#glance') : $('#home'); const out = [];
+    const root = $(STAGE[scope] || '#home'); const out = [];
     if (!root) return out;
     const add = (r, tag) => {
       if (r.width < 9 || r.height < 6) return;
@@ -316,6 +319,13 @@
     cx.lineWidth = 3.8; cx.beginPath(); const lf = leg(0), af = arm(0); seg(hip, lf[0]); seg(lf[0], lf[1]); seg(lf[1], [lf[1][0] + 4.5 * f, lf[1][1]]); seg(sh, af[0]); seg(af[0], af[1]); cx.stroke();
     // fists
     cx.beginPath(); cx.arc(af[1][0], af[1][1], 2.6, 0, 7); cx.arc(ab[1][0], ab[1][1], 2.6, 0, 7); cx.fill();
+    // cosmetic prop in the front hand — just a silhouette, purely decorative, never affects gameplay
+    if (prop === 'gun' || prop === 'knife') {
+      cx.save(); cx.translate(af[1][0], af[1][1]); cx.rotate(Math.atan2(af[1][1] - af[0][1], af[1][0] - af[0][0]));
+      if (prop === 'gun') { cx.fillRect(0, -1.6, 11 * f, 3.2); cx.fillRect(0, -1.6, 4.5 * f, -4); }
+      else { cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(9 * f, -1.5); cx.lineTo(9 * f, 1.5); cx.closePath(); cx.fill(); }
+      cx.restore();
+    }
     // head
     cx.lineWidth = 3.2; cx.fillStyle = paper; cx.beginPath(); cx.arc(hd[0], hd[1], 7.6, 0, 7); cx.fill(); cx.stroke();
     cx.fillStyle = ink;
@@ -375,9 +385,15 @@
   }
   function which() {
     if (!enabled() || document.hidden) return '';
-    const g = $('#glance'), lock = $('#lockscr');
-    if (g && !g.classList.contains('gone')) return lock && lock.classList.contains('open') ? '' : 'glance';
-    return document.querySelector('.layer.open') ? '' : 'home';
+    const g = $('#glance');
+    if (g && !g.classList.contains('gone')) {
+      const lock = $('#lockscr');
+      return (lock && lock.classList.contains('open')) ? 'lockscr' : 'glance';
+    }
+    // ask app.js which overlay is actually on top, instead of polling every .layer's class
+    const top = window.ClinStack ? window.ClinStack.top() : '';
+    if (!top) return 'home';
+    return STAGE[top] ? top : '';   // an overlay we don't roam (settings, vault PIN, etc.) just hides him
   }
   function look() { const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim() || '#111'; paper = (cs.getPropertyValue('--paper') || '#eee').trim() || '#eee'; }
   function frame(now) {
@@ -406,10 +422,13 @@
   }, true);
   addEventListener('resize', () => { size(); refresh(); });
   document.addEventListener('visibilitychange', () => { last = performance.now(); });
+  // recompute scope the instant a screen opens/closes, instead of waiting up to 250ms for the next poll
+  addEventListener('clin:layer', () => { gate = 0; platT = 0; });
 
   window.Stick = {
     init(en) { enabled = en || enabled; size(); look(); if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } },
     enable() { gate = 0; },
+    setProp(p) { prop = (p === 'gun' || p === 'knife') ? p : null; },
     state: S
   };
 })();
