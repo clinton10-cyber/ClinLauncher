@@ -16,7 +16,7 @@
   const BASE = ('the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is are was were been has had did said each tell does set three want air play small end put home read hand port large spell add even land here must big high such follow act why ask men change went light kind off need house picture try again animal point mother world near build self earth father head stand own page should country found answer school grow study still learn plant cover food sun four between state keep eye never last let thought city tree cross farm hard start might story saw far sea draw left late run while press close night real life few north open seem together next white children begin got walk example ease paper group always music those both mark often letter until mile river car feet care second book carry took science eat room friend began idea fish mountain stop once base hear horse cut sure watch color face wood main enough plain girl usual young ready above ever red list though feel talk bird soon body dog family direct pose leave song measure door product black short numeral class wind question happen complete ship area half rock order fire south problem piece told knew pass since top whole king space heard best hour better true during hundred five remember step early hold west ground interest reach fast verb sing listen six table travel less morning ten simple several vowel toward war lay against pattern slow center love person money serve appear road map rain rule govern pull cold notice voice unit power town fine certain fly fall lead cry dark machine note wait plan figure star box noun field rest correct able pound done beauty drive stood contain front teach week final gave green oh quick develop ocean warm free minute strong special mind behind clear tail produce fact street inch multiply nothing course stay wheel full force blue object decide surface deep moon island foot system busy test record boat common gold possible plane stead dry wonder laugh thousand ago ran check game shape equate miss brought heat snow tire bring yes distant fill east paint language among settings weather battery camera messages calendar notes music clock phone contacts browser gallery calculator maps whatsapp email hello thanks please sorry tomorrow today tonight meeting reminder alarm timer flashlight wifi bluetooth brightness volume').split(' ');
   let vocab = [], learned = {};
   /* 20k common words (dict.txt) so real words are not "corrected" and typos have somewhere to land */
-  let dict = [], dictSet = new Set(), lastFix = null;
+  let dict = [], dictSet = new Set();
   try { fetch('dict.txt').then(r => r.ok ? r.text() : '').then(x => { dict = x.split('\n').filter(Boolean); dictSet = new Set(dict); }).catch(() => {}); } catch (e) {}
   const known = low => BASE.indexOf(low) >= 0 || (learned[low] || 0) >= 2 || dictSet.has(low) || vocab.indexOf(low) >= 0;
   try { learned = JSON.parse(localStorage.getItem('kb.learn') || '{}') || {}; } catch (e) { learned = {}; }
@@ -52,31 +52,6 @@
     const pos = t.selectionStart == null ? t.value.length : t.selectionStart, m = t.value.slice(0, pos).match(/[A-Za-z']+$/);
     return { pre: m ? m[0] : '', start: m ? pos - m[0].length : pos };
   }
-  function dist(a, b) {
-    if (Math.abs(a.length - b.length) > 2) return 9;
-    const d = [];
-    for (let i = 0; i <= a.length; i++) d[i] = [i];
-    for (let j = 0; j <= b.length; j++) d[0][j] = j;
-    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
-      const c = a[i - 1] === b[j - 1] ? 0 : 1;
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-    }
-    return d[a.length][b.length];
-  }
-  function bestCorrection(low) {
-    if (!low || low.length < 3) return '';
-    const lim = low.length >= 6 ? 2 : 1;
-    let best = '', bd = 9;
-    const pool = Object.keys(learned).filter(w => learned[w] >= 2).concat(BASE, dict, vocab);
-    for (const w of pool) {
-      if (Math.abs(w.length - low.length) > lim) continue;
-      if (w[0] !== low[0] && low.length < 5) continue;
-      const x = dist(low, w);
-      if (x && x < bd && x <= lim) { bd = x; best = w; }
-    }
-    return best;
-  }
   function computeSugg() {
     const { pre } = prefixInfo(), low = pre.toLowerCase(), out = [];
     const add = w => { if (w && out.indexOf(w) < 0 && w !== low && out.length < 3) out.push(w); };
@@ -86,7 +61,6 @@
       vocab.filter(w => w.startsWith(low)).forEach(add);
       BASE.filter(w => w.startsWith(low)).sort((a, b) => a.length - b.length).forEach(add);
       for (let i = 0; i < dict.length && out.length < 3; i++) if (dict[i].startsWith(low)) add(dict[i]);
-      if (out.length < 3) { const c = bestCorrection(low); if (c) add(c); }
     }
     const cap = pre && pre[0] !== pre[0].toLowerCase();
     sugg = out.map(w => cap ? w[0].toUpperCase() + w.slice(1) : w);
@@ -123,39 +97,15 @@
   const clipAll = () => pins.concat(clips.filter(x => !pins.includes(x)));
   function setClipOpen(v) { clipOpen = v; render(); document.documentElement.style.setProperty('--kbh', el.offsetHeight + 'px'); }
 
-  function autocorrectWord() {
-    if (!t || NOLEARN[t.dataset.kb]) return null;
-    const { pre, start } = prefixInfo();
-    if (!pre || pre.length < 3 || pre.indexOf("'") >= 0) return null;
-    const low = pre.toLowerCase();
-    if (known(low)) return null;
-    if (/[A-Z]/.test(pre.slice(1))) return null;
-    const cap = pre[0] !== pre[0].toLowerCase();
-    if (cap) { const before = t.value.slice(0, start).trimEnd(); if (before && !/[.!?\n]$/.test(before)) return null; }   /* a name in the middle of a sentence */
-    const c = bestCorrection(low); if (!c) return null;
-    const w = cap ? c[0].toUpperCase() + c.slice(1) : c;
-    const pos = t.selectionStart == null ? t.value.length : t.selectionStart;
-    t.setRangeText(w, start, pos, 'end');
-    learn(w);
-    return { orig: pre, fixed: w, start };
-  }
   function insert(s) {
     if (!t) return;
-    const sep = /^[ ,.\n!?;:)]$/.test(s);
-    lastFix = null;
-    const fix = sep ? autocorrectWord() : null;
     const a = t.selectionStart == null ? t.value.length : t.selectionStart, b = t.selectionEnd == null ? a : t.selectionEnd;
-    t.setRangeText(s, a, b, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); if (sep) learnPrev(); refreshSugg();
-    if (fix) lastFix = { orig: fix.orig, fixed: fix.fixed, start: fix.start, sep: s, end: t.selectionStart };
+    t.setRangeText(s, a, b, 'end'); t.dispatchEvent(new Event('input', { bubbles: true }));
+    if (/^[ ,.!?;:\n]$/.test(s)) learnPrev();
+    refreshSugg();
   }
   function back() {
     if (!t) return;
-    const f = lastFix; lastFix = null;
-    if (f && t.selectionStart === f.end && t.selectionEnd === f.end && t.value.slice(f.start, f.end) === f.fixed + f.sep) {
-      /* backspace right after an autocorrect puts back exactly what you typed, and it is not corrected again */
-      t.setRangeText(f.orig, f.start, f.end, 'end'); learn(f.orig, 2);
-      t.dispatchEvent(new Event('input', { bubbles: true })); refreshSugg(); return;
-    }
     const a = t.selectionStart, b = t.selectionEnd;
     if (a !== b) t.setRangeText('', a, b, 'end'); else if (a > 0) t.setRangeText('', a - 1, a, 'end'); else return;
     t.dispatchEvent(new Event('input', { bubbles: true })); refreshSugg();
@@ -164,27 +114,33 @@
   function enhance() {
     if (!t) return;
     const text = (t.value || '').trim();
-    if (!text) return;
+    if (!text) { try { if (window.toast) toast('Type something first'); } catch (e) {} return; }
     if (!(window.Native && Native.hasAI && Native.hasAI())) {
       try { if (window.toast) toast('Add an AI key in Profile › AI providers'); } catch (e) {}
       return;
     }
-    const id = 'enh' + Date.now();
-    const sys = 'You are a concise writing helper for a phone keyboard. Rewrite the user text in clear, natural English. Fix grammar and spelling. Keep the same meaning and roughly the same length. No quotes, no markdown, no preamble — reply with only the improved text.';
-    try {
-      if (window.aiRaw) {
-        window.aiRaw(sys, text, 400).then(r => {
-          if (r && r.ok && r.text) {
-            t.value = r.text.trim();
-            t.dispatchEvent(new Event('input', { bubbles: true }));
-            try { if (window.toast) toast('Enhanced'); } catch (e) {}
-          } else {
-            try { if (window.toast) toast('Could not enhance'); } catch (e) {}
-          }
-        });
-        try { if (window.toast) toast('Enhancing…'); } catch (e) {}
+    if (!(window.aiRaw)) {
+      try { if (window.toast) toast('AI not ready'); } catch (e) {}
+      return;
+    }
+    const sys = 'You are a phone keyboard writing helper for West African users. ' +
+      'Fix spelling and grammar in the user text. Understand Nigerian Pidgin (Naija), Ghanaian Pidgin, and mixed slang — keep the same meaning and vibe, do not force stiff formal English unless the user already wrote formally. ' +
+      'You may lightly polish Pidgin while keeping words like dey, don, abeg, wetin, sah, oya, jare, no be, una, dem when they fit. ' +
+      'Reply with ONLY the improved text. No quotes, no markdown, no explanation.';
+    try { if (window.toast) toast('AI fixing…'); } catch (e) {}
+    window.aiRaw(sys, text, 500).then(r => {
+      if (r && r.ok && r.text) {
+        const out = String(r.text).trim().replace(/^["']|["']$/g, '');
+        if (out) {
+          t.value = out;
+          t.dispatchEvent(new Event('input', { bubbles: true }));
+          try { if (window.toast) toast('AI fixed'); } catch (e) {}
+          refreshSugg();
+        }
+      } else {
+        try { if (window.toast) toast((r && r.error) || 'Could not reach AI'); } catch (e) {}
       }
-    } catch (e) {}
+    }).catch(() => { try { if (window.toast) toast('Could not reach AI'); } catch (e) {} });
   }
   function press(k) {
     try { Native.haptic(); Native.keyClick && Native.keyClick(k === 'space' ? 1 : k === 'bksp' ? 2 : k === 'enter' ? 3 : 0); } catch (e) {}

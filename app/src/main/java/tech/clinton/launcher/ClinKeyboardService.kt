@@ -65,7 +65,6 @@ class ClinKeyboardService : InputMethodService() {
         try { assets.open("dict.txt").bufferedReader().readLines().filter { it.isNotEmpty() } } catch (_: Throwable) { emptyList() }
     }
     private val DICTSET: Set<String> by lazy { DICT.toHashSet() }
-    private var lastFix: Triple<String, String, String>? = null   // typed, corrected, separator
     private val learned: MutableMap<String, Int> by lazy {
         val m = mutableMapOf<String, Int>()
         val raw = getSharedPreferences("clinkb", Context.MODE_PRIVATE).getString("learn", "") ?: ""
@@ -157,65 +156,83 @@ class ClinKeyboardService : InputMethodService() {
             val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
             if (!t.isNullOrEmpty()) currentInputConnection?.commitText(t, 1)
         }, lp())
+        bar.addView(pill("AI") { enhanceAi() }, lp())
         bar.addView(pill("SWITCH") { (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker() }, lp())
         bar.addView(pill("HIDE") { requestHideSelf(0) }, lp())
         return bar
     }
 
+    /** AI rewrite: spelling, grammar, Pidgin-aware. Uses the same AI keys as Clin-AI. */
+    private fun enhanceAi() {
+        if (isPassword) return
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(800, 0)?.toString() ?: ""
+        val after = ic.getTextAfterCursor(200, 0)?.toString() ?: ""
+        val text = (before + after).trim()
+        if (text.isEmpty()) {
+            android.widget.Toast.makeText(this, "Type something first", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        android.widget.Toast.makeText(this, "AI fixing…", android.widget.Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val sp = getSharedPreferences("clin", Context.MODE_PRIVATE)
+                val arr = org.json.JSONArray(sp.getString("ai_profiles", "[]") ?: "[]")
+                val list = ArrayList<AiProfile>()
+                for (i in 0 until arr.length()) {
+                    try {
+                        val pr = AiProfile.fromStore(arr.getJSONObject(i))
+                        if (pr.enabled && pr.usable()) list.add(pr)
+                    } catch (_: Exception) {}
+                }
+                val act = sp.getString("ai_active", "") ?: ""
+                val first = list.firstOrNull { it.id == act } ?: list.firstOrNull()
+                val profiles = if (first == null) emptyList() else listOf(first) + list.filter { it.id != first.id }
+                if (profiles.isEmpty()) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        android.widget.Toast.makeText(this, "Add an AI key in Clin Profile", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    return@Thread
+                }
+                val system = "You are a phone keyboard writing helper for West African users. " +
+                    "Fix spelling and grammar in the user text. Understand Nigerian Pidgin (Naija), Ghanaian Pidgin, and mixed slang — keep the same meaning and vibe, do not force stiff formal English unless the user already wrote formally. " +
+                    "You may lightly polish Pidgin while keeping words like dey, don, abeg, wetin, sah, oya, jare, no be, una, dem when they fit. " +
+                    "Reply with ONLY the improved text. No quotes, no markdown, no explanation."
+                var out = ""
+                var err = "Request failed"
+                for (pr in profiles) {
+                    try {
+                        out = AiClient.call(pr, system, text, 500, 60000).trim().trim('"').trim('\'')
+                        if (out.isNotEmpty()) break
+                    } catch (e: Exception) {
+                        err = e.message ?: err
+                    }
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (out.isEmpty()) {
+                        android.widget.Toast.makeText(this, err, android.widget.Toast.LENGTH_SHORT).show()
+                        return@post
+                    }
+                    val c = currentInputConnection ?: return@post
+                    val b = c.getTextBeforeCursor(800, 0)?.toString() ?: ""
+                    val a = c.getTextAfterCursor(200, 0)?.toString() ?: ""
+                    if (b.isNotEmpty()) c.deleteSurroundingText(b.length, 0)
+                    if (a.isNotEmpty()) c.deleteSurroundingText(0, a.length)
+                    c.commitText(out, 1)
+                    renderSugg()
+                    android.widget.Toast.makeText(this, "AI fixed", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(this, e.message ?: "AI failed", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
+    }
+
     private fun currentWord(): String {
         val before = currentInputConnection?.getTextBeforeCursor(30, 0)?.toString() ?: return ""
         return Regex("[A-Za-z']+$").find(before)?.value ?: ""
-    }
-
-    private fun dist(a: String, b: String): Int {
-        if (kotlin.math.abs(a.length - b.length) > 2) return 9
-        val d = Array(a.length + 1) { IntArray(b.length + 1) }
-        for (i in 0..a.length) d[i][0] = i
-        for (j in 0..b.length) d[0][j] = j
-        for (i in 1..a.length) for (j in 1..b.length) {
-            val c = if (a[i - 1] == b[j - 1]) 0 else 1
-            d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c)
-            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
-        }
-        return d[a.length][b.length]
-    }
-    private fun known(low: String) = low in BASE || (learned[low] ?: 0) >= 2 || low in DICTSET
-
-    private fun bestCorrection(low: String): String {
-        if (low.length < 3) return ""
-        val lim = if (low.length >= 6) 2 else 1
-        var best = ""; var bd = 9
-        fun test(w: String) {
-            if (kotlin.math.abs(w.length - low.length) > lim) return
-            if (w.isNotEmpty() && w[0] != low[0] && low.length < 5) return
-            val x = dist(low, w)
-            if (x in 1..lim && x < bd) { bd = x; best = w }
-        }
-        for ((w, c) in learned) if (c >= 2) test(w)
-        for (w in BASE) test(w)
-        for (w in DICT) test(w)
-        return best
-    }
-
-    /** Fix the word before the cursor when a separator is typed. Returns true if it was replaced. */
-    private fun fixBeforeSeparator(ic: android.view.inputmethod.InputConnection, sep: String): Boolean {
-        if (isPassword) return false
-        val pre = currentWord()
-        if (pre.length < 3 || pre.contains("'")) return false
-        val low = pre.lowercase()
-        if (known(low) || pre.drop(1).any { it.isUpperCase() }) return false
-        if (pre[0].isUpperCase()) {   // a name in the middle of a sentence is left alone
-            val head = (ic.getTextBeforeCursor(pre.length + 6, 0)?.toString() ?: "").dropLast(pre.length).trimEnd()
-            if (head.isNotEmpty() && head.last() !in ".!?\n") return false
-        }
-        val c = bestCorrection(low)
-        if (c.isEmpty()) return false
-        val out = if (pre[0].isUpperCase()) c.replaceFirstChar { it.uppercase() } else c
-        ic.deleteSurroundingText(pre.length, 0)
-        ic.commitText(out, 1)
-        learn(out)
-        lastFix = Triple(pre, out, sep)
-        return true
     }
 
     private fun suggestions(): List<String> {
@@ -226,7 +243,6 @@ class ClinKeyboardService : InputMethodService() {
             learned.entries.filter { it.value >= 2 && it.key.startsWith(low) }.sortedByDescending { it.value }.forEach { out.add(it.key) }
             BASE.filter { it.startsWith(low) }.sortedBy { it.length }.forEach { out.add(it) }
             for (w in DICT) { if (out.size >= 3) break; if (w.startsWith(low)) out.add(w) }
-            if (out.size < 3) bestCorrection(low).takeIf { it.isNotEmpty() }?.let { out.add(it) }
         }
         out.remove(low)
         val cap = pre.isNotEmpty() && pre[0].isUpperCase()
@@ -329,20 +345,13 @@ class ClinKeyboardService : InputMethodService() {
 
     private fun press(k: String) {
         val ic = currentInputConnection ?: return
-        val undo = lastFix
-        if (k != "BKSP") lastFix = null
         when (k) {
-            "SHIFT" -> { val now = System.currentTimeMillis(); shift = if (shift == 2) 0 else if (shift == 1 && now - lastShiftTap < 400) 2 else if (shift == 1) 0 else 1; lastShiftTap = now; render() }
+            "SHIFT" -> {
+                val now = System.currentTimeMillis()
+                shift = if (shift == 2) 0 else if (shift == 1 && now - lastShiftTap < 400) 2 else if (shift == 1) 0 else 1
+                lastShiftTap = now; render()
+            }
             "BKSP" -> {
-                lastFix = null
-                if (undo != null) {   // backspace right after an autocorrect restores what was typed
-                    val before = ic.getTextBeforeCursor(undo.second.length + undo.third.length, 0)?.toString()
-                    if (before == undo.second + undo.third) {
-                        ic.deleteSurroundingText(before.length, 0)
-                        ic.commitText(undo.first, 1); learn(undo.first, 2); renderSugg()
-                        return
-                    }
-                }
                 val sel = ic.getSelectedText(0)
                 if (sel != null && sel.isNotEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
                 renderSugg()
@@ -351,21 +360,19 @@ class ClinKeyboardService : InputMethodService() {
             "ABC" -> { page = 0; render() }
             "MORE" -> { page = 2; render() }
             "SPACE" -> {
-                if (!isPassword) {
-                    if (!fixBeforeSeparator(ic, " ")) { val pre = currentWord(); if (pre.isNotEmpty()) learn(pre) }
-                }
+                val pre = currentWord()
+                if (!isPassword && pre.isNotEmpty()) learn(pre)
                 ic.commitText(" ", 1); renderSugg(); if (shift == 0 && page == 0) autoCap()
             }
             "ENTER" -> {
-                if (!isPassword) fixBeforeSeparator(ic, "\n")
+                val pre = currentWord()
+                if (!isPassword && pre.isNotEmpty()) learn(pre)
                 if (enterAction == EditorInfo.IME_ACTION_NONE) ic.commitText("\n", 1) else ic.performEditorAction(enterAction)
             }
+            "AI" -> enhanceAi()
             else -> {
                 val out = if (page == 0 && shift > 0) k.uppercase() else k
-                if (!k[0].isLetter() && k != "'") {
-                    val fixed = k in listOf(",", ".", "!", "?", ";", ":", ")") && fixBeforeSeparator(ic, k)
-                    if (!fixed) { val w = currentWord(); if (w.isNotEmpty()) learn(w) }
-                }
+                if (!k[0].isLetter() && k != "'") { val w = currentWord(); if (w.isNotEmpty()) learn(w) }
                 ic.commitText(out, 1); shiftAfter(); renderSugg()
             }
         }
