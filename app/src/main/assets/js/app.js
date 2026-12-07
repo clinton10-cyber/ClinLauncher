@@ -413,16 +413,21 @@
   }
 
   /* ================= launcher lock (glance screen) ================= */
-  const lk = { mode: 'unlock', type: 'pin', buf: '', first: '', then: null, bioWant: false, pat: [], drawing: false };
+  const lk = { mode: 'unlock', type: 'pin', buf: '', first: '', then: null, bioWant: false, pat: [], drawing: false, pid: null };
   const lockOn = () => { try { return !!N.lockState().set; } catch (e) { return false; } };
   let lockPass = false;
   function lkDots() { $('#lk-d').innerHTML = lk.type === 'pin' ? Array.from({ length: Math.max(4, lk.buf.length) }, (_, i) => `<i class="${i < lk.buf.length ? 'on' : ''}"></i>`).join('') : ''; }
   function lkErr(m) { $('#lk-e').textContent = m || ''; if (m) buzz(); }
   function lkReset() { lk.buf = ''; lk.pat = []; lkDots(); drawPat(); }
   function lkOpen(mode, type, title, then) {
-    Object.assign(lk, { mode, type, then, buf: '', pat: [] });
+    Object.assign(lk, { mode, type, then, buf: '', pat: [], drawing: false, pid: null });
     $('#lk-t').textContent = title; lkErr('');
-    $('#lk-pat').hidden = type !== 'pattern'; $('#lk-pad').hidden = type !== 'pin'; $('#lk-d').style.display = type === 'pin' ? '' : 'none';
+    const scr = $('#lockscr');
+    scr.classList.toggle('mode-pattern', type === 'pattern');
+    scr.classList.toggle('mode-pin', type !== 'pattern');
+    $('#lk-pat').hidden = type !== 'pattern';
+    $('#lk-pad').hidden = type !== 'pin';
+    $('#lk-d').hidden = type !== 'pin';
     $('#lk-x').hidden = mode === 'unlock';
     const st = N.lockState(); $('#lk-bio').hidden = !(mode === 'unlock' && st.bio);
     lkDots(); drawPat(); $('#lockscr').classList.add('open');
@@ -450,20 +455,78 @@
     else if (lk.buf.length < 8) lk.buf += d;
     lkDots();
   });
+  const PAT = 270;
   const PN = Array.from({ length: 9 }, (_, i) => [45 + (i % 3) * 90, 45 + Math.floor(i / 3) * 90]);
+  const HIT = 40;
   function drawPat(cur) {
-    const pts = lk.pat.map(i => PN[i].join(',')).concat(cur ? [cur] : []).join(' ');
-    $('#lk-svg').innerHTML = (pts && lk.pat.length ? `<polyline points="${pts}"/>` : '') + PN.map((p, i) => `<circle class="n ${lk.pat.includes(i) ? 'on' : ''}" cx="${p[0]}" cy="${p[1]}" r="${lk.pat.includes(i) ? 12 : 9}"/>`).join('');
+    const pts = lk.pat.map(i => PN[i].join(',')).concat(cur && lk.pat.length ? [cur] : []).join(' ');
+    $('#lk-svg').innerHTML = (pts ? `<polyline points="${pts}"/>` : '') + PN.map((p, i) => `<circle class="n ${lk.pat.includes(i) ? 'on' : ''}" cx="${p[0]}" cy="${p[1]}" r="${lk.pat.includes(i) ? 16 : 13}"/>`).join('');
   }
   (function patternInput() {
     const box = $('#lk-pat');
-    const pos = e => { const r = box.getBoundingClientRect(), t = e.touches ? e.touches[0] : e; return [(t.clientX - r.left) * 270 / r.width, (t.clientY - r.top) * 270 / r.height]; };
-    const hit = ([x, y]) => PN.findIndex((p, i) => !lk.pat.includes(i) && Math.hypot(p[0] - x, p[1] - y) < 30);
-    const move = e => { if (!lk.drawing) return; const q = pos(e), h = hit(q); if (h >= 0) { lk.pat.push(h); buzz(); } drawPat(q.join(',')); if (e.cancelable) e.preventDefault(); };
-    box.addEventListener('touchstart', e => { lk.drawing = true; lk.pat = []; lkErr(''); move(e); }, { passive: false });
-    box.addEventListener('touchmove', move, { passive: false });
-    const end = () => { if (!lk.drawing) return; lk.drawing = false; const p = lk.pat.slice(); drawPat(); if (!p.length) return; if (p.length < 4) { lk.pat = []; drawPat(); lkErr('Connect at least 4 dots'); return; } lkSubmit(p.join('')); lk.pat = []; };
-    box.addEventListener('touchend', end); box.addEventListener('touchcancel', end);
+    const toLocal = e => {
+      const r = box.getBoundingClientRect();
+      return [(e.clientX - r.left) * PAT / (r.width || 1), (e.clientY - r.top) * PAT / (r.height || 1)];
+    };
+    const distSeg = (p, a, b) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+      let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+    };
+    /* Pick up dots the finger is on, and dots a fast stroke crossed between samples. */
+    const absorb = q => {
+      let changed = false;
+      for (let n = 0; n < 8; n++) {
+        const origin = lk.pat.length ? PN[lk.pat[lk.pat.length - 1]] : null;
+        let best = -1, bestD = Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (lk.pat.includes(i)) continue;
+          const p = PN[i];
+          const near = Math.hypot(p[0] - q[0], p[1] - q[1]) < HIT;
+          const onLine = origin && distSeg(p, origin, q) < 36 && Math.hypot(p[0] - origin[0], p[1] - origin[1]) > 24;
+          if (!near && !onLine) continue;
+          const d = origin ? Math.hypot(p[0] - origin[0], p[1] - origin[1]) : 0;
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        if (best < 0) break;
+        lk.pat.push(best); changed = true;
+        if (Math.hypot(PN[best][0] - q[0], PN[best][1] - q[1]) < HIT) break;
+      }
+      return changed;
+    };
+    const move = e => {
+      if (!lk.drawing || (e.pointerId != null && lk.pid != null && e.pointerId !== lk.pid)) return;
+      const q = toLocal(e);
+      if (absorb(q)) buzz();
+      drawPat(q.join(','));
+      if (e.cancelable) e.preventDefault();
+    };
+    const end = e => {
+      if (!lk.drawing) return;
+      if (e && e.pointerId != null && lk.pid != null && e.pointerId !== lk.pid) return;
+      lk.drawing = false; lk.pid = null;
+      const p = lk.pat.slice(); drawPat();
+      if (!p.length) return;
+      if (p.length < 4) { lk.pat = []; drawPat(); lkErr('Connect at least 4 dots'); return; }
+      lkSubmit(p.join('')); lk.pat = [];
+    };
+    if (window.PointerEvent) {
+      box.addEventListener('pointerdown', e => {
+        if (box.hidden || e.button > 0) return;
+        lk.drawing = true; lk.pid = e.pointerId; lk.pat = []; lkErr('');
+        try { box.setPointerCapture(e.pointerId); } catch (err) {}
+        const q = toLocal(e); if (absorb(q)) buzz(); drawPat(q.join(','));
+        e.preventDefault();
+      }, { passive: false });
+      box.addEventListener('pointermove', move, { passive: false });
+      box.addEventListener('pointerup', end);
+      box.addEventListener('pointercancel', end);
+    } else {
+      box.addEventListener('touchstart', e => { lk.drawing = true; lk.pid = null; lk.pat = []; lkErr(''); move(e.touches[0] ? { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY, cancelable: true, preventDefault() { e.preventDefault(); } } : e); }, { passive: false });
+      box.addEventListener('touchmove', e => { const t = e.touches[0]; if (!t) return; move({ clientX: t.clientX, clientY: t.clientY, cancelable: e.cancelable, preventDefault() { e.preventDefault(); } }); }, { passive: false });
+      box.addEventListener('touchend', end); box.addEventListener('touchcancel', end);
+    }
   })();
   $('#lk-x').addEventListener('click', lkClose);
   $('#lk-bio').addEventListener('click', () => N.lockBio());
@@ -1416,6 +1479,11 @@
     if (q.has('night')) { cfg.theme = 'night'; applyTheme(); }
     if (q.has('nocover')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); }
     if (q.get('open')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); open(q.get('open')); }
+    if (q.get('lock') === 'pattern' || q.get('lock') === 'pin') {
+      body.classList.remove('cover'); $('#glance').classList.add('gone');
+      const kind = q.get('lock');
+      setTimeout(() => lkOpen('set1', kind, kind === 'pin' ? 'Choose a PIN (4–8 digits)' : 'Draw a new pattern', null), 60);
+    }
     body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); applySbg(); applySbh(); applyVoice(); try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} setTimeout(syncWallpaper, 1500); syncWallpaper();
     try { N.setGestureRecents(!!cfg.grec); } catch (e) {}
     Bg.init(); applyFx(); loadWeather();
