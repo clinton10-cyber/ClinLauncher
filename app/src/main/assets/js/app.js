@@ -9,14 +9,34 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, kvol: 60, csb: true, grec: true, shade: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto', rcGone: {}, season: 'auto', sfx: true };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, kvol: 60, csb: true, grec: true, shade: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto', rcGone: {}, season: 'auto', seasonLast: 'auto', sfx: true };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('clin.cfg') || '{}')); } catch (e) {}
   cfg.ui = Object.assign({}, UI_DEF, cfg.ui && typeof cfg.ui === 'object' ? cfg.ui : {});
+  /* Native SharedPreferences survive reboot with the app; restore season/fx if present. */
+  try {
+    if (window.Native && Native.getPref) {
+      const ns = Native.getPref('season'); if (ns) cfg.season = ns;
+      const nl = Native.getPref('seasonLast'); if (nl) cfg.seasonLast = nl;
+      const nx = Native.getPref('sfx'); if (nx === '0' || nx === '1') cfg.sfx = nx === '1';
+      const nf = Native.getPref('fx'); if (nf) cfg.fx = nf;
+    }
+  } catch (e) {}
+  if (!cfg.seasonLast || cfg.seasonLast === 'off') cfg.seasonLast = (cfg.season && cfg.season !== 'off') ? cfg.season : 'auto';
   window.Kb && (Kb.enabled = () => cfg.kb !== false);
-  const save = () => { try { localStorage.setItem('clin.cfg', JSON.stringify(cfg)); } catch (e) {} };
+  const save = () => {
+    try { localStorage.setItem('clin.cfg', JSON.stringify(cfg)); } catch (e) {}
+    try {
+      if (window.Native && Native.setPref) {
+        Native.setPref('season', String(cfg.season || 'auto'));
+        Native.setPref('seasonLast', String(cfg.seasonLast || 'auto'));
+        Native.setPref('sfx', cfg.sfx === false ? '0' : '1');
+        Native.setPref('fx', String(cfg.fx || 'off'));
+      }
+    } catch (e) {}
+  };
 
   const S = { apps: [], byPkg: {}, roles: {}, notifs: [], events: null, tg: {}, battery: { level: -1, charging: false }, access: true, badges: new Set(), wx: null, bright: { pct: 50, canWrite: true } };
 
@@ -968,8 +988,9 @@
       <div class="set"><button class="it" data-act="sbg"><span class="lt">Status bar background<small>Auto follows the theme, or force a solid white or black bar</small></span><span class="val">${(SBG.includes(cfg.sbg) ? cfg.sbg : 'auto').toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it" data-act="sbh"><span class="lt">Status bar height<small>Slim, normal, tall or taller</small></span><span class="val">${sbhOf()[1].toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it" data-act="fx"><span class="lt">Background animation<small>Twinkle, ink rain, snowfall, fireflies, waves or comets behind the home screen</small></span><span class="val">${((window.Bg && Bg.fxNames[FXL.includes(cfg.fx) ? cfg.fx : 'off']) || 'Off').toUpperCase()} ›</span></button></div>
-      <div class="set"><button class="it" data-act="season"><span class="lt">Season<small>Colours, string lights and falling effects for Christmas, New Year, Valentine’s, Easter, Independence Day and Halloween. Auto follows the date</small></span><span class="val">${seasonLabel()} ›</span></button>
-        <button class="it ${cfg.sfx !== false ? 'on' : ''}" data-set="sfx"><span class="lt">Season lights &amp; effects<small>The string of lights at the top and the matching animation. Colours stay on</small></span><span class="sw"></span></button></div>
+      <div class="set"><button class="it ${cfg.season && cfg.season !== 'off' ? 'on' : ''}" data-set="seasonOn"><span class="lt">Season effects<small>Christmas, New Year, Valentine’s, Easter, Independence, Halloween · colours, lights and falling effects · saved across reboot</small></span><span class="sw"></span></button>
+        <button class="it" data-act="season" ${!cfg.season || cfg.season === 'off' ? 'disabled style="opacity:.45"' : ''}><span class="lt">Season style<small>Auto follows the calendar date, or force one season</small></span><span class="val">${seasonLabel()} ›</span></button>
+        <button class="it ${cfg.sfx !== false ? 'on' : ''}" data-set="sfx" ${!cfg.season || cfg.season === 'off' ? 'disabled style="opacity:.45"' : ''}><span class="lt">Season lights &amp; snow<small>String of lights and the matching falling animation. Colours stay on when this is off</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it" data-act="ime"><span class="lt">Use as phone keyboard<small>Make the e-ink keyboard your keyboard in every app</small></span><span class="val">${imeLbl()}</span></button></div>
       ${real ? (() => { let ti = { vox: false, engine: 'System voice' }; try { ti = N.ttsInfo(); } catch (e) {} const eng = VENG.includes(cfg.voiceEng) ? cfg.voiceEng : 'auto';
         return `<div class="hd"><h3 style="font-size:.74rem">Voice</h3></div><div class="set"><button class="it ${cfg.voice ? 'on' : ''}" data-set="voice"><span class="lt">AI speaks answers<small>Reads Clin-AI and Bumble replies aloud, fully on-device</small></span><span class="sw"></span></button>
@@ -1010,8 +1031,29 @@
     const s = e.target.closest('[data-set]');
     if (s) {
       const k = s.dataset.set; buzz();
-      if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'sfx') applySeason(); if (k === 'grec') { try { N.setGestureRecents(!!cfg.grec); } catch (e) {} } if (k === 'shade') { try { N.setShadeBlock(!!cfg.shade); } catch (e) {} } if (k === 'voice') { applyVoice(); if (cfg.voice) speakOut('Voice is on.'); else { try { N.stopSpeak(); } catch (e) {} } } if (k === 'wpm') { try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} syncWallpaper(); } if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
-      save(); s.classList.toggle('on', val(k)); return;
+      if (k === 'theme') {
+        cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme();
+      } else if (k === 'seasonOn') {
+        if (cfg.season && cfg.season !== 'off') {
+          cfg.seasonLast = cfg.season; cfg.season = 'off';
+        } else {
+          cfg.season = (cfg.seasonLast && cfg.seasonLast !== 'off') ? cfg.seasonLast : 'auto';
+        }
+        applySeason();
+      } else {
+        cfg[k] = !cfg[k];
+        if (k === 'anim') body.classList.toggle('noanim', !cfg.anim);
+        if (k === 'f') loadWeather();
+        if (k === 'sfx') applySeason();
+        if (k === 'grec') { try { N.setGestureRecents(!!cfg.grec); } catch (e) {} }
+        if (k === 'shade') { try { N.setShadeBlock(!!cfg.shade); } catch (e) {} }
+        if (k === 'voice') { applyVoice(); if (cfg.voice) speakOut('Voice is on.'); else { try { N.stopSpeak(); } catch (e) {} } }
+        if (k === 'wpm') { try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} syncWallpaper(); }
+        if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); }
+      }
+      save();
+      if (k === 'seasonOn') { renderProfile(); return; }
+      s.classList.toggle('on', val(k)); return;
     }
     const u = e.target.closest('[data-unhide]'); if (u) { const up = u.dataset.unhide; pinGuard(() => { cfg.hidden = cfg.hidden.filter(p => p !== up); save(); renderProfile(); renderHome(); }); return; }
     const a = e.target.closest('[data-act]'); if (a) act(a.dataset.act);
@@ -1493,7 +1535,14 @@
       case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;
       case 'kvol': { const i = KV.findIndex(x => x[0] === cfg.kvol); cfg.kvol = KV[(i + 1) % KV.length][0]; save(); kvolApply(); try { N.keyClick(0); } catch (e) {} renderProfile(); break; }
       case 'ime': { if (IME.enabled) N.imePick(); else N.imeEnable(); break; }
-      case 'season': { const i = SEAS.indexOf(SEAS.includes(cfg.season) ? cfg.season : 'auto'); cfg.season = SEAS[(i + 1) % SEAS.length]; save(); applySeason(); renderProfile(); toast(seasonLabel()); break; }
+      case 'season': {
+        const styles = SEAS.filter(x => x !== 'off');
+        const cur = styles.includes(cfg.season) ? cfg.season : 'auto';
+        const i = styles.indexOf(cur);
+        cfg.season = styles[(i + 1) % styles.length];
+        cfg.seasonLast = cfg.season;
+        save(); applySeason(); renderProfile(); toast(seasonLabel()); break;
+      }
       case 'fx': { const i = FXL.indexOf(cfg.fx); cfg.fx = FXL[(i + 1) % FXL.length]; cfg.fxChosen = true; save(); applyFx(); renderProfile(); break; }
       case 'sbh': { const i = SBH.findIndex(x => x[0] === sbhOf()[0]); cfg.sbh = SBH[(i + 1) % SBH.length][0]; save(); applySbh(); renderProfile(); break; }
       case 'sbg': cfg.sbg = SBG[(SBG.indexOf(cfg.sbg) + 1) % SBG.length]; save(); applySbg(); renderProfile(); break;
@@ -1651,7 +1700,7 @@
     }
     body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); applySbg(); applySbh(); applyVoice(); try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} setTimeout(syncWallpaper, 1500); syncWallpaper();
     try { N.setGestureRecents(!!cfg.grec); } catch (e) {}
-    Bg.init(); applyFx(); loadWeather();
+    Bg.init(); applyFx(); try { N.setPref('season', String(cfg.season || 'auto')); N.setPref('seasonLast', String(cfg.seasonLast || 'auto')); N.setPref('sfx', cfg.sfx === false ? '0' : '1'); N.setPref('fx', String(cfg.fx || 'off')); } catch (e) {} loadWeather();
     const sp = $('#splash');
     if (q.has('nosplash')) sp.remove(); else { setTimeout(() => sp.classList.add('out'), 1800); setTimeout(() => sp.remove(), 2400); }
     setInterval(tickClock, 1000);
