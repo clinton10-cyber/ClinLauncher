@@ -458,9 +458,113 @@
   const PAT = 270;
   const PN = Array.from({ length: 9 }, (_, i) => [45 + (i % 3) * 90, 45 + Math.floor(i / 3) * 90]);
   const HIT = 40;
+
+  /* ---------- rope physics for the pattern line ----------
+     The line between dots is a real rope: a chain of Verlet particles with gravity, damping and distance
+     constraints. Dots pin the rope, your finger pins the loose end, so it sags, lags behind the finger,
+     swings when you stop and bounces when it snaps onto a dot. On release it lets go and falls away.
+     It only runs while something is moving, and falls back to a plain line when animations are off. */
+  var rope = (function () {
+    const SEG = 12, G = 1500, SUB = 2, ITER = 8, LIFE = 0.9;
+    let links = [], tail = null, ghosts = [], dropped = false, raf = 0, last = 0, still = 0;
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const phys = () => !body.classList.contains('noanim');
+    function make(a, fromXY, toXY) {                       /* chain from point a (pinned) towards toXY */
+      const A = fromXY, B = toXY || fromXY, pts = [];
+      for (let i = 0; i <= SEG; i++) { const t = i / SEG; pts.push({ x: A[0] + (B[0] - A[0]) * t, y: A[1] + (B[1] - A[1]) * t, px: A[0] + (B[0] - A[0]) * t, py: A[1] + (B[1] - A[1]) * t }); }
+      return { a, b: -1, pts, rest: 0.5, target: 0.5, pinA: A, pinB: null, free: false, fade: 1 };
+    }
+    function step(c, h) {                                   /* one Verlet sub-step for one rope */
+      const damp = Math.pow(0.1, h), n = c.pts.length;
+      for (let i = 0; i < n; i++) {
+        const q = c.pts[i];
+        if (!c.free && ((i === 0 && c.pinA) || (i === n - 1 && c.pinB))) continue;
+        const vx = (q.x - q.px) * damp, vy = (q.y - q.py) * damp;
+        q.px = q.x; q.py = q.y; q.x += vx; q.y += vy + G * h * h;
+      }
+      for (let k = 0; k < ITER; k++) {
+        if (!c.free) { if (c.pinA) { c.pts[0].x = c.pinA[0]; c.pts[0].y = c.pinA[1]; } if (c.pinB) { c.pts[n - 1].x = c.pinB[0]; c.pts[n - 1].y = c.pinB[1]; } }
+        for (let i = 0; i < n - 1; i++) {
+          const p = c.pts[i], q = c.pts[i + 1];
+          let dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1e-6;
+          const diff = (d - c.rest) / d;
+          const wp = !c.free && i === 0 && c.pinA ? 0 : 1, wq = !c.free && i + 1 === n - 1 && c.pinB ? 0 : 1, w = wp + wq;
+          if (!w) continue;
+          p.x += dx * diff * wp / w; p.y += dy * diff * wp / w;
+          q.x -= dx * diff * wq / w; q.y -= dy * diff * wq / w;
+        }
+      }
+    }
+    function pathOf(pts) {                                 /* smooth curve through the particles */
+      let d = 'M' + pts[0].x.toFixed(1) + ',' + pts[0].y.toFixed(1);
+      for (let i = 1; i < pts.length - 1; i++) d += ' Q' + pts[i].x.toFixed(1) + ',' + pts[i].y.toFixed(1) + ' ' + ((pts[i].x + pts[i + 1].x) / 2).toFixed(1) + ',' + ((pts[i].y + pts[i + 1].y) / 2).toFixed(1);
+      const e = pts[pts.length - 1]; return d + ' L' + e.x.toFixed(1) + ',' + e.y.toFixed(1);
+    }
+    function render() {
+      const g = $('#lk-rope'); if (!g) return;
+      const all = links.concat(tail ? [tail] : [], ghosts);
+      g.innerHTML = all.map(c => { const d = pathOf(c.pts); const o = c.fade < 1 ? ` opacity="${Math.max(0, c.fade).toFixed(2)}"` : ''; return `<g${o}><path class="rope-b" d="${d}"/><path class="rope-t" d="${d}"/></g>`; }).join('');
+    }
+    function straight(pat, cur) {                          /* no-physics fallback: the old plain line */
+      const g = $('#lk-rope'); if (!g) return;
+      const pts = pat.map(i => PN[i].join(',')).concat(cur && pat.length ? [cur.join(',')] : []).join(' ');
+      g.innerHTML = pts ? `<polyline class="rope-s" points="${pts}"/>` : '';
+    }
+    function wake() { if (!raf) { last = 0; still = 0; raf = requestAnimationFrame(tick); } }
+    function tick(now) {
+      raf = 0;
+      const scr = $('#lockscr'); if (!scr || !scr.classList.contains('open')) { links = []; tail = null; ghosts = []; render(); return; }
+      const dt = Math.min(1 / 30, last ? (now - last) / 1000 : 1 / 60); last = now;
+      const h = dt / SUB;
+      const chains = links.concat(tail ? [tail] : [], ghosts);
+      for (const c of chains) {                            /* rope length follows what it is tied to */
+        if (c === tail && tail.pinB && tail.pinA) c.target = (Math.hypot(tail.pinB[0] - tail.pinA[0], tail.pinB[1] - tail.pinA[1]) * 1.12 + 10) / SEG;
+        c.rest += (c.target - c.rest) * Math.min(1, dt * 9);
+      }
+      let moving = 0;
+      for (let s = 0; s < SUB; s++) for (const c of chains) step(c, h);
+      for (const c of chains) for (const q of c.pts) moving = Math.max(moving, Math.hypot(q.x - q.px, q.y - q.py));
+      ghosts = ghosts.filter(c => { c.fade -= dt / LIFE; return c.fade > 0; });
+      render();
+      const busy = lk.drawing || ghosts.length || moving > 0.04;
+      still = busy ? 0 : still + 1;
+      if (still < 20 && (links.length || tail || ghosts.length)) raf = requestAnimationFrame(tick);
+    }
+    return {
+      begin() { dropped = false; links = []; tail = null; },
+      /* called from drawPat: pat = connected dot indexes, cur = [x,y] of the finger or null */
+      sync(pat, cur) {
+        if (!pat.length) { dropped = false; links = []; tail = null; render(); return; }
+        if (!phys()) { straight(pat, cur); return; }
+        if (dropped) return;
+        while (links.length < pat.length - 1) {            /* a new dot was connected: the loose end snaps onto it */
+          const a = pat[links.length], b = pat[links.length + 1];
+          let c = tail && tail.a === a ? tail : make(a, PN[a], PN[b]);
+          c.b = b; c.pinB = PN[b]; c.pinA = PN[a]; c.target = (dist(PN[a], PN[b]) * 1.1 + 6) / SEG;
+          const m = c.pts[SEG >> 1]; m.y += 3;             /* a little bounce when it lands */
+          links.push(c); tail = null;
+        }
+        const last = pat[pat.length - 1];
+        if (cur) { if (!tail || tail.a !== last) tail = make(last, PN[last], cur); tail.pinA = PN[last]; tail.pinB = cur; }
+        else if (tail) tail.pinB = null;                   /* finger lifted: loose end swings free */
+        wake();
+      },
+      /* finger released: the rope lets go of everything and falls away */
+      drop() {
+        if (!phys()) { straight([], null); return; }
+        const all = links.concat(tail ? [tail] : []);
+        for (const c of all) { c.free = true; c.pinA = c.pinB = null; c.fade = 1; ghosts.push(c); }
+        links = []; tail = null; dropped = true; wake();
+      },
+    };
+  })();
+
   function drawPat(cur) {
-    const pts = lk.pat.map(i => PN[i].join(',')).concat(cur && lk.pat.length ? [cur] : []).join(' ');
-    $('#lk-svg').innerHTML = (pts ? `<polyline points="${pts}"/>` : '') + PN.map((p, i) => `<circle class="n ${lk.pat.includes(i) ? 'on' : ''}" cx="${p[0]}" cy="${p[1]}" r="${lk.pat.includes(i) ? 16 : 13}"/>`).join('');
+    const svg = $('#lk-svg');
+    if (!svg.querySelector('#lk-rope')) svg.innerHTML = '<g id="lk-rope"></g><g id="lk-dots"></g>';
+    const c = cur ? cur.split(',').map(Number) : null;
+    if (rope) rope.sync(lk.pat, c);
+    $('#lk-dots').innerHTML = PN.map((p, i) => `<circle class="n ${lk.pat.includes(i) ? 'on' : ''}" cx="${p[0]}" cy="${p[1]}" r="${lk.pat.includes(i) ? 16 : 13}"/>`).join('');
   }
   (function patternInput() {
     const box = $('#lk-pat');
@@ -506,7 +610,7 @@
       if (!lk.drawing) return;
       if (e && e.pointerId != null && lk.pid != null && e.pointerId !== lk.pid) return;
       lk.drawing = false; lk.pid = null;
-      const p = lk.pat.slice(); drawPat();
+      const p = lk.pat.slice(); if (rope) rope.drop(); drawPat();
       if (!p.length) return;
       if (p.length < 4) { lk.pat = []; drawPat(); lkErr('Connect at least 4 dots'); return; }
       lkSubmit(p.join('')); lk.pat = [];
@@ -514,7 +618,7 @@
     if (window.PointerEvent) {
       box.addEventListener('pointerdown', e => {
         if (box.hidden || e.button > 0) return;
-        lk.drawing = true; lk.pid = e.pointerId; lk.pat = []; lkErr('');
+        lk.drawing = true; lk.pid = e.pointerId; lk.pat = []; if (rope) rope.begin(); lkErr('');
         try { box.setPointerCapture(e.pointerId); } catch (err) {}
         const q = toLocal(e); if (absorb(q)) buzz(); drawPat(q.join(','));
         e.preventDefault();
@@ -523,7 +627,7 @@
       box.addEventListener('pointerup', end);
       box.addEventListener('pointercancel', end);
     } else {
-      box.addEventListener('touchstart', e => { lk.drawing = true; lk.pid = null; lk.pat = []; lkErr(''); move(e.touches[0] ? { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY, cancelable: true, preventDefault() { e.preventDefault(); } } : e); }, { passive: false });
+      box.addEventListener('touchstart', e => { lk.drawing = true; lk.pid = null; lk.pat = []; if (rope) rope.begin(); lkErr(''); move(e.touches[0] ? { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY, cancelable: true, preventDefault() { e.preventDefault(); } } : e); }, { passive: false });
       box.addEventListener('touchmove', e => { const t = e.touches[0]; if (!t) return; move({ clientX: t.clientX, clientY: t.clientY, cancelable: e.cancelable, preventDefault() { e.preventDefault(); } }); }, { passive: false });
       box.addEventListener('touchend', end); box.addEventListener('touchcancel', end);
     }
