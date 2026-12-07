@@ -96,6 +96,7 @@
   function layer() {
     document.querySelectorAll('[data-stickunder]').forEach(e => e.removeAttribute('data-stickunder'));
     behind = false; cv.style.zIndex = '';
+    document.body.classList.toggle('stick-on', !!scope);
     const root = scope && $(STAGE[scope]); if (!root) return;
     let z = 0;
     for (let el = root; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
@@ -762,7 +763,7 @@
       return 'rgb(' + (255 - r | 0) + ',' + (255 - g | 0) + ',' + (255 - b | 0) + ')';
     } catch (e) { return '#eee'; }
   }
-  function look() { const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim() || '#111'; paper = (cs.getPropertyValue('--paper') || '#eee').trim() || '#eee'; opp = invert(ink); }
+  function look() { const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim() || '#111'; paper = (cs.getPropertyValue('--paper') || '#eee').trim() || '#eee'; opp = ink; }   // same colour as the text: always readable on the paper (the old inverted colour vanished in black and white)
   function frame(now) {
     if (!running) return; requestAnimationFrame(frame);
     if (now - gate > 250) {            // cheap checks a few times a second

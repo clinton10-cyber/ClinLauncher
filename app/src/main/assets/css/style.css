@@ -548,3 +548,6 @@ html[data-season] #g-greet::after{content:var(--stag);display:block;margin-top:8
 /* the stickman canvas sits just under the screen he's on, so that screen goes see-through and its text draws over him */
 [data-stickunder]{background:transparent!important}
 [data-stickunder] .glance-card{background:transparent!important}
+
+/* the stickman walks behind the text: boxes that paint their own background would hide him */
+body.stick-on .dock,body.stick-on .search,body.stick-on .glance-card{background:transparent!important}
