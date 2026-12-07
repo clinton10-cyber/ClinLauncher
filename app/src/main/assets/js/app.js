@@ -434,22 +434,48 @@
     if (mode === 'unlock' && st.bio) setTimeout(() => N.lockBio(), 350);
   }
   function lkClose() { $('#lockscr').classList.remove('open'); }
+  /* shatter / regenerate effect for the lock screen (off when animations are off) */
+  const reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const calm = () => reduced || !cfg.anim;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function burst(x, y, n) {
+    if (calm()) return;
+    for (let i = 0; i < (n || 9); i++) {
+      const f = document.createElement('i'), w = rnd(6, 16), h = rnd(6, 16);
+      f.className = 'frag';
+      f.style.cssText = `left:${x - w / 2}px;top:${y - h / 2}px;width:${w}px;height:${h}px;clip-path:polygon(${rnd(0, 40)}% 0%,100% ${rnd(0, 50)}%,${rnd(30, 90)}% 100%)`;
+      document.body.appendChild(f);
+      const a = rnd(0, 6.283), d = rnd(40, 130);
+      const an = f.animate([{ transform: 'translate(0,0) rotate(0deg)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d + 60}px) rotate(${rnd(-300, 300)}deg)`, opacity: 0 }], { duration: rnd(460, 680), easing: 'steps(8)', fill: 'forwards' });
+      an.onfinish = () => f.remove();
+    }
+  }
+  function regen(el) { if (calm()) return; el.classList.remove('regen'); void el.offsetWidth; el.classList.add('regen'); }
+  function shatterEl(el) { const r = el.getBoundingClientRect(); if (!r.width) return; burst(r.left + r.width / 2, r.top + r.height / 2); regen(el); }
+  function nodeBurst(i) { const r = $('#lk-pat').getBoundingClientRect(); burst(r.left + PN[i][0] * r.width / PAT, r.top + PN[i][1] * r.height / PAT, 7); }
+  function shatterAll() {
+    if (!$('#lk-pad').hidden) $$('#lk-pad button').forEach(shatterEl);
+    if (!$('#lk-pat').hidden) { PN.forEach((p, i) => nodeBurst(i)); regen($('#lk-dots')); }
+  }
   function lkSubmit(secret) {
     const m = lk.mode;
     if (m === 'set1') { lk.first = secret; lkOpen('set2', lk.type, lk.type === 'pin' ? 'Repeat the PIN' : 'Draw it again', lk.then); return; }
     if (m === 'set2') {
-      if (secret !== lk.first) { lkOpen('set1', lk.type, lk.type === 'pin' ? 'Choose a PIN' : 'Draw a new pattern', lk.then); lkErr('Did not match'); return; }
+      if (secret !== lk.first) { shatterAll(); lkOpen('set1', lk.type, lk.type === 'pin' ? 'Choose a PIN' : 'Draw a new pattern', lk.then); lkErr('Did not match'); return; }
       N.lockSet(lk.type, secret, lk.bioWant); lkClose(); toast('Launcher lock is on'); if (stack.includes('profile')) renderProfile(); return;
     }
     const r = N.lockVerify(secret);
-    if (!r.ok) { lkReset(); lkErr(r.wait ? 'Too many tries · wait ' + r.wait + 's' : 'Wrong ' + (lk.type === 'pin' ? 'PIN' : 'pattern')); return; }
-    lkClose();
-    if (m === 'unlock') { lockPass = true; hideGlance(); }
-    else if (lk.then) lk.then(secret);
+    if (!r.ok) { shatterAll(); lkReset(); lkErr(r.wait ? 'Too many tries · wait ' + r.wait + 's' : 'Wrong ' + (lk.type === 'pin' ? 'PIN' : 'pattern')); return; }
+    shatterAll();
+    setTimeout(() => {
+      lkClose();
+      if (m === 'unlock') { lockPass = true; hideGlance(); }
+      else if (lk.then) lk.then(secret);
+    }, calm() ? 0 : 320);
   }
   $('#lk-pad').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-d="${d}">${d}</button>`).join('') + '<button data-d="b" aria-label="Delete">⌫</button><button data-d="0">0</button><button data-d="go" class="go" aria-label="Confirm">✓</button>';
   $('#lk-pad').addEventListener('click', e => {
-    const b = e.target.closest('button[data-d]'); if (!b) return; const d = b.dataset.d; lkErr('');
+    const b = e.target.closest('button[data-d]'); if (!b) return; const d = b.dataset.d; lkErr(''); shatterEl(b);
     if (d === 'b') lk.buf = lk.buf.slice(0, -1);
     else if (d === 'go') { if (lk.buf.length < 4) { lkErr('At least 4 digits'); return; } const v = lk.buf; lk.buf = ''; lkDots(); lkSubmit(v); return; }
     else if (lk.buf.length < 8) lk.buf += d;
@@ -594,7 +620,7 @@
           if (d < bestD) { bestD = d; best = i; }
         }
         if (best < 0) break;
-        lk.pat.push(best); changed = true;
+        lk.pat.push(best); nodeBurst(best); changed = true;
         if (Math.hypot(PN[best][0] - q[0], PN[best][1] - q[1]) < HIT) break;
       }
       return changed;

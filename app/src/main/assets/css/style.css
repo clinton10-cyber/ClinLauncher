@@ -528,3 +528,8 @@ body.kb #chat .scroll::after{display:none}
 .cirow{display:flex;gap:6px;align-items:stretch}
 .cirow .ci{flex:1;min-width:0}
 .cirow .cp{flex:none;width:40px;border:1.5px solid var(--ink);border-radius:10px;font-size:1rem}
+
+/* lock-screen shards */
+.frag{position:fixed;z-index:80;background:var(--ink);pointer-events:none}
+@keyframes regen{0%{opacity:0;transform:scale(.3)}100%{opacity:1;transform:none}}
+.regen{animation:regen .5s steps(5) .14s both}
