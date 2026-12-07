@@ -3,14 +3,17 @@ package tech.clinton.launcher
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 
 /** Set by the service, read by MainActivity when Home brings the launcher back. */
 object RecentsHook {
     @Volatile private var t = 0L
     fun mark() { t = System.currentTimeMillis() }
+    fun clear() { t = 0 }
     fun consume(): Boolean {
-        val ok = t > 0 && System.currentTimeMillis() - t < 4000
+        val ok = t > 0 && System.currentTimeMillis() - t < 1800
         t = 0
         return ok
     }
@@ -18,18 +21,18 @@ object RecentsHook {
 
 /**
  * Accessibility helper for ClinLauncher:
- * 1) When Android Recents/Overview opens, go Home and show Clin's Recents (pref "grec").
+ * 1) When Android Recents truly opens (not a brief home/overview flash), go Home and show Clin's Recents.
  * 2) When the notification shade opens, dismiss it (pref "shade").
  * Reads no screen content.
  */
 class RecentsGestureService : AccessibilityService() {
     private var lastRecents = 0L
     private var lastShade = 0L
+    private val h = Handler(Looper.getMainLooper())
+    private var pendingRecents: Runnable? = null
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         e ?: return
-        if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            e.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
         val sp = getSharedPreferences("clin", Context.MODE_PRIVATE)
         val grec = sp.getBoolean("grec", false)
         val shade = sp.getBoolean("shade", true)
@@ -39,18 +42,34 @@ class RecentsGestureService : AccessibilityService() {
         val cls = e.className?.toString() ?: ""
         val now = System.currentTimeMillis()
 
-        if (grec) {
-            val hit = cls.contains("Recents", true) || cls.contains("RecentTasks", true) ||
-                cls.contains("Overview", true) || cls.contains("SecondaryHome", true)
-            if (hit && now - lastRecents >= 1500) {
-                lastRecents = now
-                RecentsHook.mark()
-                performGlobalAction(GLOBAL_ACTION_HOME)
+        // Recents: only hard window changes — content changes fire during home gestures too.
+        if (grec && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            if (isRecents(pkg, cls) && now - lastRecents >= 1200) {
+                // Confirm it is still Recents after a short delay so a quick home swipe
+                // (which briefly flashes Overview on many phones) is not hijacked.
+                pendingRecents?.let { h.removeCallbacks(it) }
+                val r = Runnable {
+                    if (!sp.getBoolean("grec", false)) return@Runnable
+                    lastRecents = System.currentTimeMillis()
+                    RecentsHook.mark()
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                }
+                pendingRecents = r
+                h.postDelayed(r, 220)
                 return
+            }
+            // User moved to a normal app or home — cancel a pending recents hijack
+            if (!isRecents(pkg, cls) && !isShade(pkg, cls)) {
+                pendingRecents?.let { h.removeCallbacks(it) }
+                pendingRecents = null
             }
         }
 
-        if (shade && isShade(pkg, cls) && now - lastShade >= 700) {
+        if (shade &&
+            (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                e.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) &&
+            isShade(pkg, cls) && now - lastShade >= 700
+        ) {
             lastShade = now
             val closed = if (Build.VERSION.SDK_INT >= 31) {
                 performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
@@ -63,15 +82,38 @@ class RecentsGestureService : AccessibilityService() {
         }
     }
 
+    /** Strict match: real Recents/Overview screens only — not home transitions or secondary displays. */
+    private fun isRecents(pkg: String, cls: String): Boolean {
+        if (cls.isEmpty()) return false
+        val c = cls.lowercase()
+        // Home / launcher transitions often contain these — never treat as Recents
+        if (c.contains("secondaryhome") || c.contains("secondarydisplay")) return false
+        if (c.contains("launcheractivity") || c.contains("launcher3") && c.contains("launcher") && !c.contains("recents")) {
+            if (!c.contains("recents") && !c.contains("overview")) return false
+        }
+        if (c.contains("recentsactivity") || c.contains("recenttasksactivity") ||
+            c.contains("overviewactivity") || c.contains("recentstouchinteraction")
+        ) return true
+        if (c.contains(".recents.") || c.endsWith(".recents")) return true
+        // System UI recents panel on some OEMs
+        if ((pkg == "com.android.systemui" || pkg.contains("systemui")) &&
+            (c.contains("recents") || c.contains("overviewactivity"))
+        ) return true
+        // Generic last resort — require both "recent" and activity-like name
+        if (c.contains("recent") && (c.contains("activity") || c.contains("view") || c.contains("panel"))) return true
+        return false
+    }
+
     private fun isShade(pkg: String, cls: String): Boolean {
         if (!pkg.contains("systemui", true) && pkg != "com.android.systemui") return false
-        if (cls.isEmpty()) return true
-        return cls.contains("NotificationShade", true) ||
-            cls.contains("NotificationPanel", true) ||
-            cls.contains("StatusBar", true) ||
-            cls.contains("ExpandedNotification", true) ||
-            cls.contains("ShadeController", true) ||
-            (cls.contains("Notification", true) && !cls.contains("NotificationListener", true))
+        if (cls.isEmpty()) return false // was too aggressive: empty class on systemui is common for many UI bits
+        val c = cls.lowercase()
+        return c.contains("notificationshade") ||
+            c.contains("notificationpanel") ||
+            c.contains("expandednotification") ||
+            c.contains("shadecontroller") ||
+            (c.contains("statusbar") && c.contains("shade")) ||
+            (c.contains("notification") && c.contains("panel"))
     }
 
     override fun onInterrupt() {}
