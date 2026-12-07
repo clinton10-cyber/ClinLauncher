@@ -456,7 +456,7 @@
         break;
       }
       case 'act': {
-        S.anim = S.act; S.rot = 0; if (S.on) S.y = S.on.t;
+        S.anim = S.act === 'sleep' ? 'lie' : S.act; S.rot = S.act === 'sleep' ? S.f * 1.5708 : 0; if (S.on) S.y = S.on.t;
         if (S.act === 'dance') S.ph += dt * 6;
         if (S.t > S.actT) { S.st = 'stand'; S.act = null; S.idle = 0; S.next = rnd(.6, 2); }
         break;
@@ -706,6 +706,19 @@
       cx.restore(); heads.push([e, hd]);
     }
     for (const p of PR) star(p);
+    // his bed whenever he lies down to sleep: a short mattress line, a short vertical headboard post, a pillow
+    if (S.anim === 'lie' && (S.lying || S.st === 'act')) {
+      const hs = S.f, bx = S.x, by = S.y, a = S.lying ? 1 : Math.min(1, S.t / .35);
+      cx.save(); cx.globalAlpha = a; cx.lineCap = 'round';
+      for (const [w, c] of [[9, paper], [4.5, opp]]) {
+        cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath();
+        cx.moveTo(bx - 42, by - 2); cx.lineTo(bx + 42, by - 2);
+        cx.moveTo(bx + hs * 42, by); cx.lineTo(bx + hs * 42, by - 30);
+        cx.stroke();
+      }
+      cx.fillStyle = paper; cx.strokeStyle = opp; cx.lineWidth = 2; cx.beginPath(); cx.roundRect(bx + hs * 36 - 9, by - 14, 18, 8, 4); cx.fill(); cx.stroke();
+      cx.restore();
+    }
     const hd = drawFigure(S, false, now);
     // energy bar + zzz + speech
     cx.fillStyle = opp;
