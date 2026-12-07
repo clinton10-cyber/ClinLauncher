@@ -123,7 +123,7 @@
     if (S.st === 'stand' || S.st === 'act') { S.st = 'stand'; S.act = null; }
   }
 
-  function jumpTo(vx, vy) { S.vx = clamp(vx, -330, 330); S.vy = vy; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.en -= 1.5; puff(S.x, S.y, 4, 60); buzz(10); }
+  function jumpTo(vx, vy) { S.vx = clamp(vx, -330, 330); S.vy = vy; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.en -= .5; puff(S.x, S.y, 4, 60); buzz(10); }
   const jumpV = h => -Math.sqrt(2 * GR * (h + 26));
   function startJet(x, y, plat) { S.st = 'jet'; S.jt = { x, y, plat, t: 0, hover: 0 }; S.on = null; S.t = 0; say('JETS!', 900); buzz(30); }
   function callLadder(x, tp) {
@@ -153,7 +153,7 @@
     return false;
   }
   function wallKick(w, hop) {
-    S.st = 'air'; S.t = 0; S.wall = null; S.on = null; S.peak = S.y; S.hops++; S.en -= 1; S.spin = 0;
+    S.st = 'air'; S.t = 0; S.wall = null; S.on = null; S.peak = S.y; S.hops++; S.en -= .4; S.spin = 0;
     puff(w.x, S.y - 10, 5, 80); buzz(18);
     if (hop) {   // dramatic: backflip clean across the screen and stick the OPPOSITE wall, higher up
       const g = S.goal, ox = w.side < 0 ? W - 9 : 9, T = Math.abs(ox - S.x) / 430;
@@ -262,9 +262,9 @@
   function energy(dt) {
     let d = 0;
     switch (S.st) {
-      case 'stand': d = S.anim === 'run' ? -6 : S.anim === 'walk' ? -1.2 : 3; break;
-      case 'act': d = (S.act === 'sit' || S.act === 'sleep') ? 10 : 2.5; break;
-      case 'jet': d = -9; break; case 'climb': d = -5; break; case 'wall': d = -3; break;
+      case 'stand': d = S.anim === 'run' ? -2 : S.anim === 'walk' ? -.3 : 5; break;
+      case 'act': d = (S.act === 'sit' || S.act === 'sleep') ? 14 : 5; break;
+      case 'jet': d = -3.5; break; case 'climb': d = -1.6; break; case 'wall': d = -1; break; case 'hang': d = -1.5; break;
       case 'faint': return;
     }
     S.en = clamp(S.en + d * dt, 0, 100);
@@ -377,7 +377,7 @@
   }
   function hurtNinja(d, fx) {
     if (S.st === 'faint') return;
-    S.en -= d; S.shake = 3.2; S.hurt = .5; S.swing = null; puff(S.x, S.y - 22, 8, 150); buzz(80);
+    S.en -= d * .5; S.shake = 3.2; S.hurt = .5; S.swing = null; puff(S.x, S.y - 22, 8, 150); buzz(80);
     const k = sgn(S.x - fx);
     if (S.st === 'stand' || S.st === 'act' || S.st === 'land') { S.vx = k * 170; S.vy = -260; S.st = 'air'; S.on = null; S.t = 0; S.peak = S.y; S.job = null; S.act = null; }
     else if (S.st === 'air') S.vx += k * 120;
@@ -385,7 +385,7 @@
   }
 
   /* ---------------- ninja combat ---------------- */
-  function startSwing() { S.swing = { t: 0, dur: .22, hit: false }; S.atkCd = rnd(.3, .55); S.en -= 1.2; }
+  function startSwing() { S.swing = { t: 0, dur: .22, hit: false }; S.atkCd = rnd(.3, .55); S.en -= .4; }
   function slashHit() {
     const reach = 52;
     for (const e of E) { if (e.st === 'dead' || e.vn) continue; const dx = (e.x - S.x) * S.f; if (dx > -12 && dx < reach && Math.abs(e.y - S.y) < 44) hurtFoe(e); }
@@ -441,6 +441,7 @@
     if (S.mark) { S.mark.t += dt; if (S.mark.t > 1.2) S.mark = null; }
     if (S.goal) { S.goalT = (S.goalT || 0) + dt; if (S.goalT > 14 && S.st === 'stand') { startJet(S.goal.x, S.goal.y - 16, platFor(S.goal.x, S.goal.y)); S.goalT = 0; } }
     const tire = S.en < 22 ? .7 : 1;
+    if (S.st !== 'air') S.inAir = false;
     switch (S.st) {
       case 'stand': {
         S.rot = 0; S.anim = 'idle';
@@ -541,8 +542,16 @@
         S.anim = 'land'; S.rot = 0; if (S.t > .24) { S.st = 'stand'; }
         break;
       }
+      case 'hang': {          // caught a ledge with one hand-over-hand grip, then hauls himself up
+        const c = S.hg; c.t += dt; S.vx = S.vy = 0; S.rot = 0; S.ph += dt * 5;
+        if (c.t < .7) { S.anim = 'hang'; S.x = c.x; S.y = c.p.t + 63; }
+        else { const k = Math.min(1, (c.t - .7) / .4); S.anim = 'pull'; S.t = k * .4; S.x = c.x + c.side * 16 * k; S.y = c.p.t + 63 * (1 - k);
+          if (k >= 1) { S.y = c.p.t; S.on = c.p; S.st = 'stand'; S.hg = null; S.idle = 0; S.next = .5; S.hurt = 0; say(pick(['got it.', 'not today.', 'nice grip.']), 900); } }
+        break;
+      }
       case 'air': {
-        S.anim = S.vy < 0 ? 'rise' : 'fall';
+        if (!S.inAir) { S.inAir = true; S.fid = (S.fid || 0) + 1; S.brace = false; }
+        S.anim = S.vy < 0 ? 'rise' : S.brace ? 'brace' : 'fall';
         S.vy += GR * dt;
         if (S.wallFly) { if (Math.random() < .7) S.parts.push({ k: 'd', x: S.x, y: S.y - 20, vx: rnd(-20, 20), vy: rnd(-20, 20), life: .35, t: 0, r: rnd(1.5, 3) }); }   // locked-in flip, trailing dust
         else if (S.wallIntent) { S.vx = clamp(S.vx + S.wallIntent * 500 * dt, -340, 340); }                         // running at a wall
@@ -557,6 +566,8 @@
         const hitW = S.x < 10 || S.x > W - 10;
         S.x = clamp(S.x, 10, W - 10);
         if (S.wallCd <= 0 && S.en > 3 && wallGrab(px)) break;
+        if (S.vy > 160 && S.t > .2 && S.en > 6 && !S.wallFly && ledgeCatch()) break;
+        S.brace = S.vy > 620 && !!under(S.x, S.y, 95) && S.en > 2; if (S.brace) S.anim = 'brace';
         if (hitW && Math.abs(S.vx) > 150 && !S.wallFly) { S.vx = -S.vx * .5; S.spin = -Math.sign(S.vx) * 6; puff(S.x, S.y - 18, 5, 80); buzz(15); }
         if (S.vy >= 0) {
           let hit = null;
@@ -568,10 +579,23 @@
     }
     energy(dt); strike(dt); hunt(dt);
     // rivals
-    if (S.st !== 'faint' && scope) { foeT -= dt; if (foeT <= 0) { foeT = rnd(7, 16); spawnFoe(); } }
+    if (S.st !== 'faint' && scope) { foeT -= dt; if (foeT <= 0) { foeT = rnd(16, 32); spawnFoe(); } }
     for (const e of E) foeUpdate(e, dt);
     E = E.filter(e => !e.gone);
     updPR(dt);
+  }
+  function ledgeCatch() {           // falling past the end of something: try to grab the lip of it
+    const hy = S.y - 63;
+    for (const p of plats) {
+      if (p.k === 'g' || p.fid === S.fid || Math.abs(hy - p.t) > 14 + S.vy * .03) continue;
+      const left = S.x > p.l - 24 && S.x < p.l + 6, right = S.x < p.r + 24 && S.x > p.r - 6;
+      if (!left && !right) continue;
+      p.fid = S.fid; if (Math.random() < .35) continue;          // not every time: he's good, not perfect
+      const side = left ? 1 : -1, x = left ? p.l - 4 : p.r + 4;
+      S.st = 'hang'; S.hg = { p, side, x, t: 0 }; S.f = side; S.x = x; S.vx = S.vy = 0; S.spin = 0; S.rot = 0; S.t = 0; say('gotcha!', 700); buzz(25); puff(x, p.t, 4, 50);
+      return true;
+    }
+    return false;
   }
   function slip(dir, sp) {
     S.st = 'slide'; S.slide = { t: 0, kind: 'slip' }; S.f = dir || S.f; S.vx = S.f * Math.max(170, sp * .9); S.job = null; S.t = 0;
@@ -583,6 +607,9 @@
   }
   function land(p) {
     const fall = S.y - S.peak, v = S.vy;
+    if (S.brace && v > 620) {                                    // saw it coming: tucks and rolls it out, no bounce, no sprawl
+      S.brace = false; S.bnc = 0; S.y = p.t; S.on = p; S.vy = 0; S.spin = 0; S.rot = 0; S.t = 0; S.st = 'roll'; S.vx = 0; puff(S.x, S.y, 8, 120); buzz(30); say(pick(['roll it out', 'caught it', 'landed.']), 800); return;
+    }
     if (v > 700 && (S.bnc || 0) < 2) {            // bounce: each hop loses most of the energy
       S.bnc = (S.bnc || 0) + 1; S.y = p.t - .5; S.vy = -v * .38; S.vx *= .8; S.spin = S.f * 5; puff(S.x, p.t, 6, 90); buzz(20); return;
     }
@@ -606,6 +633,8 @@
       case 'rise': P.lean = .1; P.aU = [2.5, 2.2]; P.aE = [.3, .5]; P.lT = [.7, -.15]; P.lK = [1.2, .6]; break;
       case 'fall': P.lean = .0; P.aU = [1.5 + Math.sin(t * 14) * .3, -1.4 + Math.sin(t * 14 + 1) * .3]; P.aE = [.3, .3]; P.lT = [.35 + Math.sin(t * 12) * .2, -.3 - Math.sin(t * 12) * .2]; P.lK = [.4, .6]; break;
       case 'land': P.lean = .5; P.hip = LEG - 11; P.aU = [.9, .6]; P.aE = [.6, .6]; P.lT = [1.0, .6]; P.lK = [1.7, 1.4]; break;
+      case 'brace': P.lean = .35; P.hip = LEG - 4; P.aU = [1.2, 1.0]; P.aE = [.9, .9]; P.lT = [.5, .15]; P.lK = [1.2, .9]; P.tilt = .15; break;
+      case 'hang': { const w = Math.sin(t * 2); P.lean = 0; P.aU = [3.0, 2.85]; P.aE = [.05, .05]; P.lT = [.15 + w * .1, -.1 + w * .1]; P.lK = [.3, .2]; P.hip = LEG; P.tilt = -.1; break; }
       case 'slip': P.lean = -.75; P.hip = LEG - 7; P.aU = [2.4 + Math.sin(t) * .3, 2.0 - Math.sin(t) * .3]; P.aE = [.3, .4]; P.lT = [1.35, 1.05]; P.lK = [.3, .7]; P.tilt = -.2; break;
       case 'roll': P.lean = 1.1; P.hip = LEG - 9; P.aU = [.8, .7]; P.aE = [2, 2]; P.lT = [1.5, 1.3]; P.lK = [2.4, 2.2]; P.tilt = .5; break;
       case 'jet': P.lean = .2; P.aU = [.55, -.5]; P.aE = [.25, .25]; P.lT = [.3 + Math.sin(t * 10) * .08, -.15]; P.lK = [.35, .15]; break;
@@ -637,6 +666,35 @@
   function seg(a, b) { cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); }
   // fill colour = opposite of the text; outline = the text colour, so he reads on any theme. Rivals are the reverse (solid, text-coloured).
   function stroke2(body, edge, w) { cx.save(); cx.strokeStyle = body; cx.lineWidth = w + .8; cx.stroke(); cx.restore(); }
+  function dressUp(hd, f, now) {      // what he wears for the season
+    const x = hd[0], y = hd[1], sw = Math.sin(now / 160);
+    cx.save(); cx.lineJoin = 'round'; cx.lineCap = 'round';
+    const tri = (pts, fill) => { cx.fillStyle = fill; cx.beginPath(); cx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) cx.lineTo(pts[i][0], pts[i][1]); cx.closePath(); cx.fill(); };
+    if (outfit === 'christmas') {
+      tri([[x - 8 * f, y - 5], [x + 8.5 * f, y - 5], [x - 7 * f, y - 22 + sw]], '#d62839');
+      cx.strokeStyle = '#fff'; cx.lineWidth = 3.2; cx.beginPath(); cx.moveTo(x - 8.6 * f, y - 5); cx.lineTo(x + 9 * f, y - 5); cx.stroke();
+      cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x - 7.5 * f, y - 22 + sw, 2.8, 0, 7); cx.fill();
+    } else if (outfit === 'newyear') {
+      tri([[x - 5 * f, y - 6.5], [x + 6 * f, y - 6.5], [x + .5 * f, y - 23]], '#f6c945');
+      cx.fillStyle = '#ff5c9a'; cx.beginPath(); cx.arc(x + .5 * f, y - 24, 2.4, 0, 7); cx.fill();
+      cx.strokeStyle = '#ff5c9a'; cx.lineWidth = 1.6; cx.beginPath(); cx.moveTo(x - 3 * f, y - 10); cx.lineTo(x + 3.5 * f, y - 14); cx.stroke();
+    } else if (outfit === 'valentine') {
+      const hy = y - 17 + sw * 1.2; cx.fillStyle = '#e8336d'; cx.beginPath(); cx.moveTo(x, hy + 5); cx.bezierCurveTo(x - 9, hy - 2, x - 3, hy - 8, x, hy - 2); cx.bezierCurveTo(x + 3, hy - 8, x + 9, hy - 2, x, hy + 5); cx.fill();
+    } else if (outfit === 'easter') {
+      for (const k of [-1, 1]) { const bx = x + k * 3.5 - 2 * f, tilt = k * .22 + sw * .05; cx.save(); cx.translate(bx, y - 7); cx.rotate(tilt); cx.fillStyle = '#f2f0ea'; cx.strokeStyle = '#444'; cx.lineWidth = 1.2; cx.beginPath(); cx.ellipse(0, -9, 3.2, 10, 0, 0, 7); cx.fill(); cx.stroke(); cx.fillStyle = '#f2a7c3'; cx.beginPath(); cx.ellipse(0, -9, 1.4, 7, 0, 0, 7); cx.fill(); cx.restore(); }
+    } else if (outfit === 'independence') {                      // green-white-green band and a little flag
+      cx.lineWidth = 3; cx.strokeStyle = '#0a9a4c'; cx.beginPath(); cx.moveTo(x - 7.4 * f, y - 2.5); cx.lineTo(x + 7.4 * f, y - 2.5); cx.stroke();
+      const px = x - 9 * f, py = y - 8; cx.strokeStyle = '#555'; cx.lineWidth = 1.4; cx.beginPath(); cx.moveTo(px, py + 8); cx.lineTo(px, py - 12); cx.stroke();
+      const fx0 = f > 0 ? px - 13 : px, fw = 13;
+      for (let i = 0; i < 3; i++) { cx.fillStyle = i === 1 ? '#fff' : '#0a9a4c'; cx.fillRect(fx0 + i * fw / 3, py - 12 + sw * .6, fw / 3 + .6, 8); }
+      cx.strokeStyle = '#333'; cx.lineWidth = .8; cx.strokeRect(fx0, py - 12 + sw * .6, fw, 8);
+    } else if (outfit === 'halloween') {
+      tri([[x - 9 * f, y - 5], [x + 9 * f, y - 5], [x - 1 * f, y - 25 + sw]], '#2a1a35');
+      cx.strokeStyle = '#2a1a35'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(x - 12 * f, y - 5); cx.lineTo(x + 12 * f, y - 5); cx.stroke();
+      cx.strokeStyle = '#ff8a2a'; cx.lineWidth = 2.2; cx.beginPath(); cx.moveTo(x - 6.5 * f, y - 8.5); cx.lineTo(x + 6 * f, y - 8.5); cx.stroke();
+    }
+    cx.restore();
+  }
   function drawFigure(o, foe, now) {
     const f = o.f, P = poseFor(o), body = opp, edge = opp, det = paper;
     const lie = o.anim === 'lie';
@@ -697,6 +755,7 @@
       cx.fillStyle = det; cx.strokeStyle = det; cx.beginPath(); cx.arc(hd[0] + 3.2 * f, hd[1] + .8, 1.15, 0, 7); cx.fill();
       cx.lineWidth = 1.8; cx.beginPath(); cx.moveTo(hd[0] + 1.2 * f, hd[1] - .9); cx.lineTo(hd[0] + 5.6 * f, hd[1] + .1); cx.stroke();
       cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(hd[0] - 3.5 * f, hd[1] + 2); cx.lineTo(hd[0] - 1 * f, hd[1] + 5.2); cx.stroke();
+      if (outfit) dressUp(hd, f, now);
       if (o.anim === 'sleep' || lie) { cx.fillStyle = body; cx.beginPath(); cx.arc(hd[0] + 3.2 * f, hd[1] + .8, 1.8, 0, 7); cx.fill(); cx.strokeStyle = det; cx.beginPath(); cx.moveTo(hd[0] + 1.5 * f, hd[1] + .8); cx.lineTo(hd[0] + 5 * f, hd[1] + .8); cx.stroke(); }
     }
     cx.restore();
@@ -800,7 +859,8 @@
       return 'rgb(' + (255 - r | 0) + ',' + (255 - g | 0) + ',' + (255 - b | 0) + ')';
     } catch (e) { return '#eee'; }
   }
-  function look() { const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim() || '#111'; paper = (cs.getPropertyValue('--paper') || '#eee').trim() || '#eee'; opp = ink; }   // same colour as the text: always readable on the paper (the old inverted colour vanished in black and white)
+  let outfit = '';
+  function look() { try { const c = JSON.parse(localStorage.getItem('clin.cfg') || '{}'); outfit = window.Season ? Season.resolve(c.season || 'auto') : ''; } catch (e) { outfit = ''; } const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim() || '#111'; paper = (cs.getPropertyValue('--paper') || '#eee').trim() || '#eee'; opp = ink; }   // same colour as the text: always readable on the paper (the old inverted colour vanished in black and white)
   function frame(now) {
     if (!running) return; requestAnimationFrame(frame);
     if (now - gate > 250) {            // cheap checks a few times a second
@@ -836,7 +896,7 @@
   // recompute scope the instant a screen opens/closes, instead of waiting up to 250ms for the next poll
   addEventListener('clin:layer', () => { gate = 0; platT = 0; });
 
-  window.Stick = {
+  window.Stick = { plats: () => plats,
     init(en) { enabled = en || enabled; size(); look(); if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } },
     enable() { gate = 0; },
     setProp(p) { prop = (p === 'gun' || p === 'knife') ? p : null; },
