@@ -679,6 +679,15 @@
   function lockMenuNew() { $('#sheet').innerHTML = `<div class="sh"><span class="ri" style="width:44px;height:44px">${ico('lock')}</span><div><b>New lock</b></div></div><button class="act" data-sa="lk-new-pattern"><span class="ic-wrap">${ico('lock')}</span>Use a pattern</button><button class="act" data-sa="lk-new-pin"><span class="ic-wrap">${ico('lock')}</span>Use a PIN</button>`; $('#sheet').dataset.p = ''; $('#scrim').classList.add('open'); $('#sheet').classList.add('open'); }
   function lockVerifyThen(title, fn) { const st = N.lockState(); lkOpen('verify', st.type, title, fn); }
 
+  /* while the Glance cover is up and a lock is set, nothing may open an app or notification without unlocking */
+  ['launch', 'openNotification'].forEach(k => {
+    const f = N[k]; if (typeof f !== 'function') return;
+    N[k] = function () {
+      if (!$('#glance').classList.contains('gone') && lockOn()) { if (!$('#lockscr').classList.contains('open')) lkOpen('unlock', N.lockState().type, 'Unlock', null); return; }
+      return f.apply(N, arguments);
+    };
+  });
+
   /* ================= recent apps ================= */
   const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   /* Dismissed packages stay gone until opened again. Android does not let third-party launchers remove tasks from system recents. */
@@ -1577,7 +1586,7 @@
     if (stack.length || $('#sheet').classList.contains('open')) { closeAll(); return; }
     const p = $('#pages'); if (p.scrollLeft > 4) p.scrollTo({ left: 0, behavior: 'smooth' });
   };
-  window.__screenOff = function () { if (cfg.glance) showGlance(); };
+  window.__screenOff = function () { if (cfg.glance || lockOn()) showGlance(); };
   function refreshAll() {
     loadState(); renderHome(); renderDock(); renderSummary(); renderGlance(); tickClock();
     if (stack.includes('panel')) { renderTiles(); renderNotifs(); setBright(S.bright.pct); }
