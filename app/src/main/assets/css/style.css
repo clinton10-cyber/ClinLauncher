@@ -533,3 +533,22 @@ body.kb #chat .scroll::after{display:none}
 .frag{position:fixed;z-index:80;background:var(--ink);pointer-events:none}
 @keyframes regen{0%{opacity:0;transform:scale(.3)}100%{opacity:1;transform:none}}
 .regen{animation:regen .5s steps(5) .14s both}
+
+/* seasons ---------------------------------------------------------------- */
+#garland{position:fixed;left:0;right:0;top:calc(var(--st,28px) - 4px);height:22px;z-index:11;pointer-events:none;color:var(--ink2);overflow:hidden}
+#garland svg{display:block}
+#garland .b{animation:gl 1.8s steps(2) infinite}
+#garland .b:nth-child(2n){animation-delay:.9s}
+#garland .b:nth-child(3n){animation-delay:.45s}
+@keyframes gl{0%{opacity:1}50%{opacity:.4}}
+body.noanim #garland .b{animation:none}
+html[data-season] #g-greet::after{content:var(--stag);display:block;margin-top:8px;color:var(--acc);font-family:var(--mono);font-size:.62rem;letter-spacing:.24em;text-transform:uppercase}
+html[data-season] .it.on .sw,html[data-season] .row.on .sw,html[data-season] .tile.on .sw{color:var(--acc)}
+html[data-season] .eyebrow{color:var(--acc)}
+html[data-season] .chip{border-color:var(--acc)}
+html[data-season] #csb .bat i{background:var(--acc)}
+html[data-season] .frag{background:var(--acc)}
+html[data-season] .lk-pat circle.n.on{fill:var(--acc);stroke:var(--acc)}
+html[data-season] .lk-pat .rope-b{stroke:var(--acc)}
+html[data-season] .pin-dots i.on{background:var(--acc)}
+html[data-season] .rc-card{box-shadow:6px 6px 0 var(--acc)}

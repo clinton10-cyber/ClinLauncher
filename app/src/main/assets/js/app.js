@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, kvol: 60, csb: true, grec: true, shade: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto', rcGone: {} };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, kb: true, kvol: 60, csb: true, grec: true, shade: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto', rcGone: {}, season: 'auto', sfx: true };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -198,14 +198,30 @@
     $('#csb-b').innerHTML = (b.charging ? '⚡' : '') + `<span class="bat"><i style="width:${lv}%"></i></span>${b.level >= 0 ? lv + '%' : ''}`;
   }
   const SBG = ['auto', 'white', 'black'];
-  const FXL = ['off', 'twinkle', 'rain', 'snow', 'fireflies', 'waves', 'comets'];
+  const FXL = ['off', 'twinkle', 'rain', 'snow', 'fireflies', 'waves', 'comets', 'confetti', 'hearts', 'petals'];
   const KV = [[0, 'OFF'], [25, 'LOW'], [60, 'MEDIUM'], [85, 'HIGH'], [100, 'MAX']];
   const kvolLbl = () => (KV.find(x => x[0] === cfg.kvol) || KV[2])[1];
   function kvolApply() { try { N.setPref('kbvol', String(cfg.kvol == null ? 60 : cfg.kvol)); } catch (e) {} }
   let IME = { enabled: false, active: false };
   function imeRead() { try { IME = JSON.parse(N.imeState()) || IME; } catch (e) {} }
   function imeLbl() { return IME.active ? 'ACTIVE' : IME.enabled ? 'SWITCH ›' : 'ENABLE ›'; }
-  function applyFx() { if (window.Bg) Bg.fx(FXL.includes(cfg.fx) ? cfg.fx : 'off'); }
+  /* seasonal feel: accent colours + garland + a matching falling effect (your own background animation wins) */
+  const SEAS = ['auto', 'off'].concat((window.Season ? Season.list.map(x => x[0]) : []));
+  function seasonLabel() {
+    const m = SEAS.includes(cfg.season) ? cfg.season : 'auto';
+    if (m === 'off') return 'OFF';
+    if (m === 'auto') { const k = window.Season ? Season.resolve('auto') : ''; return 'AUTO · ' + (k ? Season.nameOf(k).toUpperCase() : 'NONE'); }
+    return Season.nameOf(m).toUpperCase();
+  }
+  function applySeason() {
+    try { if (window.Season) Season.apply(cfg.season, cfg.sfx !== false, cfg.theme); } catch (e) {}
+    applyFx();
+  }
+  function applyFx() {
+    if (!window.Bg) return;
+    const sf = (window.Season && cfg.sfx !== false) ? Season.info() : null, mine = FXL.includes(cfg.fx) ? cfg.fx : 'off';
+    Bg.fx(mine === 'off' && sf ? sf.fx : mine, sf ? sf.pal : null);
+  }
   const SBH = [[14, 'Slim'], [16, 'Normal'], [22, 'Tall'], [30, 'Taller']];
   const sbhOf = () => (SBH.find(x => x[0] === cfg.sbh) || SBH[1]);
   function applySbh() {
@@ -951,6 +967,8 @@
       <div class="set"><button class="it" data-act="sbg"><span class="lt">Status bar background<small>Auto follows the theme, or force a solid white or black bar</small></span><span class="val">${(SBG.includes(cfg.sbg) ? cfg.sbg : 'auto').toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it" data-act="sbh"><span class="lt">Status bar height<small>Slim, normal, tall or taller</small></span><span class="val">${sbhOf()[1].toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it" data-act="fx"><span class="lt">Background animation<small>Twinkle, ink rain, snowfall, fireflies, waves or comets behind the home screen</small></span><span class="val">${((window.Bg && Bg.fxNames[FXL.includes(cfg.fx) ? cfg.fx : 'off']) || 'Off').toUpperCase()} ›</span></button></div>
+      <div class="set"><button class="it" data-act="season"><span class="lt">Season<small>Colours, string lights and falling effects for Christmas, New Year, Valentine’s, Easter, Independence Day and Halloween. Auto follows the date</small></span><span class="val">${seasonLabel()} ›</span></button>
+        <button class="it ${cfg.sfx !== false ? 'on' : ''}" data-set="sfx"><span class="lt">Season lights &amp; effects<small>The string of lights at the top and the matching animation. Colours stay on</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it" data-act="ime"><span class="lt">Use as phone keyboard<small>Make the e-ink keyboard your keyboard in every app</small></span><span class="val">${imeLbl()}</span></button></div>
       ${real ? (() => { let ti = { vox: false, engine: 'System voice' }; try { ti = N.ttsInfo(); } catch (e) {} const eng = VENG.includes(cfg.voiceEng) ? cfg.voiceEng : 'auto';
         return `<div class="hd"><h3 style="font-size:.74rem">Voice</h3></div><div class="set"><button class="it ${cfg.voice ? 'on' : ''}" data-set="voice"><span class="lt">AI speaks answers<small>Reads Clin-AI and Bumble replies aloud, fully on-device</small></span><span class="sw"></span></button>
@@ -991,7 +1009,7 @@
     const s = e.target.closest('[data-set]');
     if (s) {
       const k = s.dataset.set; buzz();
-      if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'grec') { try { N.setGestureRecents(!!cfg.grec); } catch (e) {} } if (k === 'shade') { try { N.setShadeBlock(!!cfg.shade); } catch (e) {} } if (k === 'voice') { applyVoice(); if (cfg.voice) speakOut('Voice is on.'); else { try { N.stopSpeak(); } catch (e) {} } } if (k === 'wpm') { try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} syncWallpaper(); } if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
+      if (k === 'theme') { cfg.theme = cfg.theme === 'night' ? 'paper' : 'night'; applyTheme(); } else { cfg[k] = !cfg[k]; if (k === 'anim') body.classList.toggle('noanim', !cfg.anim); if (k === 'f') loadWeather(); if (k === 'sfx') applySeason(); if (k === 'grec') { try { N.setGestureRecents(!!cfg.grec); } catch (e) {} } if (k === 'shade') { try { N.setShadeBlock(!!cfg.shade); } catch (e) {} } if (k === 'voice') { applyVoice(); if (cfg.voice) speakOut('Voice is on.'); else { try { N.stopSpeak(); } catch (e) {} } } if (k === 'wpm') { try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} syncWallpaper(); } if (k === 'csb') { body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); } }
       save(); s.classList.toggle('on', val(k)); return;
     }
     const u = e.target.closest('[data-unhide]'); if (u) { const up = u.dataset.unhide; pinGuard(() => { cfg.hidden = cfg.hidden.filter(p => p !== up); save(); renderProfile(); renderHome(); }); return; }
@@ -1474,6 +1492,7 @@
       case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;
       case 'kvol': { const i = KV.findIndex(x => x[0] === cfg.kvol); cfg.kvol = KV[(i + 1) % KV.length][0]; save(); kvolApply(); try { N.keyClick(0); } catch (e) {} renderProfile(); break; }
       case 'ime': { if (IME.enabled) N.imePick(); else N.imeEnable(); break; }
+      case 'season': { const i = SEAS.indexOf(SEAS.includes(cfg.season) ? cfg.season : 'auto'); cfg.season = SEAS[(i + 1) % SEAS.length]; save(); applySeason(); renderProfile(); toast(seasonLabel()); break; }
       case 'fx': { const i = FXL.indexOf(cfg.fx); cfg.fx = FXL[(i + 1) % FXL.length]; save(); applyFx(); renderProfile(); break; }
       case 'sbh': { const i = SBH.findIndex(x => x[0] === sbhOf()[0]); cfg.sbh = SBH[(i + 1) % SBH.length][0]; save(); applySbh(); renderProfile(); break; }
       case 'sbg': cfg.sbg = SBG[(SBG.indexOf(cfg.sbg) + 1) % SBG.length]; save(); applySbg(); renderProfile(); break;
@@ -1594,7 +1613,7 @@
     loadWeather();
   }
   window.__openRecents = function () { if (!$('#glance').classList.contains('gone')) return; closeAll(); setTimeout(() => open('recents'), 60); };
-  window.__resume = function () { refreshAll(); renderCsb(); };
+  window.__resume = function () { refreshAll(); renderCsb(); applySeason(); };
   let nt; window.__notifChanged = function () { clearTimeout(nt); nt = setTimeout(() => { S.notifs = vis(N.getNotifications()); S.access = N.hasNotifAccess(); S.badges = new Set(S.notifs.map(n => n.pkg)); renderHome(); renderDock(); renderSummary(); renderGlance(); if (stack.includes('panel')) renderNotifs(); }, 150); };
   let at; window.__appsChanged = function () { clearTimeout(at); at = setTimeout(() => { loadApps(); renderHome(); if (stack.includes('drawer')) drawList($('#d-q').value); }, 500); };
 
@@ -1602,6 +1621,7 @@
   function applyTheme() {
     document.documentElement.dataset.theme = cfg.theme; try { N.setNight(cfg.theme === 'night'); } catch (e) {}
     if (window.Bg) Bg.redraw();
+    applySeason();
     syncWallpaper();
   }
   /* phone wallpaper = a static copy of the launcher background (paper, doodles, ink globe) in the current theme */
