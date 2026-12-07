@@ -448,7 +448,8 @@
         if (S.job && S.job.kind === 'sprint') { S.job.t -= dt; S.x += S.vx * dt; S.anim = 'run'; S.ph += dt * 12; if (S.job.t <= 0 || S.x < 14 || S.x > W - 14) { S.job = null; S.vx = 0; } edge(); break; }
         if (S.job && S.job.kind === 'walk') {
           const j = S.job, d = j.x - S.x, step = j.sp * tire * dt;
-          if (Math.abs(d) <= Math.max(step, 2)) { S.x = j.x; S.job = null; S.vx = 0; if (j.then) j.then(); }
+          if (Math.abs(d) <= Math.max(step, 2)) { S.x = j.x; S.job = null; if (j.sp > 180 && Math.random() < .2) { slip(S.f, j.sp); break; } S.vx = 0; if (j.then) j.then(); }
+          else if (j.sp > 180 && Math.random() < dt * .06) { slip(Math.sign(d), j.sp); break; }
           else { S.f = Math.sign(d); S.x += S.f * step; S.vx = S.f * j.sp; S.anim = j.sp > 180 ? 'run' : 'walk'; S.ph += dt * (j.sp > 180 ? 13 : 8.5) * tire; }
           edge();
         } else if (!S.goal) idleAct(dt);
@@ -514,6 +515,23 @@
         S.x = clamp(S.x, 10, W - 10); S.y = clamp(S.y, 40, H);
         break;
       }
+      case 'slide': {          // slipped / tumbled: lying, skidding along the floor, bouncing off walls
+        const k = S.slide; k.t += dt; S.x += S.vx * dt;
+        if (S.on) S.y = S.on.t;
+        if (k.kind === 'slip' && k.t < .3) { S.anim = 'slip'; S.rot = -S.f * (k.t / .3) * 1.5708; S.ph += dt * 14; }
+        else {
+          S.anim = 'lie'; S.rot = (k.kind === 'slip' ? -1 : 1) * S.f * 1.5708;
+          const fr = Math.min(Math.abs(S.vx), 820 * dt); S.vx -= Math.sign(S.vx) * fr;
+          if (Math.abs(S.vx) > 40 && Math.random() < dt * 14) S.parts.push({ k: 'd', x: S.x - Math.sign(S.vx) * 16, y: S.y - 1, vx: rnd(-20, 20), vy: -rnd(10, 40), life: .35, t: 0, r: rnd(1.2, 2.4) });
+        }
+        if (S.x < 16 || S.x > W - 16) {                 // the wall stops him dead; hard hits bounce him back
+          const side = S.x < 16 ? -1 : 1; S.x = side < 0 ? 16 : W - 16;
+          if (Math.abs(S.vx) > 70) { S.vx = -S.vx * .42; puff(S.x, S.y - 8, 6, 90); buzz(30); } else S.vx = 0;
+        }
+        if (S.on && (S.x < S.on.l - 4 || S.x > S.on.r + 4)) { S.on = null; S.st = 'air'; S.t = 0; S.peak = S.y; S.spin = 0; break; }   // slid off the edge
+        if (Math.abs(S.vx) < 8) { S.vx = 0; k.rest = (k.rest || 0) + dt; if (k.rest > (k.wait || (k.wait = rnd(.7, 1.5)))) { S.rot = 0; S.st = 'stand'; S.on = platFor(S.x, S.y); S.idle = 0; S.next = .4; S.en = Math.max(0, S.en - 3); say(pick(['ow.', 'still good.', 'ok. ok.']), 900); } }
+        break;
+      }
       case 'roll': {
         S.anim = 'roll'; S.rot += S.f * 14 * dt; S.x += S.f * 130 * Math.max(0, 1 - S.t / .55) * dt;
         S.x = clamp(S.x, 10, W - 10); if (S.t > .55) { S.rot = 0; S.st = 'stand'; S.on = platFor(S.x, S.y); S.idle = 0; S.next = .5; }
@@ -536,8 +554,10 @@
         if (S.vy < 0) S.peak = S.y;
         // big fall braking with the jets
         if (S.vy > 1000) { S.vy = Math.max(S.vy - 5200 * dt, 900); S.parts.push({ k: 'f', x: S.x - S.f * 7, y: S.y - 19, vx: rnd(-30, 30), vy: 200, life: .25, t: 0, r: 3 }); S.anim = 'jet'; }
+        const hitW = S.x < 10 || S.x > W - 10;
         S.x = clamp(S.x, 10, W - 10);
         if (S.wallCd <= 0 && S.en > 3 && wallGrab(px)) break;
+        if (hitW && Math.abs(S.vx) > 150 && !S.wallFly) { S.vx = -S.vx * .5; S.spin = -Math.sign(S.vx) * 6; puff(S.x, S.y - 18, 5, 80); buzz(15); }
         if (S.vy >= 0) {
           let hit = null;
           for (const p of plats) { if (S.x < p.l - 3 || S.x > p.r + 3) continue; if (py <= p.t + 1 && S.y >= p.t) { if (!hit || p.t < hit.t) hit = p; } }
@@ -553,15 +573,24 @@
     E = E.filter(e => !e.gone);
     updPR(dt);
   }
+  function slip(dir, sp) {
+    S.st = 'slide'; S.slide = { t: 0, kind: 'slip' }; S.f = dir || S.f; S.vx = S.f * Math.max(170, sp * .9); S.job = null; S.t = 0;
+    say(pick(['whoa!', 'ahh!', 'oops']), 900); buzz(28); puff(S.x, S.y, 5, 70);
+  }
   function edge() { // walking off the end of a platform
     if (S.st !== 'stand' || !S.on) return;
     const p = S.on; if (S.x < p.l - 3 || S.x > p.r + 3) { S.on = null; S.st = 'air'; S.t = 0; S.peak = S.y; S.job = null; S.vx = S.f * 80; }
   }
   function land(p) {
-    const fall = S.y - S.peak, v = S.vy; S.y = p.t; S.on = p; S.vy = 0; S.spin = 0; S.flip = false; S.wallSteer = null; S.wallIntent = 0; S.wallFly = false; S.hops = 0;
+    const fall = S.y - S.peak, v = S.vy;
+    if (v > 700 && (S.bnc || 0) < 2) {            // bounce: each hop loses most of the energy
+      S.bnc = (S.bnc || 0) + 1; S.y = p.t - .5; S.vy = -v * .38; S.vx *= .8; S.spin = S.f * 5; puff(S.x, p.t, 6, 90); buzz(20); return;
+    }
+    S.bnc = 0; S.y = p.t; S.on = p; S.vy = 0; S.spin = 0; S.flip = false; S.wallSteer = null; S.wallIntent = 0; S.wallFly = false; S.hops = 0;
     puff(S.x, S.y, v > 600 ? 10 : 5, v > 600 ? 130 : 70);
     S.t = 0; S.rot = 0;
-    if (fall > 230 || v > 900) { S.st = 'roll'; S.vx = 0; S.hurt = 1; buzz(45); if (v > 1100) say(pick(['ow.', 'oof.', 'tch.']), 900); }
+    if (v > 1050 || fall > 380) { S.st = 'slide'; S.slide = { t: 0, kind: 'sprawl' }; S.f = S.vx >= 0 ? 1 : -1; S.vx = clamp(S.vx * 1.1, -260, 260); S.hurt = 1; buzz(60); say(pick(['ow.', 'oof.', 'tch.']), 900); }
+    else if (fall > 230 || v > 900) { S.st = 'roll'; S.vx = 0; S.hurt = 1; buzz(45); if (v > 1100) say(pick(['ow.', 'oof.', 'tch.']), 900); }
     else if (v > 560) { S.st = 'land'; S.vx = 0; buzz(22); }
     else { S.st = 'stand'; S.vx = 0; }
   }
@@ -577,6 +606,7 @@
       case 'rise': P.lean = .1; P.aU = [2.5, 2.2]; P.aE = [.3, .5]; P.lT = [.7, -.15]; P.lK = [1.2, .6]; break;
       case 'fall': P.lean = .0; P.aU = [1.5 + Math.sin(t * 14) * .3, -1.4 + Math.sin(t * 14 + 1) * .3]; P.aE = [.3, .3]; P.lT = [.35 + Math.sin(t * 12) * .2, -.3 - Math.sin(t * 12) * .2]; P.lK = [.4, .6]; break;
       case 'land': P.lean = .5; P.hip = LEG - 11; P.aU = [.9, .6]; P.aE = [.6, .6]; P.lT = [1.0, .6]; P.lK = [1.7, 1.4]; break;
+      case 'slip': P.lean = -.75; P.hip = LEG - 7; P.aU = [2.4 + Math.sin(t) * .3, 2.0 - Math.sin(t) * .3]; P.aE = [.3, .4]; P.lT = [1.35, 1.05]; P.lK = [.3, .7]; P.tilt = -.2; break;
       case 'roll': P.lean = 1.1; P.hip = LEG - 9; P.aU = [.8, .7]; P.aE = [2, 2]; P.lT = [1.5, 1.3]; P.lK = [2.4, 2.2]; P.tilt = .5; break;
       case 'jet': P.lean = .2; P.aU = [.55, -.5]; P.aE = [.25, .25]; P.lT = [.3 + Math.sin(t * 10) * .08, -.15]; P.lK = [.35, .15]; break;
       case 'wall': P.lean = .28; P.aU = [2.7, 2.45]; P.aE = [.25, .25]; P.lT = [.95, .5]; P.lK = [1.35, .9]; P.hip = LEG - 3; break;
@@ -594,6 +624,13 @@
     }
     if (o.swing && !o.swing.star) { const k = clamp(o.swing.t / o.swing.dur, 0, 1); P.aU[0] = 2.9 - 2.4 * k; P.aE[0] = .25; P.lean = Math.max(P.lean, .08 + .3 * k); }
     else if (o.swing && o.swing.star) { const k = clamp(o.swing.t / .17, 0, 1); P.aU[0] = 2.6 - 1.1 * k; P.aE[0] = .2; }
+    if (a === 'lie') {                 // lying against a wall: the end that meets it folds up
+      const hs = Math.sign(o.rot) || 1, hx = o.x + hs * 30, fx = o.x - hs * 30;
+      const ov = x => Math.max(0, Math.min(1, ((8 - x) > 0 ? 8 - x : x - (W - 8)) / 24));
+      const bh = ov(hx), bf = ov(fx);
+      if (bh > 0) { P.lean = -1.25 * bh; P.tilt = -.4 * bh; P.aU = [.9 * bh + .55, -.35]; P.aE = [1.2 * bh + .5, .4]; }
+      if (bf > 0) { P.lT = [-.95 * bf + .12, -.7 * bf - .14]; P.lK = [1.5 * bf + .15, 1.2 * bf + .25]; }
+    }
     if (o.hurt > 0 && a === 'idle') P.lean += .1;
     return P;
   }
