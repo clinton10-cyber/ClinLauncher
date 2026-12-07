@@ -3,8 +3,8 @@
 (function () {
   const SEASONS = {
     christmas:   { name: 'Christmas',    tag: 'Merry Christmas',        fx: 'snow',     shape: 'bulb',
-      light: { acc: '#b3202a', acc2: '#1f7a3d', pal: ['#6b8fb5', '#1f7a3d', '#b3202a'] },
-      night: { acc: '#ec5d65', acc2: '#52bb77', pal: ['#ebe8de', '#9cc4ff', '#ec5d65'] } },
+      light: { acc: '#b3202a', acc2: '#1f7a3d', pal: ['#6b8fb5', '#1f7a3d', '#b3202a'], lights: ['#d32f2f', '#2e9e50', '#e8b520', '#3f7fd6'] },
+      night: { acc: '#ec5d65', acc2: '#52bb77', pal: ['#ebe8de', '#9cc4ff', '#ec5d65'], lights: ['#ff5a5f', '#52d17c', '#ffd23f', '#6fa8ff'] } },
     newyear:     { name: 'New Year',     tag: 'Happy New Year',         fx: 'confetti', shape: 'bulb',
       light: { acc: '#a87806', acc2: '#5b3fd1', pal: ['#c9971a', '#5b3fd1', '#138a8a', '#d1407a'] },
       night: { acc: '#f0c64a', acc2: '#a08aff', pal: ['#f0c64a', '#a08aff', '#4fd0d0', '#ff7aae'] } },
@@ -48,16 +48,16 @@
   function build(key, on) {
     if (!garlandEl) { garlandEl = document.createElement('div'); garlandEl.id = 'garland'; garlandEl.setAttribute('aria-hidden', 'true'); document.body.appendChild(garlandEl); }
     if (!on || !key) { garlandEl.innerHTML = ''; return; }
-    const S = SEASONS[key], pal = cur.pal, W = Math.max(320, window.innerWidth), seg = 58, n = Math.ceil(W / seg);
+    const S = SEASONS[key], pal = cur.lights, W = Math.max(320, window.innerWidth), seg = 58, n = Math.ceil(W / seg);
     let wire = '', items = '';
     for (let i = 0; i < n; i++) {
       const x0 = i * seg, x1 = x0 + seg, xm = x0 + seg / 2, c = pal[i % pal.length];
       wire += `M${x0},3 Q${xm},13 ${x1},3 `;
       if (S.shape === 'heart') items += `<path class="b" fill="${c}" d="M${xm},9 c0,-2.6 -4.2,-2.6 -4.2,.2 c0,2.6 4.2,5 4.2,6.6 c0,-1.6 4.2,-4 4.2,-6.6 c0,-2.8 -4.2,-2.8 -4.2,-.2z"/>`;
       else if (S.shape === 'egg') items += `<g class="b"><ellipse cx="${xm}" cy="12.4" rx="3.5" ry="4.6" fill="${c}"/><path d="M${xm - 3.4},12.4 h6.8" stroke="${pal[(i + 2) % pal.length]}" stroke-width="1.3" fill="none"/></g>`;
-      else items += `<g class="b"><path d="M${xm},8 v2" stroke="currentColor" stroke-width="1" fill="none"/><circle cx="${xm}" cy="12.8" r="3.3" fill="${c}"/></g>`;
+      else items += `<g class="b"><path d="M${xm},8 v2" stroke="currentColor" stroke-width="1" fill="none"/><circle cx="${xm}" cy="13" r="4" fill="${c}"/></g>`;
     }
-    garlandEl.innerHTML = `<svg width="${W}" height="22" viewBox="0 0 ${W} 22"><path d="${wire}" fill="none" stroke="currentColor" stroke-width="1" opacity=".55"/>${items}</svg>`;
+    garlandEl.innerHTML = `<svg width="${W}" height="22" viewBox="0 0 ${W} 22"><path d="${wire}" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".8"/>${items}</svg>`;
   }
 
   /* setting: 'auto' | 'off' | a season key.  decorate: garland + falling effect.  theme: 'paper' | 'night' */
@@ -68,7 +68,7 @@
     root.dataset.season = key; root.style.setProperty('--acc', col.acc); root.style.setProperty('--acc2', col.acc2);
     let tag = S.tag; if (key === 'newyear') { const d = new Date(); tag += ' ' + (d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear()); }
     root.style.setProperty('--stag', JSON.stringify(tag));
-    cur = { key, name: S.name, tag, fx: S.fx, pal: col.pal };
+    cur = { key, name: S.name, tag, fx: S.fx, pal: col.pal, lights: col.lights || col.pal };
     if (key !== lastKey || !!decorate !== lastOn || (night ? 'n' : 'p') !== lastTheme || !garlandEl || !garlandEl.firstChild) build(key, !!decorate);
     lastKey = key; lastOn = !!decorate; lastTheme = night ? 'n' : 'p';
     return cur;

@@ -220,7 +220,7 @@
   function applyFx() {
     if (!window.Bg) return;
     const sf = (window.Season && cfg.sfx !== false) ? Season.info() : null, mine = FXL.includes(cfg.fx) ? cfg.fx : 'off';
-    Bg.fx(mine === 'off' && sf ? sf.fx : mine, sf ? sf.pal : null);
+    Bg.fx((mine === 'off' || !cfg.fxChosen) && sf ? sf.fx : mine, sf ? sf.pal : null);
   }
   const SBH = [[14, 'Slim'], [16, 'Normal'], [22, 'Tall'], [30, 'Taller']];
   const sbhOf = () => (SBH.find(x => x[0] === cfg.sbh) || SBH[1]);
@@ -1493,7 +1493,7 @@
       case 'kvol': { const i = KV.findIndex(x => x[0] === cfg.kvol); cfg.kvol = KV[(i + 1) % KV.length][0]; save(); kvolApply(); try { N.keyClick(0); } catch (e) {} renderProfile(); break; }
       case 'ime': { if (IME.enabled) N.imePick(); else N.imeEnable(); break; }
       case 'season': { const i = SEAS.indexOf(SEAS.includes(cfg.season) ? cfg.season : 'auto'); cfg.season = SEAS[(i + 1) % SEAS.length]; save(); applySeason(); renderProfile(); toast(seasonLabel()); break; }
-      case 'fx': { const i = FXL.indexOf(cfg.fx); cfg.fx = FXL[(i + 1) % FXL.length]; save(); applyFx(); renderProfile(); break; }
+      case 'fx': { const i = FXL.indexOf(cfg.fx); cfg.fx = FXL[(i + 1) % FXL.length]; cfg.fxChosen = true; save(); applyFx(); renderProfile(); break; }
       case 'sbh': { const i = SBH.findIndex(x => x[0] === sbhOf()[0]); cfg.sbh = SBH[(i + 1) % SBH.length][0]; save(); applySbh(); renderProfile(); break; }
       case 'sbg': cfg.sbg = SBG[(SBG.indexOf(cfg.sbg) + 1) % SBG.length]; save(); applySbg(); renderProfile(); break;
       case 'a11y': N.openSystem('a11y'); toast('Find ClinLauncher under Downloaded or Installed apps and switch it on'); break;
