@@ -1,31 +1,44 @@
-/* Stickman · lives on the home and lock (glance) screens.
+/* Stickman · a ninja that lives on the home + lock (glance) screens.
  * Every text line and icon is solid ground for him. Tap anywhere and he goes there by any means:
- * walk, run, jump, climb a wall, shout for a ladder, or strap on the jetpack. Idle, he does his own thing.
+ * walk, run, jump, wall-jump, climb, shout for a ladder, or strap on the jetpack.
+ * Rival stickmen keep showing up with unpredictable moves (dashes, vanishes, shuriken, leaps) and he hunts them down.
+ * Fighting wears him out: at zero energy he collapses and lies at the bottom of the screen until he recovers.
+ * Drawn in the OPPOSITE colour of the text and layered BEHIND the text. The phone buzzes on his big moments.
  */
 (() => {
   'use strict';
   const cv = document.createElement('canvas'); cv.id = 'stick'; document.body.appendChild(cv);
   const cx = cv.getContext('2d');
   const $ = s => document.querySelector(s);
-  let W = 0, H = 0, dpr = 1, plats = [], ground = 0, ink = '#111', paper = '#eee', enabled = () => true;
-  let scope = '', running = false, last = 0, acc = 0, platT = 0, gate = 0, shown = false;
+  let W = 0, H = 0, dpr = 1, plats = [], ground = 0, ink = '#111', paper = '#eee', opp = '#eee', enabled = () => true;
+  let scope = '', running = false, last = 0, acc = 0, platT = 0, gate = 0, behind = false;
   const GR = 2300, LEG = 25;
   // every launcher-owned screen he's allowed to roam: scope name -> its root element
   const STAGE = { home: '#home', drawer: '#drawer', recents: '#recents', chat: '#chat', ink: '#ink', iconlist: '#iconlist', lockscr: '#lockscr', glance: '#glance' };
   let prop = null; // null | 'gun' | 'knife' — cosmetic only, set via Stick.setProp()
+  let buzzOn = true, lastBuzz = 0;
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const sgn = v => v < 0 ? -1 : 1;
 
-  /* ---------------- the stickman ---------------- */
+  /* ---------------- the ninja ---------------- */
   const S = {
     x: 0, y: 0, vx: 0, vy: 0, f: 1, st: 'air', t: 0, ph: 0, on: null, goal: null, job: null, ladder: null,
-    parts: [], say: null, rot: 0, spin: 0, idle: 0, lazy: 0, anim: 'idle', peak: 0, mark: null, cl: null, jt: null, act: null, stuck: 0, hurt: 0
+    parts: [], say: null, rot: 0, spin: 0, idle: 0, lazy: 0, anim: 'idle', peak: 0, mark: null, cl: null, jt: null, act: null, stuck: 0, hurt: 0,
+    en: 100, swing: null, atkCd: 0, dodgeCd: 0, wall: null, wallCd: 0, wallT: 0, wallSteer: null, wallIntent: 0, hops: 0,
+    shake: 0, huntT: 0, tapHold: 0, kills: 0, lying: false, tiredGo: false, tgt: null, next: 1
   };
+  let E = [], PR = [], foeT = 4, fid = 0;   // rival stickmen, flying shuriken
   window.__stick = S;
 
   function say(txt, ms) { S.say = { txt, until: performance.now() + (ms || 1300) }; }
   function puff(x, y, n, spd, up) { for (let i = 0; i < n; i++) S.parts.push({ k: 'd', x, y, vx: rnd(-spd, spd), vy: -rnd(0, up || spd * .6), life: rnd(.3, .6), t: 0, r: rnd(1.5, 3.2) }); }
+  // phone vibration (real motor through the native bridge; browser fallback for desktop preview)
+  function buzz(ms) {
+    const n = performance.now(); if (!buzzOn || !scope || n - lastBuzz < 45) return; lastBuzz = n;
+    try { if (window.Native && Native.vibe) Native.vibe(ms | 0); else if (navigator.vibrate) navigator.vibrate(ms | 0); } catch (e) {}
+  }
 
   /* ---------------- the world: solid text + icons ---------------- */
   function visible(el) {
@@ -77,6 +90,22 @@
     return best;
   };
 
+  /* ---------------- layering: opposite colour, BEHIND the text ---------------- */
+  // The canvas sits just under the screen he's on. That screen's own paper background goes see-through and the
+  // canvas paints the paper itself, so every letter and icon is drawn over him.
+  function layer() {
+    document.querySelectorAll('[data-stickunder]').forEach(e => e.removeAttribute('data-stickunder'));
+    behind = false; cv.style.zIndex = '';
+    const root = scope && $(STAGE[scope]); if (!root) return;
+    let z = 0;
+    for (let el = root; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      const v = parseInt(getComputedStyle(el).zIndex, 10); if (!isNaN(v)) z = v;
+      if (scope !== 'home') el.setAttribute('data-stickunder', '');
+    }
+    cv.style.zIndex = String(Math.max(2, (z || 5) - 1));
+    behind = scope !== 'home';   // home is already see-through to the wallpaper layers below
+  }
+
   /* ---------------- goals & the brain ---------------- */
   function setGoal(px, py, src) {
     // inside / on a solid thing -> stand on top of it; in open air -> fly there
@@ -88,19 +117,57 @@
       if (fl && fl.t - py < 70) S.goal = { x: px, y: fl.t, air: false, src };
       else S.goal = { x: px, y: py + 28, air: true, src };
     }
-    S.mark = { x: px, y: py, t: 0 }; S.job = null; S.idle = 0; S.lazy = 0; S.stuck = 0; S.goalT = 0;
+    if (src !== 'hunt') { S.mark = { x: px, y: py, t: 0 }; S.idle = 0; S.lazy = 0; S.stuck = 0; }
+    S.job = null; S.goalT = 0;
     if (S.st === 'stand' || S.st === 'act') { S.st = 'stand'; S.act = null; }
   }
 
-  function jumpTo(vx, vy) { S.vx = vx; S.vy = vy; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; puff(S.x, S.y, 4, 60); }
+  function jumpTo(vx, vy) { S.vx = clamp(vx, -330, 330); S.vy = vy; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.en -= 1.5; puff(S.x, S.y, 4, 60); buzz(10); }
   const jumpV = h => -Math.sqrt(2 * GR * (h + 26));
-  function startJet(x, y, plat) { S.st = 'jet'; S.jt = { x, y, plat, t: 0, hover: 0 }; S.on = null; S.t = 0; say('JETS!', 900); }
+  function startJet(x, y, plat) { S.st = 'jet'; S.jt = { x, y, plat, t: 0, hover: 0 }; S.on = null; S.t = 0; say('JETS!', 900); buzz(30); }
   function callLadder(x, tp) {
     S.st = 'call'; S.t = 0; S.f = x >= S.x ? 1 : -1; say('LADDER!', 1100);
     S.ladder = { x, top: tp.t, bot: S.y, p: 0, st: 'drop', tp };
     S.cl = { kind: 'ladder', x, y1: tp.t, tp };
   }
   function wallClimb(x, side, tp) { S.st = 'climb'; S.t = 0; S.f = side; S.cl = { kind: 'wall', x, y1: tp.t, tp, side }; S.vx = S.vy = 0; S.x = x; }
+
+  /* ---- wall cling + wall jumps (screen edges), free-climb up the sides of tall things ---- */
+  function wallGrab(px) {
+    let w = null;
+    if (S.x <= 11 && S.vx <= 0 && S.y > 70 && S.y < ground - 10) w = { x: 9, side: -1 };
+    else if (S.x >= W - 11 && S.vx >= 0 && S.y > 70 && S.y < ground - 10) w = { x: W - 9, side: 1 };
+    if (w) {
+      S.st = 'wall'; S.wall = w; S.x = w.x; S.vx = S.vy = 0; S.t = 0; S.f = w.side; S.rot = 0; S.spin = 0; S.flip = false; S.wallIntent = 0; S.wallFly = false;
+      S.wallT = rnd(.08, .22); S.on = null; puff(w.x, S.y - 10, 4, 60); buzz(14); return true;
+    }
+    // sides of tall boxes (icons, cards): grab and shimmy up when he's heading higher
+    for (const p of plats) {
+      if (p.k === 'g' || p.b - p.t < 34 || S.y < p.t + 12 || S.y > p.b - 6) continue;
+      const side = px <= p.l && S.x >= p.l - 1 ? 1 : px >= p.r && S.x <= p.r + 1 ? -1 : 0;
+      if (!side) continue;
+      if (!(S.goal && S.goal.y < S.y - 20) && Math.random() > .3) continue;
+      S.x = side > 0 ? p.l - 4 : p.r + 4; wallClimb(S.x, side, p); puff(S.x, S.y - 10, 3, 50); buzz(12); return true;
+    }
+    return false;
+  }
+  function wallKick(w, hop) {
+    S.st = 'air'; S.t = 0; S.wall = null; S.on = null; S.peak = S.y; S.hops++; S.en -= 1; S.spin = 0;
+    puff(w.x, S.y - 10, 5, 80); buzz(18);
+    if (hop) {   // dramatic: backflip clean across the screen and stick the OPPOSITE wall, higher up
+      const g = S.goal, ox = w.side < 0 ? W - 9 : 9, T = Math.abs(ox - S.x) / 430;
+      const gain = Math.min(g ? clamp(S.y - g.y + 20, 110, 280) : 210, Math.max(0, S.y - 110));
+      S.f = -w.side; S.vx = -w.side * 430; S.vy = -(gain / T + .5 * GR * T); S.wallSteer = null; S.wallFly = true; S.wallCd = .15;
+      S.spin = S.f * Math.PI * 2 / T; S.flip = true; puff(w.x, S.y - 10, 8, 120); buzz(32);
+    }
+    else {
+      const g = S.goal, up = g ? S.y - g.y : 0;
+      S.f = -w.side; S.wallSteer = null; S.wallFly = false; S.wallCd = .25;
+      S.vx = -w.side * (g ? 260 + clamp(Math.abs(g.x - S.x) * .3, 0, 110) : 230);
+      S.vy = jumpV(Math.max(0, up));
+      if (Math.random() < .5) { S.spin = -w.side * 12; S.flip = true; }
+    }
+  }
 
   function think() { // grounded, nothing to do right now -> decide how to progress toward the goal
     const g = S.goal; if (!g) return;
@@ -109,7 +176,7 @@
     const tp = platFor(g.x, g.y);
     if (!tp) { S.goal = null; return; }
     const dy = S.y - g.y;                              // + = goal is higher
-    const run = Math.abs(dx) > 220 || g.src === 'tap' && Math.abs(dx) > 120;
+    const run = Math.abs(dx) > 220 || (g.src === 'tap' || g.src === 'hunt') && Math.abs(dx) > 120;
     const sp = run ? 250 : 105;
     const onSame = cur === tp || (cur && Math.abs(cur.t - tp.t) < 4 && g.x >= cur.l - 3 && g.x <= cur.r + 3);
     S.stuck += 1;
@@ -128,12 +195,19 @@
         else { const x = dir > 0 ? cur.r - 4 : cur.l + 4; S.job = { kind: 'walk', x: x - dir * (gap > 60 ? 40 : 6), sp: 260, then: () => { S.f = dir; jumpTo(dir * clamp(gap * 2.2 + 120, 150, 330), jumpV(dy)); } }; }
         return;
       }
+      // ninja way up: run at the screen edge, wall-jump up it, leap off at the top
+      const eside = S.x < W / 2 ? -1 : 1, eDist = eside < 0 ? S.x : W - S.x;
+      if (dy > 100 && dy <= 800 && eDist < 200 && Math.random() < .75) {
+        const wx = clamp(eside < 0 ? 12 : W - 12, cur.l + 3, cur.r - 3);
+        S.hops = 0;
+        S.job = { kind: 'walk', x: wx, sp: 250, then: () => { S.f = eside; S.wallIntent = eside; jumpTo(eside * 300, jumpV(10)); } }; return;
+      }
       if (dy <= 360 && overlap > 22) {                   // call a ladder (or free-climb the short ones)
         const x = clamp(g.x, overlapL + 10, overlapR - 10);
         S.job = { kind: 'walk', x, sp: 150, then: () => callLadder(x, tp) }; return;
       }
       if (dy <= 260 && gap <= 40 && cur.k !== 'x') {     // free-climb the side of the thing
-        const x = dir > 0 ? cur.r - 3 : cur.l + 3; const side = dir;
+        const side = dir;
         if (gap < 40) { S.job = { kind: 'walk', x: dir > 0 ? Math.min(cur.r - 3, tp.l - 5) : Math.max(cur.l + 3, tp.r + 5), sp: 150, then: () => wallClimb(S.x, side, tp) }; return; }
       }
       startJet(g.x, g.y - 16, tp); return;
@@ -151,6 +225,7 @@
   }
   function arrive() {
     const g = S.goal; S.goal = null; S.job = null; S.stuck = 0;
+    if (g && g.src === 'tired') { faint(); return; }
     if (g && g.src === 'tap') { const r = Math.random(); S.st = 'act'; S.t = 0; S.act = r < .4 ? 'point' : r < .7 ? 'flex' : 'wave'; S.actT = rnd(1.2, 2); if (S.mark) S.f = S.mark.x >= S.x ? 1 : -1; if (r < .3) say(pick(['here.', 'got it.', 'easy.', 'made it'])); }
   }
 
@@ -164,31 +239,220 @@
       if (q) S.goal = { x: rnd(q.l + 4, q.r - 4), y: q.t, air: false, src: 'wander' };
       else S.goal = { x: rnd(30, W - 30), y: ground, air: false, src: 'wander' };
       S.stuck = 0; S.goalT = 0;
-    } else if (r < .62) { S.st = 'act'; S.act = 'wave'; S.actT = 1.6; S.t = 0; }
-    else if (r < .72) { S.st = 'act'; S.act = 'dance'; S.actT = rnd(2, 3.5); S.t = 0; }
-    else if (r < .82) { S.st = 'act'; S.act = 'sit'; S.actT = rnd(3, 6); S.t = 0; }
-    else if (r < .92) { S.spin = S.f * 12; jumpTo(S.f * 40, jumpV(70)); S.flip = true; }
+    } else if (r < .60) { S.st = 'act'; S.act = 'wave'; S.actT = 1.6; S.t = 0; }
+    else if (r < .68) { S.st = 'act'; S.act = 'dance'; S.actT = rnd(2, 3.5); S.t = 0; }
+    else if (r < .76) { S.st = 'act'; S.act = 'sit'; S.actT = rnd(3, 6); S.t = 0; }
+    else if (r < .86) { S.spin = S.f * 12; jumpTo(S.f * 40, jumpV(70)); S.flip = true; }
+    else if (r < .93) { startSwing(); }                  // kata
     else if (r < .96) { S.st = 'act'; S.act = 'flex'; S.actT = 1.6; S.t = 0; say(pick(['rugged.', 'hmph.', 'still here.'])); }
     else { S.f = -S.f; S.vx = S.f * 260; S.job = { kind: 'sprint', t: 1.1 }; }
   }
 
+  /* ---------------- energy, tiredness, collapse ---------------- */
+  function faint() {
+    S.st = 'faint'; S.t = 0; S.goal = null; S.job = null; S.on = null; S.swing = null; S.cl = null; S.jt = null; S.wall = null; S.wallSteer = null; S.wallIntent = 0; S.wallFly = false;
+    S.lying = false; S.vx = 0; S.vy = Math.max(0, S.vy); S.rot = 0; S.act = null; S.en = Math.max(0, S.en);
+    say('...', 1100); buzz(110);
+  }
+  function getUp() {
+    S.st = 'act'; S.act = 'flex'; S.actT = 1.1; S.t = 0; S.rot = 0; S.lying = false; S.tiredGo = false; S.en = Math.max(S.en, 45);
+    S.on = platFor(S.x, S.y); S.next = 1; say(pick(['ok.', 'again.', 'round two.']), 1000); buzz(35);
+  }
+  function energy(dt) {
+    let d = 0;
+    switch (S.st) {
+      case 'stand': d = S.anim === 'run' ? -6 : S.anim === 'walk' ? -1.2 : 3; break;
+      case 'act': d = (S.act === 'sit' || S.act === 'sleep') ? 10 : 2.5; break;
+      case 'jet': d = -9; break; case 'climb': d = -5; break; case 'wall': d = -3; break;
+      case 'faint': return;
+    }
+    S.en = clamp(S.en + d * dt, 0, 100);
+    if (S.en <= 0) { faint(); return; }
+    if (S.en > 45) S.tiredGo = false;
+    if (S.en < 16 && !S.tiredGo && (S.st === 'stand' || S.st === 'act')) { S.tiredGo = true; setGoal(rnd(40, W - 40), ground - 1, 'tired'); say('so tired...', 1200); }
+  }
+
+  /* ---------------- rivals ---------------- */
+  function mkFoe(x, y) {
+    return { id: ++fid, x, y, vx: 0, vy: 0, f: x < W / 2 ? 1 : -1, st: 'air', t: 0, ph: rnd(0, 6), on: null, anim: 'idle', rot: 0, spin: 0, hp: Math.random() < .3 ? 3 : 2, hurt: 0,
+      aiT: rnd(.4, 1), atkCd: rnd(.8, 1.6), swing: null, mv: null, taunt: null, say: null, peak: y, dt: 0 };
+  }
+  function spawnFoe() {
+    if (E.filter(e => e.st !== 'dead').length >= (Math.random() < .2 ? 3 : 2)) return;
+    const sky = Math.random() < .55, side = Math.random() < .5 ? -1 : 1;
+    const e = sky ? mkFoe(rnd(40, W - 40), -30) : mkFoe(side < 0 ? 14 : W - 14, ground);
+    if (sky) e.vy = 220;
+    else { e.st = 'stand'; e.on = plats.find(p => p.k === 'g') || null; e.f = -side; puff(e.x, e.y - 18, 9, 110); }
+    if (Math.random() < .5) e.say = { txt: pick(['hah', 'ninja?', 'boo.', 'mine now', 'hey']), until: performance.now() + 1000 };
+    E.push(e);
+  }
+  function foeHop(e, vx, h) { e.vx = clamp(vx, -300, 300); e.vy = jumpV(h); e.st = 'air'; e.on = null; e.peak = e.y; puff(e.x, e.y, 3, 50); }
+  function ring(x, y, g, life) { S.parts.push({ k: 'r', x, y, vx: 0, vy: 0, life: life || .45, t: 0, r: 5, g: g || 90 }); }
+  // dramatic teleport: smoke ring, fade out, gone for a beat, then a light streak and a shockwave as he lands — often right behind the ninja, blade already swinging
+  function foeVanish(e) {
+    const c = plats.filter(p => p.k !== 'g' && p.t > 60 && p.t < H - 20 && p.r - p.l > 30);
+    const near = c.filter(p => Math.abs(p.t - S.y) < 260);
+    const p = near.length && Math.random() < .7 ? pick(near) : c.length ? pick(c) : null;
+    const v = { t: 0, amb: S.st !== 'faint' && Math.random() < .5, x: p ? rnd(p.l + 6, p.r - 6) : rnd(30, W - 30), y: p ? p.t : ground };
+    e.vn = v; e.mv = null; e.swing = null; e.taunt = null;
+    ring(e.x, e.y - 20, 110, .5); puff(e.x, e.y - 20, 12, 130); buzz(18);
+  }
+  function foeReappear(e) {
+    const v = e.vn; let x = v.x, y = v.y;
+    if (v.amb && (S.st === 'stand' || S.st === 'act' || S.st === 'land')) { x = clamp(S.x - S.f * 34, 14, W - 14); y = S.y; }   // ambush from behind
+    e.x = x; e.y = y; e.vx = e.vy = 0; e.st = 'stand'; e.vn = null; e.mv = null;
+    e.on = under(x, y - 6, 16);
+    ring(x, y - 20, 140, .45); puff(x, y - 10, 10, 150, 240);
+    S.parts.push({ k: 'l', x, y: y - 90, vx: 0, vy: 0, life: .3, t: 0, h: 90 });
+    buzz(28);
+    if (v.amb && S.st !== 'faint') { e.f = sgn(S.x - x); e.swing = { t: 0, dur: .3, hit: false }; e.atkCd = 1.5; e.say = { txt: 'behind you', until: performance.now() + 800 }; }
+  }
+  function foeClimb(e) {
+    const c = plats.filter(p => p.k !== 'g' && p.t < e.y - 20 && p.t > e.y - 140 && Math.abs((p.l + p.r) / 2 - e.x) < 150 && p.r - p.l > 20);
+    if (!c.length) { foeHop(e, rnd(-60, 60), 80); return; }
+    const p = pick(c), cxm = clamp(e.x, p.l + 6, p.r - 6); foeHop(e, (cxm - e.x) / .55, e.y - p.t + 8); e.f = sgn(cxm - e.x);
+  }
+  function foeStar(e) {
+    e.f = sgn(S.x - e.x); e.mv = null; e.swing = { t: 0, dur: .34, hit: false, star: true };
+  }
+  function foeDecide(e) {
+    e.aiT = rnd(.3, 1.0);
+    if (S.st === 'faint') {                                    // taunt the fallen
+      if (Math.random() < .5) e.taunt = { a: pick(['flex', 'dance', 'wave']), t: rnd(1, 2) }; else e.mv = { dir: pick([-1, 1]), sp: 70, t: rnd(.4, 1) };
+      return;
+    }
+    const dx = S.x - e.x, ad = Math.abs(dx), dir = sgn(dx), dy = S.y - e.y, r = Math.random();
+    if (ad < 64 && Math.abs(dy) < 40) {                        // in each other's face: anything goes
+      if (r < .22) e.mv = { dir: -dir, sp: 380, t: .26 };      // dash back
+      else if (r < .42) { foeHop(e, dir * 170, 70); e.spin = dir * 12; }   // leap over him
+      else if (r < .56) foeVanish(e);
+      else if (r < .78) e.mv = { dir, sp: 430, t: .18 };       // lunge
+      return;
+    }
+    if (dy < -40 && r < .5) { foeClimb(e); return; }           // he's above: get up there
+    if (r < .22) e.mv = { dir, sp: rnd(90, 150), t: rnd(.5, 1.2) };
+    else if (r < .34) e.mv = { dir, sp: 390, t: .3 };
+    else if (r < .44) e.mv = { dir: -dir, sp: rnd(90, 160), t: rnd(.4, .9) };
+    else if (r < .56) foeHop(e, rnd(-1, 1) * 200, rnd(40, 110));
+    else if (r < .66) foeVanish(e);
+    else if (r < .82 && ad > 80) foeStar(e);
+    else e.mv = { dir: pick([-1, 1]), sp: 100, t: rnd(.3, .8) };
+  }
+  function foeUpdate(e, dt) {
+    e.t += dt; e.ph += dt; if (e.hurt > 0) e.hurt -= dt; e.atkCd -= dt;
+    if (e.vn) { e.vn.t += dt; if (e.vn.t >= .6) foeReappear(e); return; }
+    if (e.st === 'dead') { e.dt += dt; e.anim = 'lie'; e.rot = e.f * 1.5708 * Math.min(1, e.dt / .22); if (e.dt > 1.4) e.gone = true; return; }
+    if (e.swing) {
+      const w = e.swing; w.t += dt;
+      if (w.star) { if (!w.hit && w.t > .17) { w.hit = true; const ax = S.x - e.x, ay = (S.y - 24) - (e.y - 24), d = Math.hypot(ax, ay) || 1; PR.push({ x: e.x + e.f * 10, y: e.y - 24, vx: ax / d * 430, vy: ay / d * 430, rot: 0, from: 'foe', life: 2.2 }); } }
+      else if (!w.hit && w.t > .15) { w.hit = true; if (S.st !== 'faint' && (S.x - e.x) * e.f > -10 && Math.abs(S.x - e.x) < 54 && Math.abs(S.y - e.y) < 40) hurtNinja(9, e.x); }
+      if (w.t > w.dur) e.swing = null;
+    }
+    if (e.st === 'air') {
+      e.anim = e.vy < 0 ? 'rise' : 'fall'; e.vy += GR * dt; const py = e.y; e.x += e.vx * dt; e.y += e.vy * dt; e.x = clamp(e.x, 10, W - 10);
+      if (e.spin) e.rot += e.spin * dt; else e.rot *= (1 - dt * 6);
+      if (e.vy >= 0) { let hit = null; for (const p of plats) { if (e.x < p.l - 3 || e.x > p.r + 3) continue; if (py <= p.t + 1 && e.y >= p.t) { if (!hit || p.t < hit.t) hit = p; } } if (hit) { e.y = hit.t; e.on = hit; e.vy = 0; e.vx = 0; e.st = 'stand'; e.spin = 0; e.rot = 0; e.t = 0; puff(e.x, e.y, 4, 60); } }
+      return;
+    }
+    // standing: stay glued to whatever is under him (pages scroll)
+    const m = under(e.x, e.y - 6, 16);
+    if (m) { e.on = m; e.y = m.t; } else { e.st = 'air'; e.on = null; e.t = 0; e.peak = e.y; return; }
+    e.rot = 0; e.aiT -= dt;
+    if (e.taunt) { e.anim = e.taunt.a; e.taunt.t -= dt; if (e.taunt.a === 'dance') e.ph += dt * 6; if (e.taunt.t <= 0) e.taunt = null; }
+    else if (e.mv) {
+      const v = e.mv; v.t -= dt; e.f = v.dir; e.x += v.dir * v.sp * dt; e.anim = v.sp > 200 ? 'run' : 'walk'; e.ph += dt * (v.sp > 200 ? 13 : 8.5);
+      e.x = clamp(e.x, Math.max(12, m.l + 3), Math.min(W - 12, m.r - 3)); if (v.t <= 0) e.mv = null;
+    } else e.anim = 'idle';
+    if (S.st !== 'faint' && e.atkCd <= 0 && !e.swing && Math.abs(S.x - e.x) < 40 && Math.abs(S.y - e.y) < 36) { e.f = sgn(S.x - e.x); e.mv = null; e.swing = { t: 0, dur: .3, hit: false }; e.atkCd = rnd(.9, 1.8); }
+    if (e.aiT <= 0 && !e.swing) foeDecide(e);
+  }
+  function hurtFoe(e) {
+    e.hp -= 1; e.hurt = .3; e.swing = null; e.mv = null; puff(e.x, e.y - 22, 7, 140); buzz(28);
+    if (e.hp <= 0) {
+      e.st = 'dead'; e.dt = 0; e.vx = e.vy = 0; puff(e.x, e.y - 20, 16, 200, 260); buzz(75); S.kills++; S.en = Math.min(100, S.en + 3);
+      say(pick(['clean.', 'next.', 'gone.', 'one less.']), 900); return;
+    }
+    e.vx = S.f * 240; e.vy = -280; e.st = 'air'; e.on = null; e.t = 0; e.peak = e.y; e.aiT = .3;
+  }
+  function hurtNinja(d, fx) {
+    if (S.st === 'faint') return;
+    S.en -= d; S.shake = 3.2; S.hurt = .5; S.swing = null; puff(S.x, S.y - 22, 8, 150); buzz(80);
+    const k = sgn(S.x - fx);
+    if (S.st === 'stand' || S.st === 'act' || S.st === 'land') { S.vx = k * 170; S.vy = -260; S.st = 'air'; S.on = null; S.t = 0; S.peak = S.y; S.job = null; S.act = null; }
+    else if (S.st === 'air') S.vx += k * 120;
+    if (Math.random() < .4) say(pick(['tch.', 'ugh.', 'hn.']), 700);
+  }
+
+  /* ---------------- ninja combat ---------------- */
+  function startSwing() { S.swing = { t: 0, dur: .22, hit: false }; S.atkCd = rnd(.3, .55); S.en -= 1.2; }
+  function slashHit() {
+    const reach = 52;
+    for (const e of E) { if (e.st === 'dead' || e.vn) continue; const dx = (e.x - S.x) * S.f; if (dx > -12 && dx < reach && Math.abs(e.y - S.y) < 44) hurtFoe(e); }
+    for (const p of PR) if (p.from === 'foe') { const dx = (p.x - S.x) * S.f; if (dx > -12 && dx < reach + 10 && Math.abs(p.y - (S.y - 22)) < 34) { p.vx *= -1.3; p.vy = rnd(-60, 60); p.from = 'ninja'; puff(p.x, p.y, 5, 90); buzz(20); } }
+  }
+  function strike(dt) {
+    if (S.swing) { const w = S.swing; w.t += dt; if (!w.hit && w.t > .07) { w.hit = true; slashHit(); } if (w.t > w.dur) S.swing = null; return; }
+    if (S.atkCd > 0) return;
+    const ok = S.st === 'stand' || S.st === 'act' || S.st === 'air' || S.st === 'jet' || S.st === 'land'; if (!ok) return;
+    for (const p of PR) if (p.from === 'foe' && Math.abs(p.x - S.x) < 36 && Math.abs(p.y - (S.y - 22)) < 28) { S.f = sgn(p.x - S.x); startSwing(); return; }   // swat the star away
+    for (const e of E) { if (e.st === 'dead' || e.vn) continue; const dx = e.x - S.x; if (Math.abs(dx) < 46 && Math.abs(e.y - S.y) < 40) { S.f = sgn(dx); if (S.st === 'act') { S.st = 'stand'; S.act = null; } startSwing(); return; } }
+  }
+  function nearestFoe() { let b = null, bd = 1e9; for (const e of E) { if (e.st === 'dead' || e.vn) continue; const d = Math.abs(e.x - S.x) + Math.abs(e.y - S.y) * .7; if (d < bd) { bd = d; b = e; } } return b; }
+  function hunt(dt) {
+    if (S.tapHold > 0) { S.tapHold -= dt; return; }
+    if (!E.length || S.en < 16) return;
+    if (S.st !== 'stand' && S.st !== 'act' && S.st !== 'air' && S.st !== 'wall') return;
+    S.huntT -= dt; if (S.huntT > 0) return; S.huntT = rnd(.35, .65);
+    const e = nearestFoe(); if (!e) return; S.tgt = e;
+    if (S.st === 'act') { S.st = 'stand'; S.act = null; }
+    const dx = e.x - S.x, ad = Math.abs(dx), same = Math.abs(e.y - S.y) < 30;
+    // unpredictable ninja moves: dash-slash, vault at him, backflip and come again
+    if (S.st === 'stand' && same && ad > 30 && ad < 170 && Math.random() < .3 && (!S.job || S.job.kind === 'walk')) {
+      const r = Math.random(); S.f = sgn(dx);
+      if (r < .4) { S.job = { kind: 'sprint', t: .35 }; S.vx = S.f * 320; }
+      else if (r < .7) { S.spin = S.f * 12; S.flip = true; jumpTo(S.f * ad * 1.6, jumpV(70 + rnd(0, 40))); }
+      else { S.spin = -S.f * 12; S.flip = true; jumpTo(-S.f * 150, jumpV(90)); }
+      return;
+    }
+    if (S.st === 'stand' && same && ad < 40) { S.f = sgn(dx); return; }   // toe to toe — let the blade talk
+    const fl = e.st === 'air' ? under(e.x, e.y, 9999) : null;
+    const gy = fl ? fl.t - 2 : e.y - 2, gx = same && ad > 40 ? e.x - sgn(dx) * 26 : e.x;
+    setGoal(gx, gy, 'hunt');
+  }
+  function dodge() {
+    if (S.dodgeCd > 0 || S.st !== 'stand' || S.swing) return;
+    for (const p of PR) if (p.from === 'foe' && Math.abs(p.x - S.x) < 120 && Math.abs(p.x - S.x) > 40 && (S.x - p.x) * p.vx > 0 && Math.abs(p.y - (S.y - 22)) < 28) { S.dodgeCd = 1; jumpTo(0, jumpV(60)); return; }
+  }
+  function updPR(dt) {
+    for (const p of PR) {
+      p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 20;
+      if (p.from === 'foe' && S.st !== 'faint' && Math.abs(p.x - S.x) < 11 && p.y > S.y - 42 && p.y < S.y - 2) { p.life = 0; hurtNinja(8, p.x - sgn(p.vx) * 20); }
+      else if (p.from === 'ninja') for (const e of E) if (e.st !== 'dead' && !e.vn && Math.abs(p.x - e.x) < 12 && p.y > e.y - 42 && p.y < e.y - 2) { p.life = 0; hurtFoe(e); break; }
+      if (p.x < -20 || p.x > W + 20 || p.y > H + 20 || p.y < -20) p.life = 0;
+    }
+    PR = PR.filter(p => p.life > 0);
+  }
+
   /* ---------------- physics / state machine ---------------- */
   function update(dt) {
-    S.t += dt; S.ph += dt;
+    S.t += dt; S.ph += dt; S.wallCd -= dt; S.atkCd -= dt; S.dodgeCd -= dt;
+    if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 9);
     if (S.mark) { S.mark.t += dt; if (S.mark.t > 1.2) S.mark = null; }
     if (S.goal) { S.goalT = (S.goalT || 0) + dt; if (S.goalT > 14 && S.st === 'stand') { startJet(S.goal.x, S.goal.y - 16, platFor(S.goal.x, S.goal.y)); S.goalT = 0; } }
+    const tire = S.en < 22 ? .7 : 1;
     switch (S.st) {
       case 'stand': {
         S.rot = 0; S.anim = 'idle';
         if (!S.job && S.goal) think();
         if (S.job && S.job.kind === 'sprint') { S.job.t -= dt; S.x += S.vx * dt; S.anim = 'run'; S.ph += dt * 12; if (S.job.t <= 0 || S.x < 14 || S.x > W - 14) { S.job = null; S.vx = 0; } edge(); break; }
         if (S.job && S.job.kind === 'walk') {
-          const j = S.job, d = j.x - S.x, step = j.sp * dt;
+          const j = S.job, d = j.x - S.x, step = j.sp * tire * dt;
           if (Math.abs(d) <= Math.max(step, 2)) { S.x = j.x; S.job = null; S.vx = 0; if (j.then) j.then(); }
-          else { S.f = Math.sign(d); S.x += S.f * step; S.vx = S.f * j.sp; S.anim = j.sp > 180 ? 'run' : 'walk'; S.ph += dt * (j.sp > 180 ? 13 : 8.5); }
+          else { S.f = Math.sign(d); S.x += S.f * step; S.vx = S.f * j.sp; S.anim = j.sp > 180 ? 'run' : 'walk'; S.ph += dt * (j.sp > 180 ? 13 : 8.5) * tire; }
           edge();
         } else if (!S.goal) idleAct(dt);
         if (S.st === 'stand' && S.on) S.y = S.on.t;
+        dodge();
         break;
       }
       case 'act': {
@@ -211,6 +475,29 @@
       case 'pull': {
         S.anim = 'pull'; if (S.cl && S.cl.kind === 'wall') S.x += S.f * 38 * dt;
         if (S.t > .4) { S.st = 'stand'; S.on = platFor(S.x, S.y); if (S.ladder) { S.ladder.st = 'retract'; S.ladder.t = 0; } S.cl = null; S.stuck = 0; }
+        break;
+      }
+      case 'wall': {
+        const w = S.wall; S.anim = 'wall'; S.x = w.x; S.rot = 0; S.vx = S.vy = 0;
+        if (S.t < S.wallT) { S.y += 14 * dt; break; }
+        const g = S.goal, up = g ? S.y - g.y : 0;
+        if (g && up > 105) wallKick(w, true);               // keep hopping up the wall
+        else if (g) wallKick(w, false);                     // high enough: leap across to the goal
+        else if (S.hops < 4 && Math.random() < .6) wallKick(w, true);   // show off
+        else {                                              // out of reasons to stay: slide down, let go
+          S.y += 70 * dt; if (S.t > S.wallT + 1.2 || S.y >= ground) { if (S.y >= ground - 2) { S.y = ground; S.peak = ground; land(plats[plats.length - 1]); } else wallKick(w, false); }
+        }
+        break;
+      }
+      case 'faint': {
+        S.on = null; S.vx = 0;
+        if (!S.lying) {
+          S.anim = 'fall'; S.vy += GR * dt; S.y += S.vy * dt; S.rot += S.f * 7 * dt;
+          if (S.y >= ground) { S.y = ground; S.vy = 0; S.lying = true; S.t = 0; S.rot = S.f * 1.5708; puff(S.x, S.y, 10, 130); buzz(60); }
+        } else {
+          S.anim = 'lie'; S.rot = S.f * 1.5708; S.en = Math.min(100, S.en + 5.5 * dt);
+          if (S.en >= 75 || S.t > 22) getUp();
+        }
         break;
       }
       case 'jet': {
@@ -238,15 +525,18 @@
       case 'air': {
         S.anim = S.vy < 0 ? 'rise' : 'fall';
         S.vy += GR * dt;
-        // steer toward the goal while airborne, a little
-        if (S.goal && S.job == null) { const d = S.goal.x - S.x; S.vx += clamp(d * 2, -1, 1) * 700 * dt; S.vx = clamp(S.vx, -340, 340); }
+        if (S.wallFly) { if (Math.random() < .7) S.parts.push({ k: 'd', x: S.x, y: S.y - 20, vx: rnd(-20, 20), vy: rnd(-20, 20), life: .35, t: 0, r: rnd(1.5, 3) }); }   // locked-in flip, trailing dust
+        else if (S.wallIntent) { S.vx = clamp(S.vx + S.wallIntent * 500 * dt, -340, 340); }                         // running at a wall
+        else if (S.wallSteer) { S.vx = clamp(S.vx + clamp((S.wallSteer.x - S.x) * 2.2, -1, 1) * 1500 * dt, -300, 300); }   // curving back to the wall
+        else if (S.goal && S.job == null) { const d = S.goal.x - S.x; S.vx += clamp(d * 2, -1, 1) * 700 * dt; S.vx = clamp(S.vx, -340, 340); }
         else S.vx *= (1 - dt * .4);
         if (S.spin) { S.rot += S.spin * dt; } else S.rot *= (1 - dt * 6);
-        const py = S.y; S.x += S.vx * dt; S.y += S.vy * dt;
+        const py = S.y, px = S.x; S.x += S.vx * dt; S.y += S.vy * dt;
         if (S.vy < 0) S.peak = S.y;
         // big fall braking with the jets
         if (S.vy > 1000) { S.vy = Math.max(S.vy - 5200 * dt, 900); S.parts.push({ k: 'f', x: S.x - S.f * 7, y: S.y - 19, vx: rnd(-30, 30), vy: 200, life: .25, t: 0, r: 3 }); S.anim = 'jet'; }
         S.x = clamp(S.x, 10, W - 10);
+        if (S.wallCd <= 0 && S.en > 3 && wallGrab(px)) break;
         if (S.vy >= 0) {
           let hit = null;
           for (const p of plats) { if (S.x < p.l - 3 || S.x > p.r + 3) continue; if (py <= p.t + 1 && S.y >= p.t) { if (!hit || p.t < hit.t) hit = p; } }
@@ -255,24 +545,30 @@
         break;
       }
     }
+    energy(dt); strike(dt); hunt(dt);
+    // rivals
+    if (S.st !== 'faint' && scope) { foeT -= dt; if (foeT <= 0) { foeT = rnd(7, 16); spawnFoe(); } }
+    for (const e of E) foeUpdate(e, dt);
+    E = E.filter(e => !e.gone);
+    updPR(dt);
   }
   function edge() { // walking off the end of a platform
     if (S.st !== 'stand' || !S.on) return;
     const p = S.on; if (S.x < p.l - 3 || S.x > p.r + 3) { S.on = null; S.st = 'air'; S.t = 0; S.peak = S.y; S.job = null; S.vx = S.f * 80; }
   }
   function land(p) {
-    const fall = S.y - S.peak, v = S.vy; S.y = p.t; S.on = p; S.vy = 0; S.spin = 0; S.flip = false;
+    const fall = S.y - S.peak, v = S.vy; S.y = p.t; S.on = p; S.vy = 0; S.spin = 0; S.flip = false; S.wallSteer = null; S.wallIntent = 0; S.wallFly = false; S.hops = 0;
     puff(S.x, S.y, v > 600 ? 10 : 5, v > 600 ? 130 : 70);
     S.t = 0; S.rot = 0;
-    if (fall > 230 || v > 900) { S.st = 'roll'; S.vx = 0; S.hurt = 1; if (v > 1100) say(pick(['ow.', 'oof.', 'tch.']), 900); }
-    else if (v > 560) { S.st = 'land'; S.vx = 0; }
+    if (fall > 230 || v > 900) { S.st = 'roll'; S.vx = 0; S.hurt = 1; buzz(45); if (v > 1100) say(pick(['ow.', 'oof.', 'tch.']), 900); }
+    else if (v > 560) { S.st = 'land'; S.vx = 0; buzz(22); }
     else { S.st = 'stand'; S.vx = 0; }
   }
 
   /* ---------------- drawing ---------------- */
   const dir = (a, f) => [Math.sin(a) * f, Math.cos(a)];
-  function poseFor() {
-    const t = S.ph, a = S.anim, P = { lean: .06 + Math.sin(performance.now() / 700) * .015, tilt: 0, hip: LEG, aU: [.18, -.12], aE: [.45, .3], lT: [.06, -.06], lK: [0, 0], sit: false };
+  function poseFor(o) {
+    const t = o.ph, a = o.anim, P = { lean: .06 + Math.sin(performance.now() / 700) * .015, tilt: 0, hip: LEG, aU: [.18, -.12], aE: [.45, .3], lT: [.06, -.06], lK: [0, 0], sit: false };
     const sw = Math.sin(t), sw2 = Math.sin(t + Math.PI);
     switch (a) {
       case 'walk': P.lean = .12; P.aU = [-.7 * sw, -.7 * sw2]; P.aE = [.5, .5]; P.lT = [.62 * sw, .62 * sw2]; P.lK = [Math.max(0, Math.cos(t)) * .9, Math.max(0, Math.cos(t + Math.PI)) * .9]; P.hip = LEG - Math.abs(Math.cos(t)) * 1.5; break;
@@ -282,94 +578,144 @@
       case 'land': P.lean = .5; P.hip = LEG - 11; P.aU = [.9, .6]; P.aE = [.6, .6]; P.lT = [1.0, .6]; P.lK = [1.7, 1.4]; break;
       case 'roll': P.lean = 1.1; P.hip = LEG - 9; P.aU = [.8, .7]; P.aE = [2, 2]; P.lT = [1.5, 1.3]; P.lK = [2.4, 2.2]; P.tilt = .5; break;
       case 'jet': P.lean = .2; P.aU = [.55, -.5]; P.aE = [.25, .25]; P.lT = [.3 + Math.sin(t * 10) * .08, -.15]; P.lK = [.35, .15]; break;
+      case 'wall': P.lean = .28; P.aU = [2.7, 2.45]; P.aE = [.25, .25]; P.lT = [.95, .5]; P.lK = [1.35, .9]; P.hip = LEG - 3; break;
       case 'call': P.lean = -.12; P.aU = [2.2, 2.4]; P.aE = [1.3, -1.1]; P.tilt = -.3; break;
       case 'climb': { const q = Math.sin(t), q2 = Math.sin(t + Math.PI); P.lean = .02; P.aU = [2.5 + q * .35, 2.5 + q2 * .35]; P.aE = [.2, .2]; P.lT = [.7 + q2 * .5, .7 + q * .5]; P.lK = [1.1 - q2 * .5, 1.1 - q * .5]; P.hip = LEG - 2; P.tilt = -.25; break; }
-      case 'pull': { const k = Math.min(1, S.t / .4); P.lean = .35 - k * .3; P.aU = [1.2 - k * 1.2, .9 - k]; P.aE = [.8, .6]; P.lT = [.5 + (1 - k) * .6, -.1]; P.lK = [1 - k * .7, .5]; P.hip = LEG - 8 * (1 - k); break; }
-      case 'wave': P.lean = 0; P.aU = [2.7, .12]; P.aE = [Math.sin(S.t * 14) * .6 + .7, .3]; P.tilt = .1; break;
+      case 'pull': { const k = Math.min(1, o.t / .4); P.lean = .35 - k * .3; P.aU = [1.2 - k * 1.2, .9 - k]; P.aE = [.8, .6]; P.lT = [.5 + (1 - k) * .6, -.1]; P.lK = [1 - k * .7, .5]; P.hip = LEG - 8 * (1 - k); break; }
+      case 'wave': P.lean = 0; P.aU = [2.7, .12]; P.aE = [Math.sin(o.t * 14) * .6 + .7, .3]; P.tilt = .1; break;
       case 'point': P.lean = .1; P.aU = [1.55, .1]; P.aE = [.05, .3]; break;
-      case 'flex': P.lean = 0; P.aU = [1.6, 1.6]; P.aE = [2.3 + Math.sin(S.t * 8) * .15, 2.3 + Math.sin(S.t * 8) * .15]; P.lT = [.2, -.2]; break;
+      case 'flex': P.lean = 0; P.aU = [1.6, 1.6]; P.aE = [2.3 + Math.sin(o.t * 8) * .15, 2.3 + Math.sin(o.t * 8) * .15]; P.lT = [.2, -.2]; break;
       case 'dance': { const s = Math.sin(t * 2); P.lean = s * .2; P.aU = [1.9 * Math.max(0, s) + .3, 1.9 * Math.max(0, -s) + .3]; P.aE = [.6, .6]; P.lT = [.35 * s, -.35 * s]; P.lK = [.3, .3]; P.hip = LEG - 1 - Math.abs(s) * 3; P.tilt = s * .2; break; }
       case 'sit': P.lean = .12; P.hip = 3; P.aU = [.3, -.1]; P.aE = [.9, .5]; P.lT = [1.45, 1.52]; P.lK = [1.35, 1.45]; P.sit = true; break;
       case 'sleep': P.lean = .55; P.tilt = .5; P.hip = 3; P.aU = [.5, .3]; P.aE = [.8, .8]; P.lT = [1.4, 1.5]; P.lK = [1.3, 1.45]; P.sit = true; break;
+      case 'lie': P.lean = 0; P.tilt = 0; P.hip = 5; P.aU = [.55, -.35]; P.aE = [.5, .4]; P.lT = [.12, -.14]; P.lK = [.15, .25]; break;
+      case 'idle': if (o.en !== undefined && o.en < 25) { P.lean = .3; P.aU = [.12, .05]; P.aE = [.25, .2]; } break;   // hunched, panting
     }
-    if (S.hurt > 0 && a === 'stand') P.lean += .1;
+    if (o.swing && !o.swing.star) { const k = clamp(o.swing.t / o.swing.dur, 0, 1); P.aU[0] = 2.9 - 2.4 * k; P.aE[0] = .25; P.lean = Math.max(P.lean, .08 + .3 * k); }
+    else if (o.swing && o.swing.star) { const k = clamp(o.swing.t / .17, 0, 1); P.aU[0] = 2.6 - 1.1 * k; P.aE[0] = .2; }
+    if (o.hurt > 0 && a === 'idle') P.lean += .1;
     return P;
   }
   function seg(a, b) { cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); }
-  function drawFigure() {
-    const f = S.f, P = poseFor();
-    const hip = [S.x, S.y - P.hip];
+  // fill colour = opposite of the text; outline = the text colour, so he reads on any theme. Rivals are the reverse (solid, text-coloured).
+  function stroke2(body, edge, w) { cx.save(); cx.strokeStyle = body; cx.lineWidth = w + .8; cx.stroke(); cx.restore(); }
+  function drawFigure(o, foe, now) {
+    const f = o.f, P = poseFor(o), body = opp, edge = opp, det = paper;
+    const lie = o.anim === 'lie';
+    let sx = 0, sy = 0;
+    // vibration: tired tremble, hit shock, battle-ready jitter, breathing while he's out cold
+    const amp = foe ? (o.hurt > 0 ? 2.4 : o.swing ? .7 : 0) : Math.max(o.shake, (o.en < 25 && o.st !== 'faint') ? 1.1 : 0, o.swing ? .5 : 0, lie ? .45 : 0);
+    if (amp) { sx = (Math.random() - .5) * 2 * amp; sy = (Math.random() - .5) * 2 * amp; }
+    if (lie && !foe) sy += Math.sin(now / 260) * .8;
+    const hip = [o.x + sx, o.y - P.hip + sy];
     cx.save();
-    if (S.rot) { cx.translate(hip[0], hip[1] - 12); cx.rotate(S.rot); cx.translate(-hip[0], -(hip[1] - 12)); }
+    if (o.rot) { const pv = lie ? hip : [hip[0], hip[1] - 12]; cx.translate(pv[0], pv[1]); cx.rotate(o.rot); cx.translate(-pv[0], -pv[1]); }
     const up = (len, ang) => [Math.sin(ang) * f * len, -Math.cos(ang) * len];
     const add = (p, q) => [p[0] + q[0], p[1] + q[1]];
+    const mul = (v, s) => [v[0] * s, v[1] * s];
     const nk = add(hip, up(20, P.lean)), sh = add(hip, up(17, P.lean)), hd = add(nk, up(9.5, P.lean + P.tilt));
     const arm = i => { const e = add(sh, mul(dir(P.aU[i], f), 11)), h = add(e, mul(dir(P.aU[i] + P.aE[i], f), 10.5)); return [e, h]; };
     const leg = i => { const k = add(hip, mul(dir(P.lT[i], f), 13)), ft = add(k, mul(dir(P.lT[i] - P.lK[i], f), 13)); return [k, ft]; };
-    function mul(v, s) { return [v[0] * s, v[1] * s]; }
-    cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.strokeStyle = ink; cx.fillStyle = ink;
+    cx.lineCap = 'round'; cx.lineJoin = 'round';
     // jetpack on his back
-    if (S.anim === 'jet' || S.st === 'jet') {
+    if (!foe && (o.anim === 'jet' || o.st === 'jet')) {
       const bx = hip[0] - f * 6, by = hip[1] - 17;
-      cx.save(); cx.translate(bx, by); cx.rotate(P.lean * f * .0); cx.fillRect(-4, -8, 8, 17); cx.fillStyle = paper; cx.fillRect(-1.5, -5, 3, 6); cx.restore(); cx.fillStyle = ink;
+      cx.save(); cx.translate(bx, by); cx.fillStyle = body; cx.fillRect(-5.5, -9.5, 11, 20); cx.fillStyle = det; cx.fillRect(-1.5, -5, 3, 6); cx.restore();
     }
-    cx.lineWidth = 3.8;
-    cx.beginPath(); const ab = arm(1), lb = leg(1); seg(sh, ab[0]); seg(ab[0], ab[1]); seg(hip, lb[0]); seg(lb[0], lb[1]); seg(lb[1], [lb[1][0] + 4.5 * f, lb[1][1]]); cx.stroke();
-    cx.lineWidth = 4.4; cx.beginPath(); seg(hip, nk); cx.stroke();
-    cx.lineWidth = 3.8; cx.beginPath(); const lf = leg(0), af = arm(0); seg(hip, lf[0]); seg(lf[0], lf[1]); seg(lf[1], [lf[1][0] + 4.5 * f, lf[1][1]]); seg(sh, af[0]); seg(af[0], af[1]); cx.stroke();
+    // katana strapped on his back
+    if (!foe && !o.swing) { const b0 = add(hip, up(15, P.lean)), b1 = add(b0, [-f * 9, -13]); cx.beginPath(); seg(b0, b1); stroke2(body, edge, 1.8); }
+    cx.beginPath(); const ab = arm(1), lb = leg(1); seg(sh, ab[0]); seg(ab[0], ab[1]); seg(hip, lb[0]); seg(lb[0], lb[1]); seg(lb[1], [lb[1][0] + 4.5 * f, lb[1][1]]); stroke2(body, edge, 3.8);
+    cx.beginPath(); seg(hip, nk); stroke2(body, edge, 4.4);
+    cx.beginPath(); const lf = leg(0), af = arm(0); seg(hip, lf[0]); seg(lf[0], lf[1]); seg(lf[1], [lf[1][0] + 4.5 * f, lf[1][1]]); seg(sh, af[0]); seg(af[0], af[1]); stroke2(body, edge, 3.8);
     // fists
-    cx.beginPath(); cx.arc(af[1][0], af[1][1], 2.6, 0, 7); cx.arc(ab[1][0], ab[1][1], 2.6, 0, 7); cx.fill();
-    // cosmetic prop in the front hand — just a silhouette, purely decorative, never affects gameplay
-    if (prop === 'gun' || prop === 'knife') {
-      cx.save(); cx.translate(af[1][0], af[1][1]); cx.rotate(Math.atan2(af[1][1] - af[0][1], af[1][0] - af[0][0]));
+    cx.fillStyle = body; cx.strokeStyle = edge; cx.lineWidth = 1.6;
+    for (const h of [af[1], ab[1]]) { cx.beginPath(); cx.arc(h[0], h[1], 2.7, 0, 7); cx.fill(); cx.stroke(); }
+    // blade + slash arc while swinging
+    if (o.swing && !o.swing.star) {
+      const k = clamp(o.swing.t / o.swing.dur, 0, 1), a1 = P.aU[0] + P.aE[0], dv = dir(a1, f), h = af[1];
+      cx.beginPath(); seg(h, [h[0] + dv[0] * 17, h[1] + dv[1] * 17]); stroke2(body, edge, 2.4);
+      if (k > .08) { cx.beginPath(); for (let i = 0; i <= 8; i++) { const a = 2.9 - (2.9 - P.aU[0]) * (i / 8), d = dir(a, f); const px = sh[0] + d[0] * 27, py = sh[1] + d[1] * 27; i ? cx.lineTo(px, py) : cx.moveTo(px, py); } cx.save(); cx.globalAlpha = .85 * (1 - k * .5); stroke2(body, edge, 2); cx.restore(); }
+    }
+    // cosmetic prop in the front hand (ninja only) — just a silhouette, purely decorative, never affects gameplay
+    if (!foe && (prop === 'gun' || prop === 'knife')) {
+      cx.save(); cx.translate(af[1][0], af[1][1]); cx.rotate(Math.atan2(af[1][1] - af[0][1], af[1][0] - af[0][0])); cx.fillStyle = edge;
       if (prop === 'gun') { cx.fillRect(0, -1.6, 11 * f, 3.2); cx.fillRect(0, -1.6, 4.5 * f, -4); }
       else { cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(9 * f, -1.5); cx.lineTo(9 * f, 1.5); cx.closePath(); cx.fill(); }
       cx.restore();
     }
     // head
-    cx.lineWidth = 3.2; cx.fillStyle = paper; cx.beginPath(); cx.arc(hd[0], hd[1], 7.6, 0, 7); cx.fill(); cx.stroke();
-    cx.fillStyle = ink;
-    // headband + flapping tails
-    const hb = P.lean + P.tilt, tilt = hb * f; cx.lineWidth = 3;
-    const bl = add(hd, [-Math.cos(tilt) * 7.4 * f * -1 * -1, -Math.sin(tilt) * 7.4 * -1 + -2.5]), br = add(hd, [Math.cos(tilt) * 7.4 * f * 0 + 7.4 * f, -2.5]);
-    cx.beginPath(); cx.moveTo(hd[0] - 7.4 * f, hd[1] - 2.5); cx.lineTo(hd[0] + 7.4 * f, hd[1] - 2.5); cx.stroke();
-    const fl = Math.sin(performance.now() / 70) * (2 + Math.min(6, Math.abs(S.vx) / 50 + (S.st === 'air' ? 3 : 0)));
-    cx.lineWidth = 2.4; cx.beginPath(); cx.moveTo(hd[0] - 7.2 * f, hd[1] - 2.5); cx.lineTo(hd[0] - 13 * f, hd[1] - 1 + fl); cx.moveTo(hd[0] - 7.2 * f, hd[1] - 2.5); cx.lineTo(hd[0] - 12 * f, hd[1] - 5 - fl * .6); cx.stroke();
-    // face: determined eye, scar, stubble
-    cx.beginPath(); cx.arc(hd[0] + 3.2 * f, hd[1] + .8, 1.15, 0, 7); cx.fill();
-    cx.lineWidth = 1.8; cx.beginPath(); cx.moveTo(hd[0] + 1.2 * f, hd[1] - .9); cx.lineTo(hd[0] + 5.6 * f, hd[1] + .1); cx.stroke();   // brow
-    cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(hd[0] - 3.5 * f, hd[1] + 2); cx.lineTo(hd[0] - 1 * f, hd[1] + 5.2); cx.stroke();                 // scar
-    if (S.anim === 'sleep') { cx.fillStyle = paper; cx.beginPath(); cx.arc(hd[0] + 3.2 * f, hd[1] + .8, 1.8, 0, 7); cx.fill(); cx.beginPath(); cx.moveTo(hd[0] + 1.5 * f, hd[1] + .8); cx.lineTo(hd[0] + 5 * f, hd[1] + .8); cx.stroke(); }
+    cx.lineWidth = 3.2; cx.fillStyle = body; cx.strokeStyle = edge; cx.beginPath(); cx.arc(hd[0], hd[1], 7.6, 0, 7); cx.fill(); cx.stroke();
+    if (foe) {   // masked rival: solid head, a slit of light for the eyes, no headband
+      cx.strokeStyle = paper; cx.lineWidth = 2.2; cx.beginPath(); cx.moveTo(hd[0] + 1 * f, hd[1] - 1.5); cx.lineTo(hd[0] + 6.2 * f, hd[1] - .5); cx.stroke();
+      cx.fillStyle = paper; cx.beginPath(); cx.arc(hd[0] + 3.6 * f, hd[1] - 1, 1, 0, 7); cx.fill();
+    } else {
+      // headband (light across the dark head) + flapping tails
+      cx.fillStyle = det; cx.strokeStyle = det;
+      cx.lineWidth = 3; cx.beginPath(); cx.moveTo(hd[0] - 7.4 * f, hd[1] - 2.5); cx.lineTo(hd[0] + 7.4 * f, hd[1] - 2.5); cx.stroke();
+      cx.strokeStyle = body;
+      const fl = Math.sin(now / 70) * (2 + Math.min(6, Math.abs(o.vx) / 50 + (o.st === 'air' ? 3 : 0)));
+      cx.lineWidth = 2.4; cx.beginPath(); cx.moveTo(hd[0] - 7.2 * f, hd[1] - 2.5); cx.lineTo(hd[0] - 13 * f, hd[1] - 1 + fl); cx.moveTo(hd[0] - 7.2 * f, hd[1] - 2.5); cx.lineTo(hd[0] - 12 * f, hd[1] - 5 - fl * .6); cx.stroke();
+      // face: determined eye, scar
+      cx.fillStyle = det; cx.strokeStyle = det; cx.beginPath(); cx.arc(hd[0] + 3.2 * f, hd[1] + .8, 1.15, 0, 7); cx.fill();
+      cx.lineWidth = 1.8; cx.beginPath(); cx.moveTo(hd[0] + 1.2 * f, hd[1] - .9); cx.lineTo(hd[0] + 5.6 * f, hd[1] + .1); cx.stroke();
+      cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(hd[0] - 3.5 * f, hd[1] + 2); cx.lineTo(hd[0] - 1 * f, hd[1] + 5.2); cx.stroke();
+      if (o.anim === 'sleep' || lie) { cx.fillStyle = body; cx.beginPath(); cx.arc(hd[0] + 3.2 * f, hd[1] + .8, 1.8, 0, 7); cx.fill(); cx.strokeStyle = det; cx.beginPath(); cx.moveTo(hd[0] + 1.5 * f, hd[1] + .8); cx.lineTo(hd[0] + 5 * f, hd[1] + .8); cx.stroke(); }
+    }
     cx.restore();
-    return hd;
+    return lie ? [o.x + f * 28, o.y - 8] : hd;
   }
   function text(txt, x, y, size) { cx.font = '700 ' + size + 'px ui-monospace,Menlo,monospace'; cx.textAlign = 'center'; cx.fillText(txt, x, y); }
+  function bubble(o, hd, now) {
+    if (!o.say || now >= o.say.until) return;
+    const tw = o.say.txt.length * 7.2 + 14, bx = clamp(hd[0], tw / 2 + 4, W - tw / 2 - 4), by = Math.max(16, hd[1] - 30);
+    cx.fillStyle = paper; cx.strokeStyle = ink; cx.lineWidth = 2; cx.beginPath(); cx.roundRect(bx - tw / 2, by - 12, tw, 20, 7); cx.fill(); cx.stroke();
+    cx.fillStyle = ink; text(o.say.txt, bx, by + 2.5, 11);
+  }
+  function star(p) {
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.rot); cx.beginPath();
+    for (let i = 0; i < 8; i++) { const r = i % 2 ? 2.6 : 8; cx.lineTo(Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r); }
+    cx.closePath(); cx.fillStyle = opp; cx.fill(); cx.restore();
+  }
   function render(now) {
     cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
+    if (behind) { cx.fillStyle = paper; cx.fillRect(0, 0, W, H); }   // the screen's paper, painted by us so the text can sit above him
     // ladder
     const L = S.ladder;
     if (L) {
       const top = L.top, bot = L.bot, len = (bot - top) * (L.st === 'retract' ? Math.max(0, 1 - L.t / .5) : L.p), y1 = top + len, w = 13;
-      cx.save(); cx.strokeStyle = ink; cx.lineWidth = 3; cx.lineCap = 'round'; cx.beginPath();
+      cx.save(); cx.strokeStyle = opp; cx.lineWidth = 3; cx.lineCap = 'round'; cx.beginPath();
       cx.moveTo(L.x - w, top); cx.lineTo(L.x - w, y1); cx.moveTo(L.x + w, top); cx.lineTo(L.x + w, y1);
       for (let y = top + 10; y < y1; y += 14) { cx.moveTo(L.x - w, y); cx.lineTo(L.x + w, y); }
-      cx.stroke(); cx.fillStyle = ink; cx.fillRect(L.x - w - 4, top - 3, 2 * w + 8, 4); cx.restore();
+      cx.stroke(); cx.fillStyle = opp; cx.fillRect(L.x - w - 4, top - 3, 2 * w + 8, 4); cx.restore();
     }
-    // wall-climb grip marks are implicit; target marker
-    if (S.mark) { const m = S.mark, k = m.t / 1.2; cx.save(); cx.strokeStyle = ink; cx.globalAlpha = 1 - k; cx.lineWidth = 2; cx.beginPath(); cx.arc(m.x, m.y, 8 + k * 26, 0, 7); cx.moveTo(m.x - 7, m.y - 7); cx.lineTo(m.x + 7, m.y + 7); cx.moveTo(m.x + 7, m.y - 7); cx.lineTo(m.x - 7, m.y + 7); cx.stroke(); cx.restore(); }
+    // target marker
+    if (S.mark) { const m = S.mark, k = m.t / 1.2; cx.save(); cx.strokeStyle = opp; cx.globalAlpha = 1 - k; cx.lineWidth = 2; cx.beginPath(); cx.arc(m.x, m.y, 8 + k * 26, 0, 7); cx.moveTo(m.x - 7, m.y - 7); cx.lineTo(m.x + 7, m.y + 7); cx.moveTo(m.x + 7, m.y - 7); cx.lineTo(m.x - 7, m.y + 7); cx.stroke(); cx.restore(); }
     // shadow
-    if (S.on && (S.st === 'stand' || S.st === 'act' || S.st === 'land')) { cx.save(); cx.strokeStyle = ink; cx.globalAlpha = .35; cx.lineWidth = 2; cx.setLineDash([3, 4]); cx.beginPath(); cx.moveTo(S.x - 14, S.y + 1.5); cx.lineTo(S.x + 14, S.y + 1.5); cx.stroke(); cx.restore(); }
+    if (S.on && (S.st === 'stand' || S.st === 'act' || S.st === 'land')) { cx.save(); cx.strokeStyle = opp; cx.globalAlpha = .35; cx.lineWidth = 2; cx.setLineDash([3, 4]); cx.beginPath(); cx.moveTo(S.x - 14, S.y + 1.5); cx.lineTo(S.x + 14, S.y + 1.5); cx.stroke(); cx.restore(); }
     // particles
-    for (const p of S.parts) { cx.save(); cx.globalAlpha = Math.max(0, 1 - p.t / p.life); cx.fillStyle = ink; cx.strokeStyle = ink; if (p.k === 'f') { cx.beginPath(); cx.moveTo(p.x - p.r, p.y); cx.lineTo(p.x + p.r, p.y); cx.lineTo(p.x, p.y + p.r * 3.4); cx.closePath(); cx.fill(); } else { cx.lineWidth = 1.5; cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 7); cx.stroke(); } cx.restore(); }
-    const hd = drawFigure();
-    // speech / zzz
-    cx.fillStyle = ink;
-    if (S.anim === 'sleep') { const k = (now / 600) % 3; text('z', hd[0] + 14 * S.f, hd[1] - 12 - k * 4, 11); text('Z', hd[0] + 22 * S.f, hd[1] - 22 - k * 4, 13); }
-    if (S.say && now < S.say.until) {
-      const tw = S.say.txt.length * 7.2 + 14, bx = clamp(hd[0], tw / 2 + 4, W - tw / 2 - 4), by = hd[1] - 30;
-      cx.fillStyle = paper; cx.strokeStyle = ink; cx.lineWidth = 2; cx.beginPath(); cx.roundRect(bx - tw / 2, by - 12, tw, 20, 7); cx.fill(); cx.stroke();
-      cx.fillStyle = ink; text(S.say.txt, bx, by + 2.5, 11);
+    for (const p of S.parts) { cx.save(); cx.globalAlpha = Math.max(0, 1 - p.t / p.life); cx.fillStyle = opp; cx.strokeStyle = opp; if (p.k === 'r') { cx.lineWidth = 3 * (1 - p.t / p.life) + .5; cx.beginPath(); cx.arc(p.x, p.y, p.r + p.t * p.g, 0, 7); cx.stroke(); }
+      else if (p.k === 'l') { cx.lineWidth = 6 * (1 - p.t / p.life) + 1; cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x, p.y + p.h); cx.stroke(); }
+      else if (p.k === 'f') { cx.beginPath(); cx.moveTo(p.x - p.r, p.y); cx.lineTo(p.x + p.r, p.y); cx.lineTo(p.x, p.y + p.r * 3.4); cx.closePath(); cx.fill(); } else { cx.lineWidth = 1.5; cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 7); cx.stroke(); } cx.restore(); }
+    // rivals
+    const heads = [];
+    for (const e of E) {
+      cx.save(); if (e.vn) { cx.globalAlpha = clamp(1 - e.vn.t / .25, 0, 1); if (cx.globalAlpha <= 0) { cx.restore(); continue; } }
+      if (e.st === 'dead') cx.globalAlpha = clamp(1 - (e.dt - .9) / .5, 0, 1);
+      if (e.hurt > 0 && Math.floor(now / 60) % 2) cx.globalAlpha *= .35;
+      const hd = drawFigure(e, true, now);
+      cx.restore(); heads.push([e, hd]);
     }
+    for (const p of PR) star(p);
+    const hd = drawFigure(S, false, now);
+    // energy bar + zzz + speech
+    cx.fillStyle = opp;
+    if (S.en < 70 || S.st === 'faint') {
+      const bw = 28, bx = hd[0] - bw / 2, by = hd[1] - (S.st === 'faint' && S.lying ? 20 : 17);
+      cx.save(); cx.strokeStyle = opp; cx.lineWidth = 1.8; cx.beginPath(); cx.roundRect(bx, by, bw, 6, 3); cx.stroke();
+      cx.fillStyle = opp; cx.beginPath(); cx.roundRect(bx + 1.5, by + 1.5, Math.max(2, (bw - 3) * S.en / 100), 3, 1.5); cx.fill(); cx.restore();
+    }
+    if (S.anim === 'sleep' || S.anim === 'lie') { const k = (now / 600) % 3; text('z', hd[0] + 14 * S.f, hd[1] - 12 - k * 4 - (S.anim === 'lie' ? 10 : 0), 11); text('Z', hd[0] + 22 * S.f, hd[1] - 22 - k * 4 - (S.anim === 'lie' ? 10 : 0), 13); }
+    bubble(S, hd, now); for (const [e, h] of heads) bubble(e, h, now);
   }
 
   /* ---------------- loop ---------------- */
@@ -395,12 +741,20 @@
     if (!top) return 'home';
     return STAGE[top] ? top : '';   // an overlay we don't roam (settings, vault PIN, etc.) just hides him
   }
-  function look() { const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim() || '#111'; paper = (cs.getPropertyValue('--paper') || '#eee').trim() || '#eee'; }
+  // the exact opposite of the text colour: white text -> black stickmen, black text -> white stickmen
+  function invert(c) {
+    try { cx.fillStyle = '#000'; cx.fillStyle = c; const v = String(cx.fillStyle); let r, g, b;
+      if (v[0] === '#') { r = parseInt(v.slice(1, 3), 16); g = parseInt(v.slice(3, 5), 16); b = parseInt(v.slice(5, 7), 16); }
+      else { const m = v.match(/[\d.]+/g).map(Number); r = m[0]; g = m[1]; b = m[2]; }
+      return 'rgb(' + (255 - r | 0) + ',' + (255 - g | 0) + ',' + (255 - b | 0) + ')';
+    } catch (e) { return '#eee'; }
+  }
+  function look() { const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim() || '#111'; paper = (cs.getPropertyValue('--paper') || '#eee').trim() || '#eee'; opp = invert(ink); }
   function frame(now) {
     if (!running) return; requestAnimationFrame(frame);
     if (now - gate > 250) {            // cheap checks a few times a second
       gate = now; const w = which();
-      if (w !== scope) { const was = scope; scope = w; cv.style.visibility = w ? 'visible' : 'hidden'; if (w) { look(); size(); refresh(); spawn(was === ''); } }
+      if (w !== scope) { const was = scope; scope = w; cv.style.visibility = w ? 'visible' : 'hidden'; layer(); if (w) { look(); size(); refresh(); spawn(was === ''); } }
       if (scope && now - platT > 330) { platT = now; look(); refresh(); }
     }
     if (!scope) { last = now; return; }
@@ -409,16 +763,22 @@
     update(step); tickParts(step); render(now);
   }
   function spawn(first) {
-    // drop in from the top, rugged entrance
+    // drop in from the top, rugged entrance; a new screen means a fresh set of rivals
     S.x = rnd(40, W - 40); S.y = -30; S.vx = 0; S.vy = 200; S.st = 'air'; S.on = null; S.goal = null; S.job = null; S.ladder = null; S.cl = null; S.jt = null; S.next = rnd(.8, 2); S.idle = 0; S.lazy = 0; S.peak = S.y; S.rot = 0;
+    S.swing = null; S.wall = null; S.wallSteer = null; S.wallIntent = 0; S.wallFly = false; S.lying = false; S.spin = 0; S.tapHold = 0; S.hops = 0;
+    E = []; PR = []; foeT = rnd(3, 6);
     if (!first) say('back.', 900);
   }
   addEventListener('pointerdown', e => {
     if (!scope || e.target.closest && e.target.closest('#kb,#sheet,#island')) return;
     const x = e.clientX, y = e.clientY;
     // poke him
-    if (Math.abs(x - S.x) < 22 && y > S.y - 62 && y < S.y + 6 && S.st !== 'jet') { say(pick(['hey!', 'oi.', 'what?', 'busy.']), 900); if (S.st === 'stand' || S.st === 'act') { S.spin = S.f * 12; jumpTo(0, jumpV(60)); S.flip = true; } return; }
-    setGoal(x, y, 'tap');
+    if (Math.abs(x - S.x) < 22 && y > S.y - 62 && y < S.y + 6 && S.st !== 'jet') {
+      buzz(15);
+      if (S.st === 'faint') { if (S.lying && S.en > 25) getUp(); else say('zzz', 700); return; }
+      say(pick(['hey!', 'oi.', 'what?', 'busy.']), 900); if (S.st === 'stand' || S.st === 'act') { S.spin = S.f * 12; jumpTo(0, jumpV(60)); S.flip = true; } return;
+    }
+    S.tapHold = 2.5; setGoal(x, y, 'tap');
   }, true);
   addEventListener('resize', () => { size(); refresh(); });
   document.addEventListener('visibilitychange', () => { last = performance.now(); });
@@ -429,6 +789,10 @@
     init(en) { enabled = en || enabled; size(); look(); if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } },
     enable() { gate = 0; },
     setProp(p) { prop = (p === 'gun' || p === 'knife') ? p : null; },
+    setBuzz(on) { buzzOn = !!on; },
+    foe() { spawnFoe(); },
+    vanish() { E.forEach(e => { if (e.st !== 'dead' && !e.vn) foeVanish(e); }); },
+    foes: () => E,
     state: S
   };
 })();

@@ -278,6 +278,20 @@ class Bridge(private val a: MainActivity) {
     }
 
     @JavascriptInterface
+    fun vibe(ms: Int) {
+        ui {
+            try {
+                val d = ms.toLong().coerceIn(5L, 400L)
+                val vb = if (Build.VERSION.SDK_INT >= 31)
+                    (a.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager).defaultVibrator
+                else
+                    a.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+                vb.vibrate(android.os.VibrationEffect.createOneShot(d, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            } catch (_: Exception) {}
+        }
+    }
+
+    @JavascriptInterface
     fun setPaper(c: String) { ui { a.setPaperColor(c) } }
 
     @JavascriptInterface
