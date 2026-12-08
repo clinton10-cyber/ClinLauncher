@@ -988,6 +988,8 @@
     ['ctx', 'Share day context with Clin‑AI', 'Sends notification titles, events and battery with each question to your AI provider'],
   ];
   const val = k => k === 'theme' ? cfg.theme === 'night' : k === 'stick' ? cfg.stick !== false : !!cfg[k];
+  const CP = window.ClinPhone || null;
+  const ovOn = () => { try { return !!(CP && CP.overlayOn()); } catch (e) { return false; } };
   function accessRow(act, title, sub, on) { return `<button class="it" data-act="${act}"><span class="lt">${title}<small>${sub}</small></span><span class="val">${on ? 'ON' : 'GRANT ›'}</span></button>`; }
   function renderProfile() {
     const hid = cfg.hidden.filter(p => S.byPkg[p]);
@@ -1004,6 +1006,7 @@
       <div class="set"><button class="it" data-act="sbg"><span class="lt">Status bar background<small>Auto follows the theme, or force a solid white or black bar</small></span><span class="val">${(SBG.includes(cfg.sbg) ? cfg.sbg : 'auto').toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it" data-act="sbh"><span class="lt">Status bar height<small>Slim, normal, tall or taller</small></span><span class="val">${sbhOf()[1].toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it ${cfg.stick !== false ? 'on' : ''}" data-set="stick"><span class="lt">Stickman<small>A rugged little guy lives on your home and lock screens. Tap anywhere and he goes there</small></span><span class="sw"></span></button></div>
+      <div class="set"><button class="it ${ovOn() ? 'on' : ''}" data-act="stickov"><span class="lt">Stickman over other apps<small>He walks along the bottom of whatever app you're in, asks silly questions and “teaches” you nonsense. Harmless: no fighting, taps pass straight through. Needs “Display over other apps”</small></span><span class="sw"></span></button></div>
       <div class="set"><button class="it" data-act="fx"><span class="lt">Background animation<small>Twinkle, ink rain, snowfall, fireflies, waves or comets behind the home screen</small></span><span class="val">${((window.Bg && Bg.fxNames[FXL.includes(cfg.fx) ? cfg.fx : 'off']) || 'Off').toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it ${cfg.season && cfg.season !== 'off' ? 'on' : ''}" data-set="seasonOn"><span class="lt">Season effects<small>Christmas, New Year, Valentine’s, Easter, Independence, Halloween · colours, lights and falling effects · saved across reboot</small></span><span class="sw"></span></button>
         <button class="it" data-act="season" ${!cfg.season || cfg.season === 'off' ? 'disabled style="opacity:.45"' : ''}><span class="lt">Season style<small>Auto follows the calendar date, or force one season</small></span><span class="val">${seasonLabel()} ›</span></button>
@@ -1551,6 +1554,16 @@
       case 'ttsset': try { N.openTtsSettings(); } catch (e) {} break;
       case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;
       case 'kvol': { const i = KV.findIndex(x => x[0] === cfg.kvol); cfg.kvol = KV[(i + 1) % KV.length][0]; save(); kvolApply(); try { N.keyClick(0); } catch (e) {} renderProfile(); break; }
+      case 'stickov': {
+        if (!CP) { toast('Only on the phone'); break; }
+        if (ovOn()) { CP.overlaySet(false); renderProfile(); toast('Stickman left the other apps'); break; }
+        if (!CP.overlayCan()) {
+          toast('Allow “Display over other apps” for ClinLauncher'); CP.overlayAsk();
+          let k = 0; const iv = setInterval(() => { k++; if (CP.overlayCan()) { clearInterval(iv); CP.overlaySet(true); renderProfile(); toast('Stickman is out there'); } else if (k > 90) clearInterval(iv); }, 1000);
+          break;
+        }
+        CP.overlaySet(true); renderProfile(); toast('Stickman is out there'); break;
+      }
       case 'ime': { if (IME.enabled) N.imePick(); else N.imeEnable(); break; }
       case 'season': {
         const styles = SEAS.filter(x => x !== 'off');

@@ -345,9 +345,16 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        StickOverlayService.launcherUp = true
+        try { if (getSharedPreferences("clin", MODE_PRIVATE).getBoolean("stickov", false) && StickOverlayService.can(this)) StickOverlayService.start(this) } catch (_: Throwable) {}
         applySystemUi()
         checkOta(false)
         js("window.__resume&&window.__resume()")
+    }
+
+    override fun onPause() {
+        StickOverlayService.launcherUp = false
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent?) {
