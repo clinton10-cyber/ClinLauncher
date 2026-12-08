@@ -1552,8 +1552,6 @@
       case 'ttsset': try { N.openTtsSettings(); } catch (e) {} break;
       case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;
       case 'kvol': { const i = KV.findIndex(x => x[0] === cfg.kvol); cfg.kvol = KV[(i + 1) % KV.length][0]; save(); kvolApply(); try { N.keyClick(0); } catch (e) {} renderProfile(); break; }
-        CP.overlaySet(true); renderProfile(); toast('Stickman is out there'); break;
-      }
       case 'ime': { if (IME.enabled) N.imePick(); else N.imeEnable(); break; }
       case 'season': {
         const styles = SEAS.filter(x => x !== 'off');

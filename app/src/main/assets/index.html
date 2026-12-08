@@ -193,6 +193,16 @@
 <div id="scrim"></div>
 <div id="kb" aria-label="Clin keyboard"></div>
 <div id="splash"><div class="sp-in"><span class="bm-wrap xl" data-brand></span><div class="sp-name">CLINTON TECH</div><div class="sp-sub">PERSONAL LAUNCHER</div></div></div>
+<script>
+/* Leave the splash even if a later script fails to parse. The dismiss inside app.js never runs in that case. */
+(function () {
+  var sp = document.getElementById('splash');
+  if (!sp) return;
+  if (/(?:^|[?&])nosplash(?:&|$)/.test(location.search)) { sp.remove(); return; }
+  setTimeout(function () { sp.classList.add('out'); }, 1600);
+  setTimeout(function () { if (sp.parentNode) sp.remove(); }, 2300);
+})();
+</script>
 <div id="sheet"></div>
 <div id="toast"></div>
 <div id="flash"></div>
