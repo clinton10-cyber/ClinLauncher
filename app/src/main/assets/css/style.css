@@ -551,6 +551,8 @@ html[data-season] #g-greet::after{content:var(--stag);display:block;margin-top:8
 
 /* the stickman walks behind the text: boxes that paint their own background would hide him */
 body.stick-on .dock,body.stick-on .search,body.stick-on .glance-card{background:transparent!important}
+/* recent-app cards stay solid so the stickman can stand on them */
+body.stick-on .rc-card,[data-stickunder] .rc-card{background:var(--paper)!important}
 /* big phones / large display size: the search field must shrink so the vault + close buttons never get pushed off-screen */
 .bar .field input{flex:1;min-width:0;width:100%}
 .bar .xbtn{flex:none}

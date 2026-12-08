@@ -61,10 +61,10 @@
       rg.selectNodeContents(n); for (const r of rg.getClientRects()) { add(r, 't'); c++; }
     }
     // icons, logos, boxes
-    root.querySelectorAll('.ico,.bm-wrap,.ic-wrap,svg,img,.dock,.search,.glance-card,.wi,.dots i').forEach(el => {
+    root.querySelectorAll('.ico,.bm-wrap,.ic-wrap,svg,img,.dock,.search,.glance-card,.wi,.dots i,.rc-card').forEach(el => {
       if (el.closest('svg') && el.tagName !== 'svg') return;
       if (el.closest('#stick') || !visible(el)) return;
-      add(el.getBoundingClientRect(), 'i');
+      add(el.getBoundingClientRect(), el.classList && el.classList.contains('rc-card') ? 'c' : 'i');
     });
     // merge neighbouring platforms on the same row so he never falls into a crack between close apps
     out.sort((a, b) => a.t - b.t || a.l - b.l);

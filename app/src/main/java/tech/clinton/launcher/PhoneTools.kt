@@ -112,17 +112,6 @@ class PhoneTools(private val a: Activity) {
         a.runOnUiThread { go(Intent(Intent.ACTION_EDIT).apply { data = ContactsContract.Contacts.getLookupUri(id, key) }) }
     }
 
-    // ---- stickman over other apps -------------------------------------------------------------
-    @JavascriptInterface fun overlayCan(): Boolean = StickOverlayService.can(a)
-    @JavascriptInterface fun overlayOn(): Boolean = prefs.getBoolean("stickov", false) && StickOverlayService.can(a)
-    @JavascriptInterface fun overlayAsk() {
-        a.runOnUiThread { go(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${a.packageName}"))) }
-    }
-    @JavascriptInterface fun overlaySet(on: Boolean) {
-        prefs.edit().putBoolean("stickov", on).apply()
-        a.runOnUiThread { if (on && StickOverlayService.can(a)) StickOverlayService.start(a) else StickOverlayService.stop(a) }
-    }
-
     // ---- voice recorder ---------------------------------------------------------------------
     @JavascriptInterface fun recStart(): Boolean {
         if (!has("mic") || rec != null) return false
