@@ -79,6 +79,7 @@
 
   // package / label → glyph key
   const MAP = [
+    [/^clin:phone$/, 'phone'], [/^clin:contacts$/, 'user'], [/^clin:notes$/, 'notes'], [/^clin:rec$/, 'mic'],
     [/dialer|\.phone$|com\.android\.contacts|samsung\.android\.(app\.)?contacts|incallui|telecom/i, 'phone'],
     [/messag|\.mms|\.sms|mms$|textra|signal$/i, 'message'],
     [/camera/i, 'camera'],
