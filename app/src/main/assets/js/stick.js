@@ -121,6 +121,7 @@
     if (src !== 'hunt') { S.mark = { x: px, y: py, t: 0 }; S.idle = 0; S.lazy = 0; S.stuck = 0; }
     S.job = null; S.goalT = 0;
     if (S.st === 'stand' || S.st === 'act') { S.st = 'stand'; S.act = null; }
+    if (S.st === 'jet' && S.goal && src !== 'hunt') { S.jt = { x: S.goal.x, y: S.goal.y - 16, plat: S.goal.air ? null : platFor(S.goal.x, S.goal.y), t: 0, hover: 0 }; say('new way!', 700); }   // tapped while holding the rope: swing to the new spot
   }
 
   function jumpTo(vx, vy) { S.vx = clamp(vx, -330, 330); S.vy = vy; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.en -= .5; puff(S.x, S.y, 4, 60); buzz(10); }

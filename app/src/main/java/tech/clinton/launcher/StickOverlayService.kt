@@ -38,6 +38,14 @@ class StickOverlayService : Service() {
 
     private var wm: WindowManager? = null
     private var view: StickView? = null
+    private var lp: WindowManager.LayoutParams? = null
+
+    /** While he holds his rope the window catches taps (to change his direction); otherwise touches pass straight through. */
+    private fun setTouchable(on: Boolean) {
+        val p = lp ?: return; val v = view ?: return
+        p.flags = if (on) p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv() else p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        try { wm?.updateViewLayout(v, p) } catch (_: Throwable) {}
+    }
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -54,12 +62,13 @@ class StickOverlayService : Service() {
             try {
                 wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
                 val d = resources.displayMetrics.density
-                val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, (190 * d).toInt(),
+                val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT)
-                lp.gravity = Gravity.BOTTOM; lp.y = (30 * d).toInt()
-                view = StickView(this).also { wm!!.addView(it, lp) }
+                lp.gravity = Gravity.BOTTOM
+                this.lp = lp
+                view = StickView(this).also { it.onRope = { on -> setTouchable(on) }; wm!!.addView(it, lp) }
             } catch (_: Throwable) { stopSelf() }
         }
         return START_STICKY
@@ -83,6 +92,9 @@ private class StickView(c: Context) : View(c) {
     private var modeT = 3f; private var say: List<String> = emptyList(); private var sayT = 0f; private var nextSay = 5f
     private var last = System.nanoTime(); private var running = true
     private val book = ArrayList<String>()
+    var onRope: ((Boolean) -> Unit)? = null
+    private var fy = 0f; private var vy = 0f; private var tx = 0f; private var ty = 0f; private var hold = 0f; private var ropeT = 0f; private var nextRope = 14f
+    private fun floorY() = height - 40f * d
 
     private val qs = listOf(
         "Why do you check your phone, then check it again?", "If I'm a stickman, what are you? 3D?", "Do apps open themselves when you're not looking?",
@@ -97,6 +109,15 @@ private class StickView(c: Context) : View(c) {
         "Study tip: put the phone down. Then pick it up to read this again.", "Fun fact: I live in your pixels and pay no rent.",
         "Lesson: notifications are just apps tapping your shoulder.", "Homework: look at something far away for 20 seconds.",
         "Teacher's note: students who stare at me miss their app.", "Lesson: a charged phone is a happy phone.")
+
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (mode != 4) return false
+        if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN || e.actionMasked == android.view.MotionEvent.ACTION_MOVE) {
+            if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) { say = listOf("New way!"); sayT = 1.2f }
+            tx = e.x; ty = e.y; hold = 0f; ropeT = 0f
+        }
+        return true
+    }
 
     init { post(object : Runnable { override fun run() { if (running) { step(); invalidate(); postOnAnimation(this) } } }) }
     fun stopLoop() { running = false }
@@ -121,18 +142,33 @@ private class StickView(c: Context) : View(c) {
     private fun step() {
         val now = System.nanoTime(); val dt = ((now - last) / 1e9f).coerceAtMost(.05f); last = now
         visibility = if (StickOverlayService.launcherUp) INVISIBLE else VISIBLE
+        if (StickOverlayService.launcherUp && mode >= 4) { mode = 1; modeT = 1f; fy = floorY(); say = emptyList(); onRope?.invoke(false) }
         if (width == 0 || StickOverlayService.launcherUp) return
         t += dt; modeT -= dt; nextSay -= dt
         if (sayT > 0) { sayT -= dt; if (sayT <= 0) say = emptyList() }
         if (nextSay <= 0 && say.isEmpty()) { say = words(pickLine()); sayT = 4.2f + say.size * .9f; nextSay = 11f + rnd.nextFloat() * 14f; if (mode == 0) { mode = if (rnd.nextBoolean()) 1 else 2; modeT = sayT } }
+        nextRope -= dt
+        if (mode < 4 && nextRope <= 0f && width > 0) {                  // fire the grappling hook at a random spot; tap anywhere to send him elsewhere
+            mode = 4; ropeT = 0f; hold = 0f; vy = 0f; tx = width * (.12f + rnd.nextFloat() * .76f); ty = height * (.22f + rnd.nextFloat() * .45f)
+            nextRope = 30f + rnd.nextFloat() * 40f; say = listOf("Hook! Tap anywhere", "to change my way."); sayT = 3.4f; onRope?.invoke(true)
+        }
+        if (mode < 4) fy = floorY()
+        if (mode == 4) {
+            ropeT += dt; val gx = tx - px; val gyv = (ty + 44f * d) - fy; val dist = Math.hypot(gx.toDouble(), gyv.toDouble()).toFloat()
+            if (abs(gx) > 3f * d) dir = if (gx > 0) 1 else -1
+            if (dist > 10f * d) { val sp = minOf(dist * 4f, 650f * d); px += gx / dist * sp * dt; fy += gyv / dist * sp * dt } else hold += dt
+            if (hold > 1.6f || ropeT > 12f) { mode = 5; vy = 0f; say = emptyList(); onRope?.invoke(false) }
+            px = px.coerceIn(20f * d, width - 20f * d); return
+        }
+        if (mode == 5) { vy += 2200f * d * dt; fy += vy * dt; if (fy >= floorY()) { fy = floorY(); mode = 1; modeT = 1.2f; say = listOf("ta-da."); sayT = 1.6f }; return }
         if (modeT <= 0) { mode = when (rnd.nextInt(5)) { 0, 1, 2 -> 0; 3 -> 1; else -> 3 }; modeT = 3f + rnd.nextFloat() * 6f; if (mode == 0 && rnd.nextBoolean()) dir = -dir }
         if (mode == 0) { px += dir * 46f * d * dt; if (px < 40f * d) { px = 40f * d; dir = 1 } else if (px > width - 40f * d) { px = width - 40f * d; dir = -1 } }
     }
 
     override fun onDraw(c: Canvas) {
         if (visibility != VISIBLE || width == 0) return
-        val gy = height - 10f * d                         // the floor
-        val walk = mode == 0; val ph = t * 7f; val sw = if (walk) sin(ph) else 0f
+        val gy = if (fy > 0f) fy else floorY()            // where his feet are (the floor, or in the air on his rope)
+        val walk = mode == 0; val ph = t * 7f; val sw = if (walk) sin(ph) else if (mode == 4) sin(t * 3f) * .45f else 0f
         val sit = mode == 3; val hipY = gy - (if (sit) 22f else 34f) * d + (if (walk) abs(cos(ph)) * -2f * d else 0f)
         val hip = floatArrayOf(px, hipY); val sh = floatArrayOf(px + dir * 1.5f * d, hipY - 24f * d)
         val head = floatArrayOf(sh[0] + dir * 2f * d, sh[1] - 11f * d)
@@ -145,7 +181,8 @@ private class StickView(c: Context) : View(c) {
             // arms: swing while walking, wave/point while talking
             val talking = say.isNotEmpty()
             val a1: FloatArray; val a2: FloatArray
-            if (mode == 2) { a1 = floatArrayOf(sh[0] + dir * 24f * d, sh[1] - 12f * d + sin(t * 6f) * 3f * d); a2 = floatArrayOf(sh[0] - dir * 8f * d, sh[1] + 14f * d) }
+            if (mode == 4) { a1 = floatArrayOf(sh[0] + dir * 6f * d, sh[1] - 18f * d); a2 = floatArrayOf(sh[0] - dir * 4f * d, sh[1] - 17f * d) }
+            else if (mode == 2) { a1 = floatArrayOf(sh[0] + dir * 24f * d, sh[1] - 12f * d + sin(t * 6f) * 3f * d); a2 = floatArrayOf(sh[0] - dir * 8f * d, sh[1] + 14f * d) }
             else if (talking) { a1 = floatArrayOf(sh[0] + dir * 14f * d, sh[1] - 12f * d + sin(t * 9f) * 5f * d); a2 = floatArrayOf(sh[0] - dir * 8f * d, sh[1] + 14f * d) }
             else { a1 = floatArrayOf(sh[0] + sw * 11f * d, sh[1] + 15f * d); a2 = floatArrayOf(sh[0] - sw * 11f * d, sh[1] + 15f * d) }
             line(p, sh, a1); line(p, sh, a2)
@@ -157,6 +194,11 @@ private class StickView(c: Context) : View(c) {
         val ex = head[0] + dir * 3.5f * d; c.drawPoint(ex, head[1] - 1.5f * d, Paint(body).apply { strokeWidth = 4f * d })
         // mouth moves while he talks
         if (say.isNotEmpty()) c.drawLine(ex - dir * 1f * d, head[1] + 4f * d, ex + dir * 3f * d, head[1] + 4f * d + (if (((t * 10).toInt() % 2) == 0) 2f * d else 0f), Paint(body).apply { strokeWidth = 2f * d })
+        if (mode == 4) {                                   // the rope: from his raised hands up to the hook point
+            val ox = sh[0] + dir * 6f * d; val oy = sh[1] - 18f * d
+            for (p in listOf(halo, body)) c.drawLine(ox, oy, tx, ty, p)
+            val hk = Paint(body).apply { strokeWidth = 3f * d }; c.drawLine(tx - 7f * d, ty - 5f * d, tx, ty, hk); c.drawLine(tx + 7f * d, ty - 5f * d, tx, ty, hk); c.drawCircle(tx, ty, 3f * d, fill); c.drawCircle(tx, ty, 3f * d, Paint(body).apply { strokeWidth = 2f * d })
+        }
         // little blackboard when teaching
         if (mode == 2) { val bx = px - dir * 38f * d; val r = RectF(minOf(bx, bx - dir * 30f * d), gy - 52f * d, maxOf(bx, bx - dir * 30f * d), gy - 20f * d); c.drawRoundRect(r, 3f * d, 3f * d, fill); c.drawRoundRect(r, 3f * d, 3f * d, body.let { Paint(it).apply { strokeWidth = 2f * d } }); val sp = Paint(body).apply { strokeWidth = 1.6f * d }; c.drawLine(r.left + 5f * d, r.top + 9f * d, r.right - 5f * d, r.top + 9f * d, sp); c.drawLine(r.left + 5f * d, r.top + 18f * d, r.right - 10f * d, r.top + 18f * d, sp) }
         // speech bubble
