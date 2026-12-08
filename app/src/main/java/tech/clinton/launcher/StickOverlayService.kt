@@ -32,7 +32,7 @@ class StickOverlayService : Service() {
     companion object {
         @Volatile var launcherUp = false
         fun can(c: Context) = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(c)
-        fun start(c: Context) { try { val i = Intent(c, StickOverlayService::class.java); if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i) } catch (_: Throwable) {} }
+        fun start(c: Context) { try { c.startForegroundService(Intent(c, StickOverlayService::class.java)) } catch (_: Throwable) {} }
         fun stop(c: Context) { try { c.stopService(Intent(c, StickOverlayService::class.java)) } catch (_: Throwable) {} }
     }
 
@@ -43,8 +43,8 @@ class StickOverlayService : Service() {
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("stick", "Stickman", NotificationManager.IMPORTANCE_MIN))
-        val n = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "stick") else @Suppress("DEPRECATION") Notification.Builder(this))
+        nm.createNotificationChannel(NotificationChannel("stick", "Stickman", NotificationManager.IMPORTANCE_MIN))
+        val n = Notification.Builder(this, "stick")
             .setSmallIcon(android.R.drawable.ic_menu_info_details).setContentTitle("Stickman is hanging around").setOngoing(true).build()
         try {
             if (Build.VERSION.SDK_INT >= 34) startForeground(77, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(77, n)
@@ -55,7 +55,7 @@ class StickOverlayService : Service() {
                 wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
                 val d = resources.displayMetrics.density
                 val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, (190 * d).toInt(),
-                    if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT)
                 lp.gravity = Gravity.BOTTOM; lp.y = (30 * d).toInt()
