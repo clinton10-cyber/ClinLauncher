@@ -233,7 +233,7 @@
   function idleAct(dt) {
     S.idle += dt; S.lazy += dt;
     if (S.idle < S.next) return; S.idle = 0; S.next = rnd(1.0, 3.2);
-    if (S.lazy > 14 && Math.random() < .6) { S.st = 'act'; S.t = 0; S.act = 'sleep'; S.actT = 1e9; return; }
+    if (S.lazy > 9 && Math.random() < .6 && S.on && S.on.r - S.on.l > 130) { startSleep(); return; }
     const r = Math.random();
     if (r < .52) {                                       // wander somewhere new
       const c = plats.filter(p => p.k !== 'g' && p.t > 40 && p.t < H - 20); const q = c.length && Math.random() < .8 ? pick(c) : null;
@@ -255,6 +255,23 @@
     S.lying = false; S.vx = 0; S.vy = Math.max(0, S.vy); S.rot = 0; S.act = null; S.en = Math.max(0, S.en);
     say('...', 1100); buzz(110);
   }
+  /* bedtime, step by step: unfold the bed, sit on it, lie back, sleep (blanket, breathing, zzz), wake, sit up, stretch, stand, fold the bed away */
+  function startSleep() {
+    const p = S.on; S.x = clamp(S.x, Math.max(58, p.l + 52), Math.min(W - 58, p.r - 52));
+    S.st = 'act'; S.act = 'sleep'; S.t = 0; S.f = Math.random() < .5 ? 1 : -1; S.hs = -S.f; S.sleepT = rnd(9, 15); S.actT = 3.9 + S.sleepT + .6; S.bedK = 0; S.rk = 0; S.job = null; S.goal = null; S.vx = 0; S.asleep = false;
+    say('bedtime.', 900);
+  }
+  function sleepStep() {
+    const t = S.t, T = S.sleepT, hs = S.hs, ez = k => k * k * (3 - 2 * k), c01 = k => Math.max(0, Math.min(1, k));
+    S.hipO = undefined; S.asleep = false; S.rk = 0;
+    if (t < .6) { S.bedK = ez(c01(t / .6)); S.anim = 'idle'; S.rot = 0; }
+    else if (t < 1.5) { S.bedK = 1; S.anim = 'sit'; S.rot = 0; S.hipO = 14; }
+    else if (t < 2.3) { S.bedK = 1; S.anim = 'recline'; S.rk = ez(c01((t - 1.5) / .8)); S.rot = hs * 1.5708 * S.rk; S.hipO = 14; }
+    else if (t < 2.3 + T) { S.bedK = 1; S.anim = 'lie'; S.rot = hs * 1.5708; S.hipO = 14; S.asleep = true; S.rk = 1; }
+    else if (t < 3.0 + T) { S.bedK = 1; S.anim = 'recline'; S.rk = ez(1 - c01((t - 2.3 - T) / .7)); S.rot = hs * 1.5708 * S.rk; S.hipO = 14; if (!S.yawn) { S.yawn = true; say('mm... morning?', 1200); } }
+    else if (t < 3.9 + T) { S.bedK = 1; S.anim = 'sit'; S.rot = 0; S.hipO = 14; }
+    else { S.bedK = 1 - ez(c01((t - 3.9 - T) / .6)); S.anim = 'flex'; S.rot = 0; S.yawn = false; }
+  }
   function getUp() {
     S.st = 'act'; S.act = 'flex'; S.actT = 1.1; S.t = 0; S.rot = 0; S.lying = false; S.tiredGo = false; S.en = Math.max(S.en, 45);
     S.on = platFor(S.x, S.y); S.next = 1; say(pick(['ok.', 'again.', 'round two.']), 1000); buzz(35);
@@ -270,7 +287,7 @@
     S.en = clamp(S.en + d * dt, 0, 100);
     if (S.en <= 0) { faint(); return; }
     if (S.en > 45) S.tiredGo = false;
-    if (S.en < 16 && !S.tiredGo && (S.st === 'stand' || S.st === 'act')) { S.tiredGo = true; setGoal(rnd(40, W - 40), ground - 1, 'tired'); say('so tired...', 1200); }
+    if (S.en < 16 && !S.tiredGo && (S.st === 'stand' || (S.st === 'act' && S.act !== 'sleep'))) { S.tiredGo = true; setGoal(rnd(40, W - 40), ground - 1, 'tired'); say('so tired...', 1200); }
   }
 
   /* ---------------- rivals ---------------- */
@@ -401,7 +418,7 @@
   function nearestFoe() { let b = null, bd = 1e9; for (const e of E) { if (e.st === 'dead' || e.vn) continue; const d = Math.abs(e.x - S.x) + Math.abs(e.y - S.y) * .7; if (d < bd) { bd = d; b = e; } } return b; }
   function hunt(dt) {
     if (S.tapHold > 0) { S.tapHold -= dt; return; }
-    if (!E.length || S.en < 16) return;
+    if (!E.length || S.en < 16 || (S.st === 'act' && S.act === 'sleep')) return;
     if (S.st !== 'stand' && S.st !== 'act' && S.st !== 'air' && S.st !== 'wall') return;
     S.huntT -= dt; if (S.huntT > 0) return; S.huntT = rnd(.35, .65);
     const e = nearestFoe(); if (!e) return; S.tgt = e;
@@ -459,9 +476,10 @@
         break;
       }
       case 'act': {
-        S.anim = S.act === 'sleep' ? 'lie' : S.act; S.rot = S.act === 'sleep' ? S.f * 1.5708 : 0; if (S.on) S.y = S.on.t;
+        if (S.act === 'sleep') sleepStep(); else { S.anim = S.act; S.rot = 0; S.hipO = undefined; }
+        if (S.on) S.y = S.on.t;
         if (S.act === 'dance') S.ph += dt * 6;
-        if (S.t > S.actT) { S.st = 'stand'; S.act = null; S.idle = 0; S.next = rnd(.6, 2); }
+        if (S.t > S.actT) { S.st = 'stand'; S.act = null; S.idle = 0; S.next = rnd(.6, 2); S.hipO = undefined; S.bedK = 0; S.asleep = false; }
         break;
       }
       case 'call': {        // shout for a ladder, wait for it to drop
@@ -646,13 +664,18 @@
       case 'point': P.lean = .1; P.aU = [1.55, .1]; P.aE = [.05, .3]; break;
       case 'flex': P.lean = 0; P.aU = [1.6, 1.6]; P.aE = [2.3 + Math.sin(o.t * 8) * .15, 2.3 + Math.sin(o.t * 8) * .15]; P.lT = [.2, -.2]; break;
       case 'dance': { const s = Math.sin(t * 2); P.lean = s * .2; P.aU = [1.9 * Math.max(0, s) + .3, 1.9 * Math.max(0, -s) + .3]; P.aE = [.6, .6]; P.lT = [.35 * s, -.35 * s]; P.lK = [.3, .3]; P.hip = LEG - 1 - Math.abs(s) * 3; P.tilt = s * .2; break; }
-      case 'sit': P.lean = .12; P.hip = 3; P.aU = [.3, -.1]; P.aE = [.9, .5]; P.lT = [1.45, 1.52]; P.lK = [1.35, 1.45]; P.sit = true; break;
+      case 'sit': P.lean = .12; P.hip = o.hipO != null ? o.hipO : 3; P.aU = [.3, -.1]; P.aE = [.9, .5]; P.lT = [1.45, 1.52]; P.lK = [1.35, 1.45]; P.sit = true; break;
       case 'sleep': P.lean = .55; P.tilt = .5; P.hip = 3; P.aU = [.5, .3]; P.aE = [.8, .8]; P.lT = [1.4, 1.5]; P.lK = [1.3, 1.45]; P.sit = true; break;
-      case 'lie': P.lean = 0; P.tilt = 0; P.hip = 5; P.aU = [.55, -.35]; P.aE = [.5, .4]; P.lT = [.12, -.14]; P.lK = [.15, .25]; break;
+      case 'lie': P.lean = 0; P.tilt = 0; P.hip = o.hipO != null ? o.hipO : 5; P.aU = [.55, -.35]; P.aE = [.5, .4]; P.lT = [.12, -.14]; P.lK = [.15, .25]; break;
       case 'idle': if (o.en !== undefined && o.en < 25) { P.lean = .3; P.aU = [.12, .05]; P.aE = [.25, .2]; } break;   // hunched, panting
     }
     if (o.swing && !o.swing.star) { const k = clamp(o.swing.t / o.swing.dur, 0, 1); P.aU[0] = 2.9 - 2.4 * k; P.aE[0] = .25; P.lean = Math.max(P.lean, .08 + .3 * k); }
     else if (o.swing && o.swing.star) { const k = clamp(o.swing.t / .17, 0, 1); P.aU[0] = 2.6 - 1.1 * k; P.aE[0] = .2; }
+    if (a === 'recline') {              // blend sitting -> lying
+      const A = poseFor(Object.assign({}, o, { anim: 'sit' })), B = poseFor(Object.assign({}, o, { anim: 'lie' })), k = o.rk || 0, L = (x, y) => x + (y - x) * k;
+      P.lean = L(A.lean, B.lean); P.tilt = L(A.tilt, B.tilt); P.hip = L(A.hip, B.hip);
+      for (const key of ['aU', 'aE', 'lT', 'lK']) P[key] = [L(A[key][0], B[key][0]), L(A[key][1], B[key][1])];
+    }
     if (a === 'lie') {                 // lying against a wall: the end that meets it folds up
       const hs = Math.sign(o.rot) || 1, hx = o.x + hs * 30, fx = o.x - hs * 30;
       const ov = x => Math.max(0, Math.min(1, ((8 - x) > 0 ? 8 - x : x - (W - 8)) / 24));
@@ -803,20 +826,31 @@
       cx.restore(); heads.push([e, hd]);
     }
     for (const p of PR) star(p);
-    // his bed whenever he lies down to sleep: a short mattress line, a short vertical headboard post, a pillow
-    if (S.anim === 'lie' && (S.lying || S.st === 'act')) {
-      const hs = S.f, bx = S.x, by = S.y, a = S.lying ? 1 : Math.min(1, S.t / .35);
-      cx.save(); cx.globalAlpha = a; cx.lineCap = 'round';
+    // his bed, built up as part of the bedtime routine: frame legs, mattress, headboard post, footboard, pillow
+    const bedOn = S.st === 'act' && S.act === 'sleep' && S.bedK > 0;
+    if (bedOn) {
+      const hs = S.hs, k = S.bedK, bx = S.x + hs * 5, by = S.y, hl = 46 * k, my = by - 10;
+      cx.save(); cx.lineCap = 'round';
       for (const [w, c] of [[9, paper], [4.5, opp]]) {
         cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath();
-        cx.moveTo(bx - 42, by - 2); cx.lineTo(bx + 42, by - 2);
-        cx.moveTo(bx + hs * 42, by); cx.lineTo(bx + hs * 42, by - 30);
+        cx.moveTo(bx - hl, my); cx.lineTo(bx + hl, my);
+        if (k > .45) { cx.moveTo(bx - 46, my); cx.lineTo(bx - 46, by); cx.moveTo(bx + 46, my); cx.lineTo(bx + 46, by); }
+        if (k > .3) { const hh = 34 * Math.min(1, (k - .3) / .5); cx.moveTo(bx + hs * 46, my); cx.lineTo(bx + hs * 46, my - hh); }
+        if (k > .6) { cx.moveTo(bx - hs * 46, my); cx.lineTo(bx - hs * 46, my - 9); }
         cx.stroke();
       }
-      cx.fillStyle = paper; cx.strokeStyle = opp; cx.lineWidth = 2; cx.beginPath(); cx.roundRect(bx + hs * 36 - 9, by - 14, 18, 8, 4); cx.fill(); cx.stroke();
+      if (k > .75) { cx.fillStyle = paper; cx.strokeStyle = opp; cx.lineWidth = 2; cx.beginPath(); cx.roundRect(bx + hs * 33 - 10, my - 11, 20, 8, 4); cx.fill(); cx.stroke(); }
       cx.restore();
     }
     const hd = drawFigure(S, false, now);
+    if (bedOn && (S.anim === 'lie' || S.anim === 'recline') && S.rk > .55) {                 // blanket over legs and body, rising with his breathing
+      const hs = S.hs, bx = S.x + hs * 5, my = S.y - 10, br = S.asleep ? Math.sin(now / 520) * .8 : 0, a = Math.min(1, (S.rk - .55) / .45);
+      const x0 = bx - hs * 44, x1 = bx + hs * 10, top = my - 11 - br;
+      cx.save(); cx.globalAlpha = a; cx.fillStyle = paper; cx.strokeStyle = opp; cx.lineWidth = 2; cx.lineJoin = 'round';
+      cx.beginPath(); cx.moveTo(x0, my - 2); cx.lineTo(x0, top + 3); cx.quadraticCurveTo((x0 + x1) / 2, top - 3, x1, top + 1); cx.lineTo(x1, my - 2); cx.closePath(); cx.fill(); cx.stroke();
+      cx.setLineDash([3, 4]); cx.beginPath(); for (let q = 1; q < 4; q++) { const xx = x0 + (x1 - x0) * q / 4; cx.moveTo(xx, top + 3); cx.lineTo(xx, my - 3); } cx.stroke();
+      cx.restore();
+    }
     // energy bar + zzz + speech
     cx.fillStyle = opp;
     if (S.en < 70 || S.st === 'faint') {
@@ -824,7 +858,7 @@
       cx.save(); cx.strokeStyle = opp; cx.lineWidth = 1.8; cx.beginPath(); cx.roundRect(bx, by, bw, 6, 3); cx.stroke();
       cx.fillStyle = opp; cx.beginPath(); cx.roundRect(bx + 1.5, by + 1.5, Math.max(2, (bw - 3) * S.en / 100), 3, 1.5); cx.fill(); cx.restore();
     }
-    if (S.anim === 'sleep' || S.anim === 'lie') { const k = (now / 600) % 3; text('z', hd[0] + 14 * S.f, hd[1] - 12 - k * 4 - (S.anim === 'lie' ? 10 : 0), 11); text('Z', hd[0] + 22 * S.f, hd[1] - 22 - k * 4 - (S.anim === 'lie' ? 10 : 0), 13); }
+    if (S.asleep || (S.anim === 'lie' && !bedOn)) { const k = (now / 600) % 3; text('z', hd[0] + 14 * S.f, hd[1] - 12 - k * 4 - (S.anim === 'lie' ? 10 : 0), 11); text('Z', hd[0] + 22 * S.f, hd[1] - 22 - k * 4 - (S.anim === 'lie' ? 10 : 0), 13); }
     bubble(S, hd, now); for (const [e, h] of heads) bubble(e, h, now);
   }
 
