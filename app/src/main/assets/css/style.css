@@ -100,7 +100,7 @@ body.on-home.cover #doodle,body.on-home.cover #globe,body.on-home.cover #fx{opac
 
 /* DRAWER -------------------------------------------------------------------- */
 .bar{display:flex;align-items:center;gap:12px;padding:calc(var(--st) + 14px) 20px 10px}
-.bar .field{flex:1;height:52px;border:var(--lw) solid var(--ink);border-radius:18px;display:flex;align-items:center;gap:12px;padding:0 16px}
+.bar .field{flex:1;min-width:0;height:52px;border:var(--lw) solid var(--ink);border-radius:18px;display:flex;align-items:center;gap:12px;padding:0 16px}
 .bar .field .ic-wrap{width:21px;height:21px;flex:none}
 .bar input{flex:1;min-width:0;font-size:1.1rem;font-weight:500}
 .bar input::placeholder{color:var(--ink3)}
@@ -551,3 +551,8 @@ html[data-season] #g-greet::after{content:var(--stag);display:block;margin-top:8
 
 /* the stickman walks behind the text: boxes that paint their own background would hide him */
 body.stick-on .dock,body.stick-on .search,body.stick-on .glance-card{background:transparent!important}
+/* big phones / large display size: the search field must shrink so the vault + close buttons never get pushed off-screen */
+.bar .field input{flex:1;min-width:0;width:100%}
+.bar .xbtn{flex:none}
+#drawer .bar{gap:8px;padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+@media (min-width:430px){#drawer .bar .xbtn{width:50px;height:50px}}
