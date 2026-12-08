@@ -1706,27 +1706,59 @@
     if (!cfg.wpm) return;
     wpT = setTimeout(() => { try { if (window.Bg && N.setWallpaperImage) N.setWallpaperImage(Bg.snapshot(), cfg.theme === 'night'); } catch (e) {} }, 700);
   }
-  function boot() {
-    hydrateIcons(); body.classList.add('on-home', 'cover'); body.classList.toggle('noanim', !cfg.anim);
-    seasonSig = window.Season ? Season.resolve(cfg.season) : ''; applyTheme(); loadApps(); loadState(); applyUI(); renderHome(); renderDock(); renderGlance(); tickClock();
-    const q = new URLSearchParams(location.search); // preview helpers
-    if (q.has('night')) { cfg.theme = 'night'; applyTheme(); }
-    if (q.has('nocover')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); }
-    if (q.get('open')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); open(q.get('open')); }
-    if (q.get('lock') === 'pattern' || q.get('lock') === 'pin') {
-      body.classList.remove('cover'); $('#glance').classList.add('gone');
-      const kind = q.get('lock');
-      setTimeout(() => lkOpen('set1', kind, kind === 'pin' ? 'Choose a PIN (4–8 digits)' : 'Draw a new pattern', null), 60);
-    }
-    body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {} renderCsb(); applySbg(); applySbh(); applyVoice(); try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {} setTimeout(syncWallpaper, 1500); syncWallpaper();
-    try { N.setGestureRecents(!!cfg.grec); } catch (e) {}
-    Bg.init(); applyFx(); try { Stick.init(() => cfg.stick !== false); } catch (e) {} try { N.setPref('season', String(cfg.season || 'auto')); N.setPref('seasonLast', String(cfg.seasonLast || 'auto')); N.setPref('sfx', cfg.sfx === false ? '0' : '1'); N.setPref('fx', String(cfg.fx || 'off')); } catch (e) {} loadWeather();
-    const sp = $('#splash');
-    if (q.has('nosplash')) sp.remove(); else { setTimeout(() => sp.classList.add('out'), 1800); setTimeout(() => sp.remove(), 2400); }
-    setInterval(tickClock, 1000);
-    setInterval(renderCsb, 15000);
-    setInterval(() => { S.battery = N.getBattery(); renderGlance(); }, 60000);
-    setInterval(() => { S.events = N.getEvents(); renderSummary(); }, 300000);
+  function dismissSplash(force) {
+    const sp = $('#splash'); if (!sp) return;
+    if (force) { try { sp.remove(); } catch (e) {} return; }
+    sp.classList.add('out'); setTimeout(() => { try { sp.remove(); } catch (e) {} }, 500);
   }
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(boot); else boot();
+  function boot() {
+    if (boot.done) return; boot.done = true;
+    const q = new URLSearchParams(location.search);
+    try {
+      hydrateIcons(); body.classList.add('on-home', 'cover'); body.classList.toggle('noanim', !cfg.anim);
+      try { seasonSig = window.Season ? Season.resolve(cfg.season) : ''; } catch (e) { seasonSig = ''; }
+      try { applyTheme(); } catch (e) {}
+      try { loadApps(); } catch (e) {}
+      try { loadState(); } catch (e) {}
+      try { applyUI(); } catch (e) {}
+      try { renderHome(); renderDock(); renderGlance(); tickClock(); } catch (e) {}
+      if (q.has('night')) { cfg.theme = 'night'; try { applyTheme(); } catch (e) {} }
+      if (q.has('nocover')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); }
+      if (q.get('open')) { body.classList.remove('cover'); $('#glance').classList.add('gone'); open(q.get('open')); }
+      if (q.get('lock') === 'pattern' || q.get('lock') === 'pin') {
+        body.classList.remove('cover'); $('#glance').classList.add('gone');
+        const kind = q.get('lock');
+        setTimeout(() => lkOpen('set1', kind, kind === 'pin' ? 'Choose a PIN (4–8 digits)' : 'Draw a new pattern', null), 60);
+      }
+      body.classList.toggle('csb', !!cfg.csb); try { N.setStatusHidden(!!cfg.csb); } catch (e) {}
+      try { renderCsb(); applySbg(); applySbh(); applyVoice(); } catch (e) {}
+      try { N.setWallpaperMatch(!!cfg.wpm); } catch (e) {}
+      setTimeout(syncWallpaper, 1500); try { syncWallpaper(); } catch (e) {}
+      try { N.setGestureRecents(!!cfg.grec); } catch (e) {}
+      try { if (window.Bg) Bg.init(); applyFx(); } catch (e) {}
+      try { Stick.init(() => cfg.stick !== false); } catch (e) {}
+      try { N.setPref('season', String(cfg.season || 'auto')); N.setPref('seasonLast', String(cfg.seasonLast || 'auto')); N.setPref('sfx', cfg.sfx === false ? '0' : '1'); N.setPref('fx', String(cfg.fx || 'off')); } catch (e) {}
+      try { loadWeather(); } catch (e) {}
+      setInterval(tickClock, 1000);
+      setInterval(renderCsb, 15000);
+      setInterval(() => { try { S.battery = N.getBattery(); renderGlance(); } catch (e) {} }, 60000);
+      setInterval(() => { try { S.events = N.getEvents(); renderSummary(); } catch (e) {} }, 300000);
+    } catch (e) {
+      try { console.error('boot', e); } catch (x) {}
+    }
+    /* always leave the splash, even if something above failed */
+    if (q.has('nosplash')) dismissSplash(true);
+    else { setTimeout(() => dismissSplash(false), 900); setTimeout(() => dismissSplash(true), 2200); }
+  }
+  /* Never wait forever on fonts — some WebViews leave fonts.ready pending. */
+  (function startBoot() {
+    let fired = false;
+    const go = () => { if (fired) return; fired = true; boot(); };
+    try {
+      if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+        document.fonts.ready.then(go).catch(go);
+      } else go();
+    } catch (e) { go(); }
+    setTimeout(go, 1200);   /* hard ceiling so the splash cannot stick */
+  })();
 })();
