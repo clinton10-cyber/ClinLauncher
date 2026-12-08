@@ -141,7 +141,7 @@ private class StickView(c: Context) : View(c) {
             line(p, hip, sh)
             // legs
             if (sit) { val k1 = floatArrayOf(px + dir * 15f * d, hipY); line(p, hip, k1); line(p, k1, floatArrayOf(k1[0], gy)); val k2 = floatArrayOf(px + dir * 11f * d, hipY + 2f * d); line(p, hip, k2); line(p, k2, floatArrayOf(k2[0] + dir * 3f * d, gy)) }
-            else { val f1 = floatArrayOf(px + sw * 12f * d, gy), f2 = floatArrayOf(px - sw * 12f * d, gy); line(p, hip, f1); line(p, hip, f2) }
+            else { val f1 = floatArrayOf(px + sw * 12f * d, gy); val f2 = floatArrayOf(px - sw * 12f * d, gy); line(p, hip, f1); line(p, hip, f2) }
             // arms: swing while walking, wave/point while talking
             val talking = say.isNotEmpty()
             val a1: FloatArray; val a2: FloatArray
