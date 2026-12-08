@@ -353,7 +353,8 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent?.hasCategory(Intent.CATEGORY_HOME) == true) {
-            if (RecentsHook.consume()) js("window.__openRecents&&window.__openRecents()")
+            if (GlanceHook.consume()) js("window.__screenOff&&window.__screenOff()")
+            else if (RecentsHook.consume()) js("window.__openRecents&&window.__openRecents()")
             else js("window.__home&&window.__home()")
         }
     }

@@ -19,6 +19,13 @@ object RecentsHook {
     }
 }
 
+/** Set when the screen turns off so the launcher shows the glance screen when it comes forward. */
+object GlanceHook {
+    @Volatile private var t = 0L
+    fun mark() { t = System.currentTimeMillis() }
+    fun consume(): Boolean { val ok = t > 0 && System.currentTimeMillis() - t < 4 * 3600_000L; t = 0; return ok }
+}
+
 /**
  * Accessibility helper for ClinLauncher:
  * 1) When Android Recents truly opens (not a brief home/overview flash), go Home and show Clin's Recents.
@@ -30,6 +37,33 @@ class RecentsGestureService : AccessibilityService() {
     private var lastShade = 0L
     private val h = Handler(Looper.getMainLooper())
     private var pendingRecents: Runnable? = null
+
+    // Whatever app you are in, turning the screen off brings the launcher forward behind the lock, so waking shows the glance screen.
+    private val offReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: android.content.Intent?) {
+            if (i?.action != android.content.Intent.ACTION_SCREEN_OFF) return
+            if (!getSharedPreferences("clin", Context.MODE_PRIVATE).getBoolean("glanceAny", true)) return
+            GlanceHook.mark()
+            try {
+                startActivity(android.content.Intent(this@RecentsGestureService, MainActivity::class.java).apply {
+                    action = android.content.Intent.ACTION_MAIN
+                    addCategory(android.content.Intent.CATEGORY_HOME)
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                })
+            } catch (_: Throwable) {}
+        }
+    }
+    private var offReg = false
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        if (!offReg) { try { registerReceiver(offReceiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF)); offReg = true } catch (_: Throwable) {} }
+    }
+
+    override fun onDestroy() {
+        if (offReg) { try { unregisterReceiver(offReceiver) } catch (_: Throwable) {}; offReg = false }
+        super.onDestroy()
+    }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         e ?: return
