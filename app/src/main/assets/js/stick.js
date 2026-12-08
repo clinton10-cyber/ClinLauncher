@@ -66,9 +66,18 @@
       if (el.closest('#stick') || !visible(el)) return;
       add(el.getBoundingClientRect(), 'i');
     });
-    // dedupe near-identical tops
+    // merge neighbouring platforms on the same row so he never falls into a crack between close apps
     out.sort((a, b) => a.t - b.t || a.l - b.l);
-    const res = []; for (const p of out) { const q = res[res.length - 1]; if (q && Math.abs(q.t - p.t) < 3 && p.l <= q.r + 6) { q.r = Math.max(q.r, p.r); q.l = Math.min(q.l, p.l); } else res.push(p); }
+    const res = [];
+    for (const p of out) {
+      let merged = false;
+      for (const q of res) {
+        if (Math.abs(q.t - p.t) < 5 && p.l <= q.r + 22 && p.r >= q.l - 22) {
+          q.r = Math.max(q.r, p.r); q.l = Math.min(q.l, p.l); q.b = Math.max(q.b, p.b); merged = true; break;
+        }
+      }
+      if (!merged) res.push({ l: p.l, r: p.r, t: p.t, b: p.b, k: p.k });
+    }
     return res;
   }
   function refresh() {
@@ -81,6 +90,8 @@
   // highest surface at or below y0 (within span) that contains x
   function under(x, y0, span) {
     let best = null;
+    // stick to the platform he's already on if it still covers him — stops jitter in gaps between close apps
+    if (S.on && x >= S.on.l - 2 && x <= S.on.r + 2 && S.on.t >= y0 - 1 && (span == null || S.on.t <= y0 + span)) return S.on;
     for (const p of plats) { if (x < p.l - 3 || x > p.r + 3 || p.t < y0 - 1) continue; if (span != null && p.t > y0 + span) continue; if (!best || p.t < best.t) best = p; }
     return best;
   }
