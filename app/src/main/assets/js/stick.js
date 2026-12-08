@@ -1,6 +1,6 @@
 /* Stickman · a ninja that lives on the home + lock (glance) screens.
  * Every text line and icon is solid ground for him. Tap anywhere and he goes there by any means:
- * walk, run, jump, wall-jump, climb, shout for a ladder, or strap on the jetpack.
+ * walk, run, jump, wall-jump, climb, shout for a ladder, or fire his grappling hook.
  * Rival stickmen keep showing up with unpredictable moves (dashes, vanishes, shuriken, leaps) and he hunts them down.
  * Fighting wears him out: at zero energy he collapses and lies at the bottom of the screen until he recovers.
  * Drawn in the OPPOSITE colour of the text and layered BEHIND the text. The phone buzzes on his big moments.
@@ -125,7 +125,7 @@
 
   function jumpTo(vx, vy) { S.vx = clamp(vx, -330, 330); S.vy = vy; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.en -= .5; puff(S.x, S.y, 4, 60); buzz(10); }
   const jumpV = h => -Math.sqrt(2 * GR * (h + 26));
-  function startJet(x, y, plat) { S.st = 'jet'; S.jt = { x, y, plat, t: 0, hover: 0 }; S.on = null; S.t = 0; say('JETS!', 900); buzz(30); }
+  function startJet(x, y, plat) { S.st = 'jet'; S.jt = { x, y, plat, t: 0, hover: 0 }; S.on = null; S.t = 0; say('hook!', 900); buzz(30); }
   function callLadder(x, tp) {
     S.st = 'call'; S.t = 0; S.f = x >= S.x ? 1 : -1; say('LADDER!', 1100);
     S.ladder = { x, top: tp.t, bot: S.y, p: 0, st: 'drop', tp };
@@ -528,7 +528,6 @@
         let ax = clamp((ux * want - S.vx) * 7, -3600, 3600), ay = clamp((uy * want - S.vy) * 7, -3600, 3600);
         S.vx += ax * dt; S.vy += ay * dt; S.x += S.vx * dt; S.y += S.vy * dt;
         S.f = Math.abs(S.vx) > 20 ? Math.sign(S.vx) : S.f; S.rot = clamp(S.vx / 1400, -.45, .45) * S.f * S.f;
-        if (Math.random() < .9) S.parts.push({ k: 'f', x: S.x - S.f * 7, y: S.y - 19, vx: -S.vx * .1 + rnd(-30, 30), vy: 160 + rnd(0, 90), life: rnd(.18, .34), t: 0, r: rnd(2, 4.2) });
         if (d < 9) { if (j.plat) { S.vx = S.vy = 0; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; } else { j.hover += dt; S.vx *= .8; S.vy *= .8; if (j.hover > 1.4) { S.st = 'air'; S.peak = S.y; S.t = 0; S.goal = null; say('whoa', 700); } } }
         if (j.t > 8) { S.st = 'air'; S.peak = S.y; }
         S.x = clamp(S.x, 10, W - 10); S.y = clamp(S.y, 40, H);
@@ -579,8 +578,6 @@
         if (S.spin) { S.rot += S.spin * dt; } else S.rot *= (1 - dt * 6);
         const py = S.y, px = S.x; S.x += S.vx * dt; S.y += S.vy * dt;
         if (S.vy < 0) S.peak = S.y;
-        // big fall braking with the jets
-        if (S.vy > 1000) { S.vy = Math.max(S.vy - 5200 * dt, 900); S.parts.push({ k: 'f', x: S.x - S.f * 7, y: S.y - 19, vx: rnd(-30, 30), vy: 200, life: .25, t: 0, r: 3 }); S.anim = 'jet'; }
         const hitW = S.x < 10 || S.x > W - 10;
         S.x = clamp(S.x, 10, W - 10);
         if (S.wallCd <= 0 && S.en > 3 && wallGrab(px)) break;
@@ -736,11 +733,6 @@
     const arm = i => { const e = add(sh, mul(dir(P.aU[i], f), 11)), h = add(e, mul(dir(P.aU[i] + P.aE[i], f), 10.5)); return [e, h]; };
     const leg = i => { const k = add(hip, mul(dir(P.lT[i], f), 13)), ft = add(k, mul(dir(P.lT[i] - P.lK[i], f), 13)); return [k, ft]; };
     cx.lineCap = 'round'; cx.lineJoin = 'round';
-    // jetpack on his back
-    if (!foe && (o.anim === 'jet' || o.st === 'jet')) {
-      const bx = hip[0] - f * 6, by = hip[1] - 17;
-      cx.save(); cx.translate(bx, by); cx.fillStyle = body; cx.fillRect(-5.5, -9.5, 11, 20); cx.fillStyle = det; cx.fillRect(-1.5, -5, 3, 6); cx.restore();
-    }
     // katana strapped on his back
     if (!foe && !o.swing) { const b0 = add(hip, up(15, P.lean)), b1 = add(b0, [-f * 9, -13]); cx.beginPath(); seg(b0, b1); stroke2(body, edge, 1.8); }
     cx.beginPath(); const ab = arm(1), lb = leg(1); seg(sh, ab[0]); seg(ab[0], ab[1]); seg(hip, lb[0]); seg(lb[0], lb[1]); seg(lb[1], [lb[1][0] + 4.5 * f, lb[1][1]]); stroke2(body, edge, 3.8);
@@ -840,6 +832,14 @@
         cx.stroke();
       }
       if (k > .75) { cx.fillStyle = paper; cx.strokeStyle = opp; cx.lineWidth = 2; cx.beginPath(); cx.roundRect(bx + hs * 33 - 10, my - 11, 20, 8, 4); cx.fill(); cx.stroke(); }
+      cx.restore();
+    }
+    if (S.st === 'jet' && S.jt) {                    // grappling hook: rope from his raised hand to the spot he tapped, hook biting in
+      const j = S.jt, k = Math.min(1, j.t / .16), ox = S.x + S.f * 6, oy = S.y - 40, tx = ox + (j.x - ox) * k, ty = oy + (j.y - oy) * k, sag = (1 - k * .8) * 10;
+      cx.save(); cx.lineCap = 'round'; cx.lineJoin = 'round';
+      for (const [w, c] of [[4.2, paper], [2, opp]]) { cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath(); cx.moveTo(ox, oy); cx.quadraticCurveTo((ox + tx) / 2, (oy + ty) / 2 + sag, tx, ty); cx.stroke(); }
+      cx.strokeStyle = opp; cx.lineWidth = 2.4; const a = Math.atan2(ty - oy, tx - ox);
+      cx.beginPath(); for (const d of [-.7, 0, .7]) { cx.moveTo(tx, ty); cx.lineTo(tx + Math.cos(a + 2.6 * (d || 0) + (d ? 0 : Math.PI)) * 7, ty + Math.sin(a + 2.6 * (d || 0) + (d ? 0 : Math.PI)) * 7); } cx.stroke();
       cx.restore();
     }
     const hd = drawFigure(S, false, now);
