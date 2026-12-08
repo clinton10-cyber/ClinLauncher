@@ -79,7 +79,7 @@ private class StickView(c: Context) : View(c) {
     private val halo = Paint(body).apply { color = 0xFFFFFFFF.toInt(); strokeWidth = 7f * d }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xFFFFFFFF.toInt() }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111111.toInt(); textSize = 14f * d }
-    private var x = 120f * d; private var dir = 1; private var t = 0f; private var mode = 0 // 0 walk 1 idle 2 teach 3 sit
+    private var px = 120f * d; private var dir = 1; private var t = 0f; private var mode = 0 // 0 walk 1 idle 2 teach 3 sit
     private var modeT = 3f; private var say: List<String> = emptyList(); private var sayT = 0f; private var nextSay = 5f
     private var last = System.nanoTime(); private var running = true
     private val book = ArrayList<String>()
@@ -126,7 +126,7 @@ private class StickView(c: Context) : View(c) {
         if (sayT > 0) { sayT -= dt; if (sayT <= 0) say = emptyList() }
         if (nextSay <= 0 && say.isEmpty()) { say = words(pickLine()); sayT = 4.2f + say.size * .9f; nextSay = 11f + rnd.nextFloat() * 14f; if (mode == 0) { mode = if (rnd.nextBoolean()) 1 else 2; modeT = sayT } }
         if (modeT <= 0) { mode = when (rnd.nextInt(5)) { 0, 1, 2 -> 0; 3 -> 1; else -> 3 }; modeT = 3f + rnd.nextFloat() * 6f; if (mode == 0 && rnd.nextBoolean()) dir = -dir }
-        if (mode == 0) { x += dir * 46f * d * dt; if (x < 40f * d) { x = 40f * d; dir = 1 } else if (x > width - 40f * d) { x = width - 40f * d; dir = -1 } }
+        if (mode == 0) { px += dir * 46f * d * dt; if (px < 40f * d) { px = 40f * d; dir = 1 } else if (px > width - 40f * d) { px = width - 40f * d; dir = -1 } }
     }
 
     override fun onDraw(c: Canvas) {
@@ -134,14 +134,14 @@ private class StickView(c: Context) : View(c) {
         val gy = height - 10f * d                         // the floor
         val walk = mode == 0; val ph = t * 7f; val sw = if (walk) sin(ph) else 0f
         val sit = mode == 3; val hipY = gy - (if (sit) 22f else 34f) * d + (if (walk) abs(cos(ph)) * -2f * d else 0f)
-        val hip = floatArrayOf(x, hipY); val sh = floatArrayOf(x + dir * 1.5f * d, hipY - 24f * d)
+        val hip = floatArrayOf(px, hipY); val sh = floatArrayOf(px + dir * 1.5f * d, hipY - 24f * d)
         val head = floatArrayOf(sh[0] + dir * 2f * d, sh[1] - 11f * d)
         fun line(p: Paint, a: FloatArray, b: FloatArray) = c.drawLine(a[0], a[1], b[0], b[1], p)
         for (p in listOf(halo, body)) {
             line(p, hip, sh)
             // legs
-            if (sit) { val k1 = floatArrayOf(x + dir * 15f * d, hipY); line(p, hip, k1); line(p, k1, floatArrayOf(k1[0], gy)); val k2 = floatArrayOf(x + dir * 11f * d, hipY + 2f * d); line(p, hip, k2); line(p, k2, floatArrayOf(k2[0] + dir * 3f * d, gy)) }
-            else { val f1 = floatArrayOf(x + sw * 12f * d, gy), f2 = floatArrayOf(x - sw * 12f * d, gy); line(p, hip, f1); line(p, hip, f2) }
+            if (sit) { val k1 = floatArrayOf(px + dir * 15f * d, hipY); line(p, hip, k1); line(p, k1, floatArrayOf(k1[0], gy)); val k2 = floatArrayOf(px + dir * 11f * d, hipY + 2f * d); line(p, hip, k2); line(p, k2, floatArrayOf(k2[0] + dir * 3f * d, gy)) }
+            else { val f1 = floatArrayOf(px + sw * 12f * d, gy), f2 = floatArrayOf(px - sw * 12f * d, gy); line(p, hip, f1); line(p, hip, f2) }
             // arms: swing while walking, wave/point while talking
             val talking = say.isNotEmpty()
             val a1: FloatArray; val a2: FloatArray
@@ -158,7 +158,7 @@ private class StickView(c: Context) : View(c) {
         // mouth moves while he talks
         if (say.isNotEmpty()) c.drawLine(ex - dir * 1f * d, head[1] + 4f * d, ex + dir * 3f * d, head[1] + 4f * d + (if (((t * 10).toInt() % 2) == 0) 2f * d else 0f), Paint(body).apply { strokeWidth = 2f * d })
         // little blackboard when teaching
-        if (mode == 2) { val bx = x - dir * 38f * d; val r = RectF(minOf(bx, bx - dir * 30f * d), gy - 52f * d, maxOf(bx, bx - dir * 30f * d), gy - 20f * d); c.drawRoundRect(r, 3f * d, 3f * d, fill); c.drawRoundRect(r, 3f * d, 3f * d, body.let { Paint(it).apply { strokeWidth = 2f * d } }); val sp = Paint(body).apply { strokeWidth = 1.6f * d }; c.drawLine(r.left + 5f * d, r.top + 9f * d, r.right - 5f * d, r.top + 9f * d, sp); c.drawLine(r.left + 5f * d, r.top + 18f * d, r.right - 10f * d, r.top + 18f * d, sp) }
+        if (mode == 2) { val bx = px - dir * 38f * d; val r = RectF(minOf(bx, bx - dir * 30f * d), gy - 52f * d, maxOf(bx, bx - dir * 30f * d), gy - 20f * d); c.drawRoundRect(r, 3f * d, 3f * d, fill); c.drawRoundRect(r, 3f * d, 3f * d, body.let { Paint(it).apply { strokeWidth = 2f * d } }); val sp = Paint(body).apply { strokeWidth = 1.6f * d }; c.drawLine(r.left + 5f * d, r.top + 9f * d, r.right - 5f * d, r.top + 9f * d, sp); c.drawLine(r.left + 5f * d, r.top + 18f * d, r.right - 10f * d, r.top + 18f * d, sp) }
         // speech bubble
         if (say.isNotEmpty()) {
             val lh = 18f * d; val w = say.maxOf { txt.measureText(it) } + 22f * d; val h = say.size * lh + 14f * d
