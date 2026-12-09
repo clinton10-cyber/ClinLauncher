@@ -32,6 +32,32 @@
   let E = [], PR = [], foeT = 4, fid = 0;   // rival stickmen, flying shuriken
   window.__stick = S;
 
+  /* ---- his voice: lines come from the user's own AI key (one short call, rate-limited); canned lines are the fallback ---- */
+  const VOICE = 'You are a tiny stick-figure ninja living inside a phone launcher. Speak as him: one short line, max 9 words, lowercase, dry humour, no emojis, no quotes, no markdown.';
+  let aiBusy = false, aiNext = performance.now() + 30000, pokeT = 0, houseT = performance.now() + 70000;
+  const canAI = () => { try { return !!(window.ninjaCanTalk && window.ninjaCanTalk() && window.aiRaw); } catch (e) { return false; } };
+  function aiSay(why) {
+    if (aiBusy || !canAI()) return false; aiBusy = true;
+    const ctx = 'Energy: ' + (S.en < 25 ? 'exhausted' : S.en < 60 ? 'tired' : 'fresh') + '. Rivals beaten: ' + S.kills + '. Screen: ' + scope + '. Local time: ' + new Date().toTimeString().slice(0, 5) + '. Right now: ' + why + '.';
+    window.aiRaw(VOICE, ctx, 40).then(r => {
+      aiBusy = false;
+      if (r && r.ok && r.text) { let t = String(r.text).replace(/["\u201c\u201d*_`#]/g, '').replace(/\s+/g, ' ').trim(); if (t.length > 48) t = t.slice(0, 46).replace(/\s+\S*$/, '') + '\u2026'; if (t && !S.inHouse) { say(t, 3800); buzz(12); } }
+    }).catch(() => { aiBusy = false; });
+    return true;
+  }
+  function houseEl() { return document.querySelector('#home [data-p="clin:house"] .ico'); }
+  function enterHouse() {
+    S.inHouse = { t: 0, dur: rnd(9, 16), x: S.x, y: S.y }; S.st = 'stand'; S.goal = null; S.job = null; S.vx = S.vy = 0; S.swing = null; S.act = null;
+    puff(S.x, S.y, 6, 70); buzz(25); S.x = -999;
+    const el = houseEl(); if (el) el.classList.add('house-lit');
+  }
+  function leaveHouse(quiet) {
+    const h = S.inHouse; if (!h) return; S.inHouse = null;
+    document.querySelectorAll('.house-lit').forEach(e => e.classList.remove('house-lit'));
+    if (quiet) return;
+    S.x = h.x; S.y = h.y - 2; S.st = 'air'; S.vx = 0; S.vy = -120; S.on = null; S.peak = S.y; S.next = 1; S.idle = 0; S.lazy = 0;
+    puff(S.x, S.y, 6, 70); buzz(20); say(pick(['back.', 'slept. kinda.', 'all quiet in there.']), 1300);
+  }
   function say(txt, ms) { S.say = { txt, until: performance.now() + (ms || 1300) }; }
   function puff(x, y, n, spd, up) { for (let i = 0; i < n; i++) S.parts.push({ k: 'd', x, y, vx: rnd(-spd, spd), vy: -rnd(0, up || spd * .6), life: rnd(.3, .6), t: 0, r: rnd(1.5, 3.2) }); }
   // phone vibration (real motor through the native bridge; browser fallback for desktop preview)
@@ -239,6 +265,7 @@
   function arrive() {
     const g = S.goal; S.goal = null; S.job = null; S.stuck = 0;
     if (g && g.src === 'tired') { faint(); return; }
+    if (g && g.src === 'house') { const el = houseEl(); if (el && Math.abs(S.x - g.x) < 46) enterHouse(); return; }
     if (g && g.src === 'tap') { const r = Math.random(); S.st = 'act'; S.t = 0; S.act = r < .4 ? 'point' : r < .7 ? 'flex' : 'wave'; S.actT = rnd(1.2, 2); if (S.mark) S.f = S.mark.x >= S.x ? 1 : -1; if (r < .3) say(pick(['here.', 'got it.', 'easy.', 'made it'])); }
   }
 
@@ -246,6 +273,10 @@
     S.idle += dt; S.lazy += dt;
     if (S.idle < S.next) return; S.idle = 0; S.next = rnd(1.0, 3.2);
     if (S.lazy > 9 && Math.random() < .6 && S.on && S.on.r - S.on.l > 130) { startSleep(); return; }
+    if (scope === 'home' && performance.now() > houseT && Math.random() < .35) {
+      const el = houseEl();
+      if (el && visible(el)) { const b = el.getBoundingClientRect(); houseT = performance.now() + rnd(150000, 260000); S.goal = { x: clamp(b.left + b.width / 2, 20, W - 20), y: b.top, air: false, src: 'house' }; S.stuck = 0; S.goalT = 0; say('home time.', 1200); return; }
+    }
     const r = Math.random();
     if (r < .52) {                                       // wander somewhere new
       const c = plats.filter(p => p.k !== 'g' && p.t > 40 && p.t < H - 20); const q = c.length && Math.random() < .8 ? pick(c) : null;
@@ -472,6 +503,8 @@
 
   /* ---------------- physics / state machine ---------------- */
   function update(dt) {
+    if (S.inHouse) { S.inHouse.t += dt; if (S.inHouse.t > S.inHouse.dur) leaveHouse(); return; }
+    { const nw = performance.now(); if (nw > aiNext && !S.swing && (S.st === 'stand' || (S.st === 'act' && S.act !== 'sleep'))) { aiNext = nw + rnd(80000, 130000); aiSay(S.st === 'act' ? 'doing ' + S.act : 'standing around'); } }
     S.t += dt; S.ph += dt; S.wallCd -= dt; S.atkCd -= dt; S.dodgeCd -= dt;
     if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 9);
     if (S.mark) { S.mark.t += dt; if (S.mark.t > 1.2) S.mark = null; }
@@ -947,6 +980,7 @@
     update(step); tickParts(step); render(now);
   }
   function spawn(first) {
+    leaveHouse(true);
     // drop in from the top, rugged entrance; a new screen means a fresh set of rivals
     S.x = rnd(40, W - 40); S.y = -30; S.vx = 0; S.vy = 200; S.st = 'air'; S.on = null; S.goal = null; S.job = null; S.ladder = null; S.cl = null; S.jt = null; S.next = rnd(.8, 2); S.idle = 0; S.lazy = 0; S.peak = S.y; S.rot = 0;
     S.swing = null; S.wall = null; S.wallSteer = null; S.wallIntent = 0; S.wallFly = false; S.lying = false; S.spin = 0; S.tapHold = 0; S.hops = 0;
@@ -960,7 +994,7 @@
     if (Math.abs(x - S.x) < 22 && y > S.y - 62 && y < S.y + 6 && S.st !== 'jet') {
       buzz(15);
       if (S.st === 'faint') { if (S.lying && S.en > 25) getUp(); else say('zzz', 700); return; }
-      say(pick(['hey!', 'oi.', 'what?', 'busy.']), 900); if (S.st === 'stand' || S.st === 'act') { S.spin = S.f * 12; jumpTo(0, jumpV(60)); S.flip = true; } return;
+      { const pk = performance.now(); if (pk > pokeT && aiSay('the user just poked you')) pokeT = pk + 8000; else say(pick(['hey!', 'oi.', 'what?', 'busy.']), 900); } if (S.st === 'stand' || S.st === 'act') { S.spin = S.f * 12; jumpTo(0, jumpV(60)); S.flip = true; } return;
     }
     S.tapHold = 2.5; setGoal(x, y, 'tap');
   }, true);

@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, stick: true, kb: true, kvol: 60, csb: true, grec: true, shade: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto', rcGone: {}, season: 'auto', seasonLast: 'auto', sfx: true };
+  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, stick: true, kb: true, kvol: 60, csb: true, grec: true, shade: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto', rcGone: {}, season: 'auto', seasonLast: 'auto', sfx: true, ninjaai: true };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -61,9 +61,10 @@
   const BUMBLE_PKG = 'clin:bumble', BUMBLE_APP = { p: BUMBLE_PKG, l: 'Bumble' };
   const INK_PKG = 'clin:ink', INK_APP = { p: INK_PKG, l: 'Ink Games' };
   const BROWSER_PKG = 'clin:browser', BROWSER_APP = { p: BROWSER_PKG, l: 'Clinton Browser' };
+  const HOUSE_PKG = 'clin:house', HOUSE_APP = { p: HOUSE_PKG, l: 'Kage\u2019s House' };
   const NATIVE = [['clin:phone', 'Phone', 'aphone'], ['clin:contacts', 'Contacts', 'acontacts'], ['clin:notes', 'Notes', 'anotes'], ['clin:rec', 'Voice Recorder', 'arec']];
   const NAPP = {}; NATIVE.forEach(([p, l, id]) => { NAPP[p] = { p, l, id }; });
-  const VIRTUAL = Object.assign({}, NAPP, { [SETTINGS_PKG]: SETTINGS_APP, [BUMBLE_PKG]: BUMBLE_APP, [INK_PKG]: INK_APP, [BROWSER_PKG]: BROWSER_APP });
+  const VIRTUAL = Object.assign({}, NAPP, { [SETTINGS_PKG]: SETTINGS_APP, [BUMBLE_PKG]: BUMBLE_APP, [INK_PKG]: INK_APP, [BROWSER_PKG]: BROWSER_APP, [HOUSE_PKG]: HOUSE_APP });
   const isVirtual = p => !!VIRTUAL[p];
   const launch = p => {
     if (p === SETTINGS_PKG) { setTimeout(() => { closeAll(); open('clinset'); }, 30); return; }
@@ -71,6 +72,7 @@
     if (p === INK_PKG) { setTimeout(() => { closeAll(); open('ink'); }, 30); return; }
     if (NAPP[p]) { const id = NAPP[p].id; setTimeout(() => { closeAll(); open(id); }, 30); return; }
     if (p === BROWSER_PKG) { setTimeout(() => { closeAll(); open('browser'); }, 30); return; }
+    if (p === HOUSE_PKG) { setTimeout(() => { closeAll(); open('stickworld'); }, 30); return; }
     try { rcRevive(p); } catch (e) {}
     N.launch(p);
   };
@@ -178,6 +180,12 @@
       cfg.pinned = NATIVE.map(n => n[0]).concat((cfg.pinned || []).filter(p => !sys.test(p) && !NAPP[p]));
       save();
     }
+    /* Kage's house icon goes on home once */
+    if (!cfg.houseHome) {
+      cfg.houseHome = true;
+      if (!(cfg.pinned || []).includes(HOUSE_PKG)) { cfg.pinned = (cfg.pinned || []).concat([HOUSE_PKG]); }
+      save();
+    }
     /* ensure Bumble is on home once (for installs that already had a pinned list) */
     if (!cfg.bumbleHome) {
       cfg.bumbleHome = true;
@@ -194,7 +202,7 @@
   const stack = [];
   window.ClinStack = { top: () => stack.length ? stack[stack.length - 1] : '' };
   let vaultOK = false;
-  const hooks = { aphone: () => NApps.render('aphone'), acontacts: () => NApps.render('acontacts'), anotes: () => NApps.render('anotes'), arec: () => NApps.render('arec'), drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, recents: renderRecents, profile: renderProfile, spot: openSpot, chat: openChat, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet, ink: () => { try { Ink.start(); } catch (e) {} }, browser: () => { try { Browser.start(); } catch (e) {} } };
+  const hooks = { aphone: () => NApps.render('aphone'), acontacts: () => NApps.render('acontacts'), anotes: () => NApps.render('anotes'), arec: () => NApps.render('arec'), drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, recents: renderRecents, profile: renderProfile, spot: openSpot, chat: openChat, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet, ink: () => { try { Ink.start(); } catch (e) {} }, browser: () => { try { Browser.start(); } catch (e) {} }, stickworld: () => { try { World.start(); } catch (e) {} } };
   const NAPP_IDS = ['aphone', 'acontacts', 'anotes', 'arec'];
   function open(id) {
     hideSheet();
@@ -207,7 +215,7 @@
   }
   function close(id) {
     const i = stack.indexOf(id); if (i < 0) return;
-    stack.splice(i, 1); $('#' + id).classList.remove('open'); try { if (NAPP_IDS.includes(id)) NApps.leave(id); } catch (e) {} if (id === 'vault') vaultOK = false; if (id === 'chat') { try { N.stopSpeak(); } catch (e) {} } if (id === 'ink') { try { Ink.stop(); } catch (e) {} } if (id === 'browser') { try { Browser.closed(); } catch (e) {} } try { Browser.sync(stack[stack.length - 1]); } catch (e) {} if (id === 'aiedit') $('#ae-body').innerHTML = ''; if (!stack.length) body.classList.remove('ov');
+    stack.splice(i, 1); $('#' + id).classList.remove('open'); try { if (NAPP_IDS.includes(id)) NApps.leave(id); } catch (e) {} if (id === 'vault') vaultOK = false; if (id === 'chat') { try { N.stopSpeak(); } catch (e) {} } if (id === 'ink') { try { Ink.stop(); } catch (e) {} } if (id === 'browser') { try { Browser.closed(); } catch (e) {} } if (id === 'stickworld') { try { World.stop(); } catch (e) {} } try { Browser.sync(stack[stack.length - 1]); } catch (e) {} if (id === 'aiedit') $('#ae-body').innerHTML = ''; if (!stack.length) body.classList.remove('ov');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     dispatchEvent(new Event('clin:layer'));
   }
@@ -354,6 +362,7 @@
     insert(BUMBLE_APP);
     insert(INK_APP);
     insert(BROWSER_APP);
+    insert(HOUSE_APP);
     NATIVE.forEach(([p]) => insert(NAPP[p]));
     insert(SETTINGS_APP);
     return arr;
@@ -903,6 +912,7 @@
   }
   /* ================= chat: Bumble offline, your AI when online; replies are read aloud ================= */
   const chat = { msgs: [], busy: false };
+  window.ninjaCanTalk = () => cfg.ninjaai !== false && N.hasAI() && isOnline();
   const isOnline = () => { try { if (N.getNet() === 'none') return false; } catch (e) {} return navigator.onLine !== false; };
   function chatRender() {
     const l = $('#ch-list'); if (!l) return;
@@ -985,6 +995,7 @@
     ['glance', 'Glance screen after sleep', 'Show the big clock when the screen turns back on'],
     ['f', 'Fahrenheit', 'Use °F for weather'],
     ['kb', 'E‑ink keyboard', 'Use Clin’s own keyboard in launcher fields'],
+    ['ninjaai', 'Ninja talks with AI', 'Kage and the townsfolk use your active AI key for their lines (short calls, about one every 90 seconds)'],
     ['ctx', 'Share day context with Clin‑AI', 'Sends notification titles, events and battery with each question to your AI provider'],
   ];
   const val = k => k === 'theme' ? cfg.theme === 'night' : k === 'stick' ? cfg.stick !== false : !!cfg[k];

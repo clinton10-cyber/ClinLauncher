@@ -36,7 +36,7 @@ body.on-home.cover #doodle,body.on-home.cover #globe,body.on-home.cover #fx{opac
 #home{z-index:5;opacity:1;visibility:visible;pointer-events:auto;padding:calc(var(--st) + 14px) 22px 0}
 #drawer{z-index:20;background:var(--paper);transform:translateY(8%)}
 #panel{z-index:30;background:var(--paper);transform:translateY(-6%)}
-#agenda,#profile,#spot,#chat,#recents,#ink{z-index:32;background:var(--paper);transform:translateY(5%)}
+#agenda,#profile,#spot,#chat,#recents,#ink,#stickworld{z-index:32;background:var(--paper);transform:translateY(5%)}
 #glance{z-index:40;background:var(--paper);transform:translateY(0);opacity:1;visibility:visible;pointer-events:auto;
   transition:transform .55s var(--ease),opacity .3s linear .25s,visibility 0s .6s}
 #glance.gone{transform:translateY(-100%);opacity:0;visibility:hidden;pointer-events:none}

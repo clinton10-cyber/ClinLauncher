@@ -47,3 +47,18 @@
 .recbtn.on::after{inset:26px;border-radius:6px}
 .rhint{text-align:center;font-family:var(--mono);font-size:.68rem;letter-spacing:.18em;color:var(--ink2);text-transform:uppercase;margin-bottom:18px}
 .rin{width:100%;border:0;border-bottom:var(--lw) solid var(--ink);background:transparent;color:var(--ink);font:inherit;outline:0}
+
+/* Kage's house (js/world.js) */
+#wd-hud{display:flex;justify-content:space-between;gap:12px;padding:2px 18px 8px;font-family:var(--mono);font-size:.62rem;letter-spacing:.08em;color:var(--ink2);text-transform:uppercase}
+#wd-ninja{text-align:right;text-transform:none;letter-spacing:.02em}
+#wd-stage{position:relative;flex:1;min-height:0;margin:0 6px;border-top:1px solid var(--ink3);border-bottom:1px solid var(--ink3);overflow:hidden}
+#wd-cv{display:block;touch-action:manipulation}
+#wd-card{position:absolute;left:10px;right:10px;bottom:10px;padding:10px 12px;border:1.5px solid var(--ink);border-radius:14px;background:var(--paper);display:none}
+#wd-card.on{display:block}
+#wd-card .wd-n{display:flex;justify-content:space-between;align-items:baseline}
+#wd-card .wd-n small,#wd-card .wd-s{font-family:var(--mono);font-size:.62rem;color:var(--ink2);letter-spacing:.04em}
+#wd-card .wd-q{margin:6px 0 2px;font-size:.9rem}
+#wd-card .wd-b{display:flex;gap:8px;margin-top:8px}
+#wd-log{padding:8px 18px calc(10px + env(safe-area-inset-bottom,0px));min-height:3.4em;font-family:var(--mono);font-size:.62rem;line-height:1.5;color:var(--ink2)}
+.app .ico.house-lit,.app.house-lit .ico{animation:houselit 1s steps(2,end) infinite}
+@keyframes houselit{50%{opacity:.35}}
