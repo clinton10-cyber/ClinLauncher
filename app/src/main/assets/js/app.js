@@ -61,7 +61,7 @@
   const BUMBLE_PKG = 'clin:bumble', BUMBLE_APP = { p: BUMBLE_PKG, l: 'Bumble' };
   const INK_PKG = 'clin:ink', INK_APP = { p: INK_PKG, l: 'Ink Games' };
   const BROWSER_PKG = 'clin:browser', BROWSER_APP = { p: BROWSER_PKG, l: 'Clinton Browser' };
-  const HOUSE_PKG = 'clin:house', HOUSE_APP = { p: HOUSE_PKG, l: 'Kage\u2019s House' };
+  const HOUSE_PKG = 'clin:house', HOUSE_APP = { p: HOUSE_PKG, l: 'Kage House' };
   const NATIVE = [['clin:phone', 'Phone', 'aphone'], ['clin:contacts', 'Contacts', 'acontacts'], ['clin:notes', 'Notes', 'anotes'], ['clin:rec', 'Voice Recorder', 'arec']];
   const NAPP = {}; NATIVE.forEach(([p, l, id]) => { NAPP[p] = { p, l, id }; });
   const VIRTUAL = Object.assign({}, NAPP, { [SETTINGS_PKG]: SETTINGS_APP, [BUMBLE_PKG]: BUMBLE_APP, [INK_PKG]: INK_APP, [BROWSER_PKG]: BROWSER_APP, [HOUSE_PKG]: HOUSE_APP });
@@ -183,7 +183,7 @@
     /* Kage's house icon goes on home once */
     if (!cfg.houseHome) {
       cfg.houseHome = true;
-      if (!(cfg.pinned || []).includes(HOUSE_PKG)) { cfg.pinned = (cfg.pinned || []).concat([HOUSE_PKG]); }
+      const pn = (cfg.pinned || []).slice(); if (!pn.includes(HOUSE_PKG)) { const i = pn.indexOf('clin:rec'); pn.splice(i >= 0 ? i + 1 : pn.length, 0, HOUSE_PKG); cfg.pinned = pn; }
       save();
     }
     /* ensure Bumble is on home once (for installs that already had a pinned list) */

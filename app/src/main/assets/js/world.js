@@ -42,7 +42,7 @@
   /* ---- layout ---- */
   const TH = () => (H - 34) / 3;
   const base = i => 20 + TH() * (i + 1) - 8;
-  const BH = () => Math.min(86, TH() - 30);
+  const BH = () => Math.min(130, TH() - 34), Z = () => BH() / 86;     // everything scales with the building height so the town fills tall screens
   function geo() { BLD.forEach(b => { b.cx = b.fx * W; b.bw = b.w * W; }); }
 
   /* ---- people ---- */
@@ -113,7 +113,7 @@
       n.cl.t += dt; if (n.cl.t >= .9) { n.tier = st.to; n.cl = null; n.path.shift(); }
       n.ph += dt * 7; return;
     }
-    const d = st.x - n.x, step = n.sp * dt;
+    const d = st.x - n.x, step = n.sp * Z() * dt;
     if (Math.abs(d) <= step) { n.x = st.x; n.path.shift(); if (!n.path.length) arrive(n); }
     else { n.f = d < 0 ? -1 : 1; n.x += n.f * step; n.ph += dt * 9; }
   }
@@ -133,7 +133,7 @@
     for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
       const a = out[i], b = out[j]; if (a.tier !== b.tier || Math.abs(a.x - b.x) > 26 || a.cc > 0 || b.cc > 0) continue;
       a.pause = b.pause = 2.6; a.cc = b.cc = rnd(12, 22); a.f = b.x >= a.x ? 1 : -1; b.f = -a.f;
-      a.say = pick(CHAT); b.say = pick(CHAT); a.bt = 2.4; b.bt = 2.4;
+      a.say = pick(CHAT); b.say = pick(CHAT); a.bt = 2.4; b.bt = 2.4; a.bo = 0; b.bo = 16;
       if (Math.random() < .3 && performance.now() - logT > 6000) { logT = performance.now(); log(a.name + ' and ' + b.name + ' stopped to talk'); }
       return;
     }
@@ -143,7 +143,7 @@
   function fig(n, x, y, now) {
     const walking = n.s === 'walk' && n.pause <= 0, sw = walking ? Math.sin(n.ph) * 5 : 0, f = n.f;
     const sit = n.s === 'idle' && n.act === 'sit', dance = n.s === 'idle' && n.act === 'dance', wave = n.s === 'idle' && n.act === 'wave';
-    const train = n.ninja && n.s === 'idle' && n.act === 'train', sc = n.ninja ? 1.1 : n.kid ? .82 : 1;
+    const train = n.ninja && n.s === 'idle' && n.act === 'train', sc = (n.ninja ? 1.1 : n.kid ? .82 : 1) * Z();
     cx.save(); cx.translate(x, y); cx.scale(sc, sc); cx.strokeStyle = ink; cx.lineWidth = 1.7; cx.lineCap = 'round'; cx.lineJoin = 'round';
     cx.beginPath();
     if (sit) { cx.moveTo(0, -6); cx.lineTo(f * 7, -5); cx.lineTo(f * 7, 0); cx.moveTo(0, -17); cx.lineTo(0, -6); }
@@ -164,7 +164,7 @@
     cx.stroke();
     if (train && Math.sin(now / 160) > .6) { cx.beginPath(); cx.arc(f * 4, sh, 11, -.9, .6, false); cx.stroke(); }
     cx.restore();
-    if (n.say && n.bt > 0) bubble(x, y - 32, n.say);
+    if (n.say && n.bt > 0) bubble(x, y - 32 * sc - (n.bo || 0), n.say);
   }
   function bubble(x, y, t) {
     cx.save(); cx.font = '9px ui-monospace,monospace'; const w = Math.min(120, cx.measureText(t).width + 10), bx = clamp(x - w / 2, 2, W - w - 2);
@@ -188,12 +188,12 @@
       else { cx.moveTo(x - 3, top + h * .28); cx.lineTo(b.cx, top); cx.lineTo(x + w + 3, top + h * .28); cx.closePath(); }
       cx.fill(); cx.stroke();
       cx.beginPath(); cx.rect(b.cx - 5, by - h * .36, 10, h * .36); cx.stroke();                                // door
-      win(x + 6, top + h * .4); if (b.kind !== 'cafe' && b.kind !== 'shop') win(x + w - 15, top + h * .4);
+      if (b.kind !== 'cafe' && b.kind !== 'shop') { win(x + 6, top + h * .4); win(x + w - 15, top + h * .4); }
       if (b.kind === 'work') { cx.beginPath(); cx.moveTo(x + w - 10, top + h * .28); cx.lineTo(x + w - 10, top + 2); cx.lineTo(x + w - 4, top + 2); cx.lineTo(x + w - 4, top + h * .24); cx.stroke(); }
       if (b.kind === 'cafe' || b.kind === 'shop') { for (let i = 0; i < 5; i++) { cx.beginPath(); cx.moveTo(x + i * w / 5, top + h * .42); cx.lineTo(x + (i + 1) * w / 5, top + h * .42); cx.lineTo(x + (i + .5) * w / 5, top + h * .54); cx.closePath(); if (i % 2) { cx.fillStyle = ink; cx.fill(); cx.fillStyle = paper; } else cx.stroke(); } }
       if (b.kind === 'ninja') { cx.beginPath(); cx.moveTo(b.cx + w * .32, top - 2); cx.lineTo(b.cx + w * .32, top - 14); cx.lineTo(b.cx + w * .32 + 9, top - 11); cx.lineTo(b.cx + w * .32, top - 8); cx.stroke(); }
     }
-    cx.fillStyle = ink2; cx.font = '8px ui-monospace,monospace'; cx.textAlign = 'center'; cx.fillText(b.name.toUpperCase() + (cnt && b.kind !== 'park' ? ' \u00b7 ' + cnt : ''), b.cx, by + 9);
+    cx.fillStyle = ink2; cx.font = '8px ui-monospace,monospace'; cx.textAlign = 'center'; cx.fillText(b.name.toUpperCase() + (cnt && b.kind !== 'park' ? ' \u00b7 ' + cnt : ''), b.cx, by + 14);
     cx.restore();
   }
   function render(now) {
@@ -211,7 +211,7 @@
     for (const lx of [11, W - 11]) { cx.beginPath(); cx.moveTo(lx - 4, base(0)); cx.lineTo(lx - 4, base(2)); cx.moveTo(lx + 4, base(0)); cx.lineTo(lx + 4, base(2)); for (let y = base(0); y < base(2); y += 9) { cx.moveTo(lx - 4, y); cx.lineTo(lx + 4, y); } cx.stroke(); }
     BLD.forEach(b => drawB(b, now, night));
     const list = npcs.concat(K ? [K] : []).filter(vis).sort((a, b) => ny(a) - ny(b));
-    for (const n of list) { fig(n, n.x, ny(n), now); if (sel === n) { cx.save(); cx.strokeStyle = ink; cx.setLineDash([2, 3]); cx.lineWidth = 1; cx.beginPath(); cx.ellipse(n.x, ny(n) + 1, 11, 3.5, 0, 0, 7); cx.stroke(); cx.restore(); } }
+    for (const n of list) { fig(n, n.x, ny(n), now); if (sel === n) { cx.save(); cx.strokeStyle = ink; cx.setLineDash([2, 3]); cx.lineWidth = 1; cx.beginPath(); cx.ellipse(n.x, ny(n) + 1, 11 * Z(), 3.5 * Z(), 0, 0, 7); cx.stroke(); cx.restore(); } }
     if (night > .3) { cx.save(); cx.fillStyle = ink2; for (let i = 0; i < 14; i++) { cx.fillRect((i * 97.3) % W, 22 + (i * 53.7) % 20, 1.4, 1.4); } cx.restore(); }
   }
 
@@ -236,8 +236,8 @@
   }
   function colors() { const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim(); paper = (cs.getPropertyValue('--paper') || '#eee').trim(); ink2 = (cs.getPropertyValue('--ink2') || '#777').trim(); }
   function hit(x, y) {
-    let best = null, bd = 18; const all = npcs.concat(K ? [K] : []);
-    for (const n of all) { if (!vis(n)) continue; const d = Math.hypot(n.x - x, ny(n) - 11 - y); if (d < bd) { bd = d; best = n; } }
+    let best = null, bd = 18 * Z(); const all = npcs.concat(K ? [K] : []);
+    for (const n of all) { if (!vis(n)) continue; const d = Math.hypot(n.x - x, ny(n) - 11 * Z() - y); if (d < bd) { bd = d; best = n; } }
     return best;
   }
   function hello(n) {
