@@ -414,6 +414,13 @@
   }
 
   /* ---------------- ninja combat ---------------- */
+  let faceT = 0;   // facing hysteresis: ignore tiny offsets and flip at most every .45s, so foes/stars drifting past can't make him spin back and forth
+  function face(dx) {
+    if (Math.abs(dx) < 14) return true;
+    const f = dx < 0 ? -1 : 1; if (f === S.f) return true;
+    const n = performance.now(); if (n - faceT < 450) return false;
+    faceT = n; S.f = f; return true;
+  }
   function startSwing() { S.swing = { t: 0, dur: .22, hit: false }; S.atkCd = rnd(.3, .55); S.en -= .4; }
   function slashHit() {
     const reach = 52;
@@ -424,8 +431,8 @@
     if (S.swing) { const w = S.swing; w.t += dt; if (!w.hit && w.t > .07) { w.hit = true; slashHit(); } if (w.t > w.dur) S.swing = null; return; }
     if (S.atkCd > 0) return;
     const ok = S.st === 'stand' || S.st === 'act' || S.st === 'air' || S.st === 'jet' || S.st === 'land'; if (!ok) return;
-    for (const p of PR) if (p.from === 'foe' && Math.abs(p.x - S.x) < 36 && Math.abs(p.y - (S.y - 22)) < 28) { S.f = sgn(p.x - S.x); startSwing(); return; }   // swat the star away
-    for (const e of E) { if (e.st === 'dead' || e.vn) continue; const dx = e.x - S.x; if (Math.abs(dx) < 46 && Math.abs(e.y - S.y) < 40) { S.f = sgn(dx); if (S.st === 'act') { S.st = 'stand'; S.act = null; } startSwing(); return; } }
+    for (const p of PR) if (p.from === 'foe' && Math.abs(p.x - S.x) < 36 && Math.abs(p.y - (S.y - 22)) < 28) { if (face(p.x - S.x)) { startSwing(); return; } }   // swat the star away
+    for (const e of E) { if (e.st === 'dead' || e.vn) continue; const dx = e.x - S.x; if (Math.abs(dx) < 46 && Math.abs(e.y - S.y) < 40) { if (!face(dx)) continue; if (S.st === 'act') { S.st = 'stand'; S.act = null; } startSwing(); return; } }
   }
   function nearestFoe() { let b = null, bd = 1e9; for (const e of E) { if (e.st === 'dead' || e.vn) continue; const d = Math.abs(e.x - S.x) + Math.abs(e.y - S.y) * .7; if (d < bd) { bd = d; b = e; } } return b; }
   function hunt(dt) {
@@ -444,7 +451,7 @@
       else { S.spin = -S.f * 12; S.flip = true; jumpTo(-S.f * 150, jumpV(90)); }
       return;
     }
-    if (S.st === 'stand' && same && ad < 40) { S.f = sgn(dx); return; }   // toe to toe — let the blade talk
+    if (S.st === 'stand' && same && ad < 40) { face(dx); return; }   // toe to toe — let the blade talk
     const fl = e.st === 'air' ? under(e.x, e.y, 9999) : null;
     const gy = fl ? fl.t - 2 : e.y - 2, gx = same && ad > 40 ? e.x - sgn(dx) * 26 : e.x;
     setGoal(gx, gy, 'hunt');
