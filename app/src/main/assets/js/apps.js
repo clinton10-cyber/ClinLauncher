@@ -78,7 +78,7 @@
   let cache = null, cq = '';
   function contacts() {
     const L = $('#acontacts');
-    L.innerHTML = head('acontacts', 'Contacts', `<button class="xbtn" id="cadd" aria-label="New contact">${svg('plus')}</button>`) + `<div class="asearch"><input id="cq" placeholder="Search contacts" autocomplete="off" value="${esc(cq)}"></div><div class="scroll"><div class="ab" id="cbody"></div></div>`;
+    L.innerHTML = head('acontacts', 'Contacts', `<button class="xbtn" id="cadd" aria-label="New contact">${svg('plus')}</button>`) + `<div class="asearch"><input id="cq" data-kb="search" data-enter="done" inputmode="none" placeholder="Search contacts" autocomplete="off" value="${esc(cq)}"></div><div class="scroll"><div class="ab" id="cbody"></div></div>`;
     $('#cadd').onclick = () => T.add('', '');
     $('#cq').oninput = e => { cq = e.target.value; list(); };
     const load = () => { cache = T.contacts() || []; list(); };
@@ -119,7 +119,7 @@
   }
   function edit(n, isNew) {
     cur = n; const L = $('#anotes');
-    L.innerHTML = `<div class="bar" style="justify-content:space-between"><button class="xbtn" id="nback" aria-label="Back">${svg('x')}</button><span class="abtns"><button class="abtn" id="npin">${n.pin ? 'Unpin' : 'Pin'}</button><button class="xbtn" id="ndel" aria-label="Delete">${svg('trash')}</button></span></div><div class="scroll"><div class="ab"><textarea id="nt" class="ntxt" placeholder="Write something…" spellcheck="true">${esc(n.t)}</textarea><div class="nmeta" id="nm"></div></div></div>`;
+    L.innerHTML = `<div class="bar" style="justify-content:space-between"><button class="xbtn" id="nback" aria-label="Back">${svg('x')}</button><span class="abtns"><button class="abtn" id="npin">${n.pin ? 'Unpin' : 'Pin'}</button><button class="xbtn" id="ndel" aria-label="Delete">${svg('trash')}</button></span></div><div class="scroll"><div class="ab"><textarea id="nt" class="ntxt" data-kb="note" data-cap="1" inputmode="none" placeholder="Write something…" spellcheck="true">${esc(n.t)}</textarea><div class="nmeta" id="nm"></div></div></div>`;
     const ta = $('#nt'), meta = () => { $('#nm').textContent = ta.value.trim().split(/\s+/).filter(Boolean).length + ' words · ' + when(n.u); };
     let dirty = !!isNew; meta();
     const commit = () => { if (!ta.value.trim()) { notes = notes.filter(x => x.id !== n.id); } else { n.t = ta.value; n.u = Date.now(); if (!notes.includes(n)) notes.push(n); } saveN(); };
@@ -162,7 +162,7 @@
       r2.querySelector('.pl').onclick = () => { const on = T.play(f); pl = on ? f : ''; clearInterval(piv); if (on) piv = setInterval(() => { if (T.playing() !== f) { clearInterval(piv); pl = ''; list2(); } }, 500); list2(); };
       r2.querySelector('.dl').onclick = () => { if (r2.dataset.c) { T.del(f); list2(); } else { r2.dataset.c = 1; r2.querySelector('.dl').innerHTML = '<small style="font-size:.7rem">Sure?</small>'; setTimeout(() => { if (r2.isConnected) { r2.dataset.c = ''; list2(); } }, 2500); } };
       r2.querySelector('.rn').onclick = () => {
-        const b = r2.querySelector('.ab1 b'); b.innerHTML = `<input class="rin" value="${esc(f.replace(/\.m4a$/, ''))}" maxlength="40">`; const i = b.querySelector('input'); i.focus(); i.select();
+        const b = r2.querySelector('.ab1 b'); b.innerHTML = `<input class="rin" data-kb="name" data-enter="done" inputmode="none" value="${esc(f.replace(/\.m4a$/, ''))}" maxlength="40">`; const i = b.querySelector('input'); i.focus(); i.select();
         const done = ok => { if (ok && i.value.trim() && !T.ren(f, i.value)) toast('Could not rename'); list2(); };
         i.onkeydown = e => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); }; i.onblur = () => done(true); i.onclick = e => e.stopPropagation();
       };

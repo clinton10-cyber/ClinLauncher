@@ -8,7 +8,8 @@
 .abtn{display:inline-flex;align-items:center;gap:8px;justify-content:center;height:46px;padding:0 20px;border:var(--lw) solid var(--ink);border-radius:23px;font-family:var(--mono);font-size:.72rem;letter-spacing:.16em;text-transform:uppercase}
 .abtn.big{margin-top:16px}.abtn:active,.ibtn:active{background:var(--ink);color:var(--paper)}
 .abtn .ic{width:18px;height:18px}
-.ic{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;width:22px;height:22px}
+/* scoped to these screens: an unscoped .ic here shrank every icon in the launcher (weather, dock, app grid) to 22px */
+#aphone .ic,#acontacts .ic,#anotes .ic,#arec .ic{width:22px;height:22px;stroke-width:1.6}
 .ibtn{width:44px;height:44px;border-radius:50%;border:var(--lw) solid var(--ink);display:inline-grid;place-items:center;flex:none}
 .empty{text-align:center;padding:60px 20px;color:var(--ink2);line-height:1.5}
 .dnum{font-size:2.3rem;text-align:center;min-height:3.2rem;margin-top:6px;word-break:break-all;letter-spacing:.02em}

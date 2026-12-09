@@ -14,7 +14,7 @@
   let scope = '', running = false, last = 0, acc = 0, platT = 0, gate = 0, behind = false;
   const GR = 2300, LEG = 25;
   // every launcher-owned screen he's allowed to roam: scope name -> its root element
-  const STAGE = { home: '#home', drawer: '#drawer', recents: '#recents', chat: '#chat', ink: '#ink', iconlist: '#iconlist', lockscr: '#lockscr', glance: '#glance' };
+  const STAGE = { home: '#home', drawer: '#drawer', recents: '#recents', chat: '#chat', ink: '#ink', iconlist: '#iconlist', panel: '#panel', agenda: '#agenda', spot: '#spot', aphone: '#aphone', acontacts: '#acontacts', anotes: '#anotes', arec: '#arec', browser: '#browser', profile: '#profile', iconed: '#iconed', hidepick: '#hidepick', clinset: '#clinset', lockscr: '#lockscr', glance: '#glance' };
   let prop = null; // null | 'gun' | 'knife' — cosmetic only, set via Stick.setProp()
   let buzzOn = true, lastBuzz = 0;
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -727,6 +727,15 @@
     }
     cx.restore();
   }
+  // a katana: long tapered blade with a light edge line so it reads on any background, plus a crossguard
+  function blade(h, ang, f, len, body, det) {
+    const d = dir(ang, f), tip = [h[0] + d[0] * len, h[1] + d[1] * len], nx = -d[1], ny = d[0];
+    cx.save(); cx.lineCap = 'round';
+    cx.strokeStyle = body; cx.lineWidth = 3.4; cx.beginPath(); cx.moveTo(h[0], h[1]); cx.lineTo(tip[0], tip[1]); cx.stroke();
+    cx.strokeStyle = det; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(h[0] + d[0] * 6, h[1] + d[1] * 6); cx.lineTo(tip[0] - d[0] * 3, tip[1] - d[1] * 3); cx.stroke();
+    cx.strokeStyle = body; cx.lineWidth = 2.6; cx.beginPath(); cx.moveTo(h[0] + d[0] * 4 + nx * 5, h[1] + d[1] * 4 + ny * 5); cx.lineTo(h[0] + d[0] * 4 - nx * 5, h[1] + d[1] * 4 - ny * 5); cx.stroke();
+    cx.restore();
+  }
   function drawFigure(o, foe, now) {
     const f = o.f, P = poseFor(o), body = opp, edge = opp, det = paper;
     const lie = o.anim === 'lie';
@@ -746,7 +755,13 @@
     const leg = i => { const k = add(hip, mul(dir(P.lT[i], f), 13)), ft = add(k, mul(dir(P.lT[i] - P.lK[i], f), 13)); return [k, ft]; };
     cx.lineCap = 'round'; cx.lineJoin = 'round';
     // katana strapped on his back
-    if (!foe && !o.swing) { const b0 = add(hip, up(15, P.lean)), b1 = add(b0, [-f * 9, -13]); cx.beginPath(); seg(b0, b1); stroke2(body, edge, 1.8); }
+    const armed = !lie && o.st !== 'faint' && E.some(e => e.st !== 'dead');     // blade drawn whenever there's a fight on
+    if (!foe && !o.swing && !armed && !lie) {   // otherwise: a long, clearly visible katana across his back
+      const b0 = add(hip, up(4, P.lean)), b1 = add(b0, [-f * 17, -34]), hl = add(b0, [-f * 13.5, -27]);
+      cx.beginPath(); seg(b0, b1); stroke2(body, edge, 3);
+      cx.beginPath(); seg(hl, b1); stroke2(body, edge, 5.2);                                      // wrapped hilt
+      cx.save(); cx.strokeStyle = det; cx.lineWidth = 1.1; cx.beginPath(); cx.moveTo(hl[0] + f * 1.5, hl[1] + 2.5); cx.lineTo(b1[0] - f * 1.5, b1[1] - 2.5); cx.stroke(); cx.restore();
+    }
     cx.beginPath(); const ab = arm(1), lb = leg(1); seg(sh, ab[0]); seg(ab[0], ab[1]); seg(hip, lb[0]); seg(lb[0], lb[1]); seg(lb[1], [lb[1][0] + 4.5 * f, lb[1][1]]); stroke2(body, edge, 3.8);
     cx.beginPath(); seg(hip, nk); stroke2(body, edge, 4.4);
     cx.beginPath(); const lf = leg(0), af = arm(0); seg(hip, lf[0]); seg(lf[0], lf[1]); seg(lf[1], [lf[1][0] + 4.5 * f, lf[1][1]]); seg(sh, af[0]); seg(af[0], af[1]); stroke2(body, edge, 3.8);
@@ -755,9 +770,14 @@
     for (const h of [af[1], ab[1]]) { cx.beginPath(); cx.arc(h[0], h[1], 2.7, 0, 7); cx.fill(); cx.stroke(); }
     // blade + slash arc while swinging
     if (o.swing && !o.swing.star) {
-      const k = clamp(o.swing.t / o.swing.dur, 0, 1), a1 = P.aU[0] + P.aE[0], dv = dir(a1, f), h = af[1];
-      cx.beginPath(); seg(h, [h[0] + dv[0] * 17, h[1] + dv[1] * 17]); stroke2(body, edge, 2.4);
-      if (k > .08) { cx.beginPath(); for (let i = 0; i <= 8; i++) { const a = 2.9 - (2.9 - P.aU[0]) * (i / 8), d = dir(a, f); const px = sh[0] + d[0] * 27, py = sh[1] + d[1] * 27; i ? cx.lineTo(px, py) : cx.moveTo(px, py); } cx.save(); cx.globalAlpha = .85 * (1 - k * .5); stroke2(body, edge, 2); cx.restore(); }
+      const k = clamp(o.swing.t / o.swing.dur, 0, 1), a1 = P.aU[0] + P.aE[0];
+      blade(af[1], a1, f, foe ? 30 : 38, body, det);
+      if (k > .08) for (const [r, w, al] of [[44, 3.6, .9], [33, 2, .5]]) {   // wide double slash trail
+        cx.beginPath(); for (let i = 0; i <= 10; i++) { const a = 2.9 - (2.9 - P.aU[0]) * (i / 10), d = dir(a, f); const px = sh[0] + d[0] * r, py = sh[1] + d[1] * r; i ? cx.lineTo(px, py) : cx.moveTo(px, py); }
+        cx.save(); cx.globalAlpha = al * (1 - k * .5); stroke2(body, edge, w); cx.restore();
+      }
+    } else if (armed && !lie && o.st !== 'faint' && !o.swing && !(foe && o.vn)) {       // ready stance: sword in hand
+      blade(af[1], P.aU[0] + P.aE[0] - .5, f, foe ? 26 : 32, body, det);
     }
     // cosmetic prop in the front hand (ninja only) — just a silhouette, purely decorative, never affects gameplay
     if (!foe && (prop === 'gun' || prop === 'knife')) {
