@@ -8,7 +8,10 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Outline
 import android.graphics.Paint
 import android.net.Uri
+import android.content.Context
+import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.view.ViewOutlineProvider
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -106,6 +109,10 @@ return JSON.stringify(o.slice(0,80))})()"""
         val t = Tab(v, inc)
         v.setBackgroundColor(0xFFFFFFFF.toInt())
         v.overScrollMode = View.OVER_SCROLL_NEVER
+        // Make sure a tap in the page always moves input focus to it (not to the launcher's own view underneath).
+        v.isFocusable = true
+        v.isFocusableInTouchMode = true
+        v.setOnTouchListener { view, ev -> if (ev.actionMasked == MotionEvent.ACTION_DOWN && !view.hasFocus()) view.requestFocus(); false }
         val s = v.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
@@ -147,6 +154,8 @@ return JSON.stringify(o.slice(0,80))})()"""
                 t.url = url ?: t.url
                 t.progress = 5
                 t.media.clear()
+                // A new page means the old text field is gone: reset the keyboard's link to this view so it re-attaches cleanly.
+                if (view != null && view.hasFocus()) try { (act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(view) } catch (_: Exception) {}
                 if (inc) hostOf(url)?.let { incHosts.add(it) }
                 push()
             }

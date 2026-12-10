@@ -32,6 +32,30 @@ class ClinKeyboardService : InputMethodService() {
     private var isPassword = false
     private val h = Handler(Looper.getMainLooper())
     private var clipOpen = false
+
+    // The keyboard keeps its own record of the word being typed. Reading text back from a web page on every key press
+    // (getTextBeforeCursor / getSelectedText) makes the page's input connection answer synchronously, and while a page
+    // such as Google's results is loading that can block for seconds, which is what made typing freeze.
+    private var wordBuf = ""
+    private var tail = ""
+    private var selLen = 0
+    private var expectCur = -1
+    private var lastTypeAt = 0L
+    private fun typed(t: String) {
+        for (c in t) { wordBuf = if ((c in 'a'..'z') || (c in 'A'..'Z') || c == '\'') wordBuf + c else "" }
+        if (wordBuf.length > 30) wordBuf = wordBuf.takeLast(30)
+        tail = (tail + t).takeLast(3)
+        if (expectCur >= 0) expectCur += t.length
+        selLen = 0; lastTypeAt = System.currentTimeMillis()
+    }
+    private fun resetTyping() { wordBuf = ""; tail = "" }
+    private val suggRun = Runnable { if (::suggBox.isInitialized) renderSugg() }
+    /** Cancel any held-key repeat / long-press so a key can never keep firing on its own. */
+    private fun stopRepeat() {
+        rep?.let { h.removeCallbacks(it) }; rep = null
+        lpRun?.let { h.removeCallbacks(it) }; lpRun = null
+        dismissAlts()
+    }
     private val clipPrefs get() = getSharedPreferences("clinkb", Context.MODE_PRIVATE)
     private fun loadList(key: String): MutableList<String> {
         val out = mutableListOf<String>()
@@ -52,6 +76,7 @@ class ClinKeyboardService : InputMethodService() {
     private val clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { pullClip() }
     override fun onCreate() {
         super.onCreate()
+        Thread { try { DICT.size } catch (_: Throwable) {} }.start()   // load the word list off the main thread
         try { (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).addPrimaryClipChangedListener(clipListener) } catch (_: Exception) {}
     }
     override fun onDestroy() {
@@ -109,7 +134,8 @@ class ClinKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        clipOpen = false
+        stopRepeat(); resetTyping(); clipOpen = false
+        selLen = Math.abs((info?.initialSelEnd ?: 0) - (info?.initialSelStart ?: 0)); expectCur = info?.initialSelStart ?: -1
         if (::root.isInitialized && builtNight != night()) { setInputView(onCreateInputView()) }
         val cls = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
         val variation = (info?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
@@ -154,7 +180,7 @@ class ClinKeyboardService : InputMethodService() {
         bar.addView(pill("PASTE") {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-            if (!t.isNullOrEmpty()) currentInputConnection?.commitText(t, 1)
+            if (!t.isNullOrEmpty()) { currentInputConnection?.commitText(t, 1); typed(t) }
         }, lp())
         bar.addView(pill("AI") { enhanceAi() }, lp())
         bar.addView(pill("SWITCH") { (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker() }, lp())
@@ -219,7 +245,7 @@ class ClinKeyboardService : InputMethodService() {
                     if (b.isNotEmpty()) c.deleteSurroundingText(b.length, 0)
                     if (a.isNotEmpty()) c.deleteSurroundingText(0, a.length)
                     c.commitText(out, 1)
-                    renderSugg()
+                    resetTyping(); renderSugg()
                     android.widget.Toast.makeText(this, "AI fixed", android.widget.Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
@@ -230,10 +256,7 @@ class ClinKeyboardService : InputMethodService() {
         }.start()
     }
 
-    private fun currentWord(): String {
-        val before = currentInputConnection?.getTextBeforeCursor(30, 0)?.toString() ?: return ""
-        return Regex("[A-Za-z']+$").find(before)?.value ?: ""
-    }
+    private fun currentWord(): String = wordBuf
 
     private fun suggestions(): List<String> {
         if (isPassword) return emptyList()
@@ -265,8 +288,8 @@ class ClinKeyboardService : InputMethodService() {
     private fun pick(w: String) {
         val ic = currentInputConnection ?: return
         val pre = currentWord()
-        if (pre.isNotEmpty()) ic.deleteSurroundingText(pre.length, 0)
-        ic.commitText("$w ", 1); learn(w, 2); shiftAfter(); renderSugg()
+        if (pre.isNotEmpty()) { ic.deleteSurroundingText(pre.length, 0); if (expectCur >= 0) expectCur = maxOf(0, expectCur - pre.length) }
+        wordBuf = ""; ic.commitText("$w ", 1); typed("$w "); learn(w, 2); shiftAfter(); renderSugg()
     }
 
     private fun learn(w: String, n: Int = 1) {
@@ -279,6 +302,7 @@ class ClinKeyboardService : InputMethodService() {
     private fun shiftAfter() { if (shift == 1) { shift = 0; render() } }
 
     private fun render() {
+        stopRepeat()
         keysBox.removeAllViews()
         if (clipOpen) { renderClips(); return }
         val rows: List<List<String>> = when (page) {
@@ -315,7 +339,14 @@ class ClinKeyboardService : InputMethodService() {
                         v.alpha = .55f; v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         longFired = false; click(k)
                         if (k == "BKSP") {
-                            press("BKSP"); val rr = object : Runnable { override fun run() { press("BKSP"); h.postDelayed(this, 55) } }; rep = rr; h.postDelayed(rr, 380)
+                            stopRepeat(); press("BKSP")
+                            var n = 0
+                            val rr = object : Runnable { override fun run() {
+                                // stop if the key was torn down mid-hold, the field went away, or it has run far too long
+                                if (rep !== this || !v.isAttachedToWindow || currentInputConnection == null || ++n > 300) { stopRepeat(); return }
+                                press("BKSP"); h.postDelayed(this, 55)
+                            } }
+                            rep = rr; h.postDelayed(rr, 380)
                         } else if (!letterLike) press(k)
                         else {
                             val lp = Runnable {
@@ -323,7 +354,7 @@ class ClinKeyboardService : InputMethodService() {
                                 if (k == "SPACE") (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker()
                                 else { val a = altsFor(k); if (a.isNotEmpty()) { v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); showAlts(v, a, e.rawX) } }
                             }
-                            lpRun = lp; h.postDelayed(lp, 380)
+                            lpRun?.let { h.removeCallbacks(it) }; lpRun = lp; h.postDelayed(lp, 380)
                         }
                     }
                     MotionEvent.ACTION_MOVE -> if (popup != null) selectAlt(e.rawX)
@@ -352,8 +383,11 @@ class ClinKeyboardService : InputMethodService() {
                 lastShiftTap = now; render()
             }
             "BKSP" -> {
-                val sel = ic.getSelectedText(0)
-                if (sel != null && sel.isNotEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
+                if (selLen > 0) { ic.commitText("", 1); resetTyping(); selLen = 0 } else {
+                    sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
+                    wordBuf = wordBuf.dropLast(1); tail = tail.dropLast(1); if (expectCur > 0) expectCur--
+                }
+                lastTypeAt = System.currentTimeMillis()
                 renderSugg()
             }
             "SYM" -> { page = 1; render() }
@@ -362,18 +396,18 @@ class ClinKeyboardService : InputMethodService() {
             "SPACE" -> {
                 val pre = currentWord()
                 if (!isPassword && pre.isNotEmpty()) learn(pre)
-                ic.commitText(" ", 1); renderSugg(); if (shift == 0 && page == 0) autoCap()
+                ic.commitText(" ", 1); typed(" "); renderSugg(); if (shift == 0 && page == 0) autoCap()
             }
             "ENTER" -> {
                 val pre = currentWord()
                 if (!isPassword && pre.isNotEmpty()) learn(pre)
-                if (enterAction == EditorInfo.IME_ACTION_NONE) ic.commitText("\n", 1) else ic.performEditorAction(enterAction)
+                if (enterAction == EditorInfo.IME_ACTION_NONE) { ic.commitText("\n", 1); typed("\n") } else { ic.performEditorAction(enterAction); resetTyping() }
             }
             "AI" -> enhanceAi()
             else -> {
                 val out = if (page == 0 && shift > 0) k.uppercase() else k
                 if (!k[0].isLetter() && k != "'") { val w = currentWord(); if (w.isNotEmpty()) learn(w) }
-                ic.commitText(out, 1); shiftAfter(); renderSugg()
+                ic.commitText(out, 1); typed(out); shiftAfter(); renderSugg()
             }
         }
     }
@@ -433,7 +467,7 @@ class ClinKeyboardService : InputMethodService() {
 
     private fun typeChar(c: String) {
         val ic = currentInputConnection ?: return
-        ic.commitText(c, 1); shiftAfter(); renderSugg()
+        ic.commitText(c, 1); typed(c); shiftAfter(); renderSugg()
     }
 
 
@@ -451,7 +485,7 @@ class ClinKeyboardService : InputMethodService() {
                 text = (if (isPin) "★ " else "") + c.replace(Regex("\\s+"), " ").take(120); setTextColor(ink); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 typeface = Typeface.MONOSPACE; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(dp(10), 0, dp(10), 0); gravity = Gravity.CENTER_VERTICAL; background = box(paper, ink, 10, 2)
-                setOnClickListener { currentInputConnection?.commitText(c, 1); clipOpen = false; render() }
+                setOnClickListener { currentInputConnection?.commitText(c, 1); typed(c); clipOpen = false; render() }
             }
             fun mini(g: String, f: () -> Unit) = label(g, 16f).apply { background = box(paper, ink, 10, 2); setOnClickListener { f() } }
             rowv.addView(t, LinearLayout.LayoutParams(0, dp(46), 1f))
@@ -476,14 +510,21 @@ class ClinKeyboardService : InputMethodService() {
 
     /** After ". " capitalise the next letter, like a normal keyboard. */
     private fun autoCap() {
-        val b = currentInputConnection?.getTextBeforeCursor(3, 0)?.toString() ?: return
-        if (Regex("[.!?]\\s$").containsMatchIn(b)) { shift = 1; render() }
+        if (Regex("[.!?]\\s$").containsMatchIn(tail)) { shift = 1; render() }
     }
 
-    override fun onUpdateSelection(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) {
-        super.onUpdateSelection(a, b, c, d, e, f)
-        if (::suggBox.isInitialized) renderSugg()
+    override fun onUpdateSelection(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, candStart: Int, candEnd: Int) {
+        super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candStart, candEnd)
+        selLen = Math.abs(newEnd - newStart)
+        // The cursor moved without us typing (user tapped elsewhere, or the page rewrote the text): forget the word.
+        if (System.currentTimeMillis() - lastTypeAt > 500 && expectCur >= 0 && newStart != expectCur) resetTyping()
+        expectCur = newStart
+        h.removeCallbacks(suggRun); h.postDelayed(suggRun, 60)     // coalesce bursts of updates into one redraw
     }
+
+    override fun onFinishInput() { stopRepeat(); resetTyping(); super.onFinishInput() }
+    override fun onFinishInputView(finishingInput: Boolean) { stopRepeat(); super.onFinishInputView(finishingInput) }
+    override fun onWindowHidden() { stopRepeat(); super.onWindowHidden() }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 }
