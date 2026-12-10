@@ -8,7 +8,7 @@
 (() => {
   'use strict';
   const cv = document.createElement('canvas'); cv.id = 'stick'; document.body.appendChild(cv);
-  const cx = cv.getContext('2d');
+  let cx = cv.getContext('2d');
   const $ = s => document.querySelector(s);
   let W = 0, H = 0, dpr = 1, plats = [], ground = 0, ink = '#111', paper = '#eee', opp = '#eee', enabled = () => true;
   let scope = '', running = false, last = 0, acc = 0, platT = 0, gate = 0, behind = false;
@@ -938,6 +938,7 @@
       if (bf > 0) { P.lT = [-.95 * bf + .12, -.7 * bf - .14]; P.lK = [1.5 * bf + .15, 1.2 * bf + .25]; }
     }
     if (o.hurt > 0 && a === 'idle') P.lean += .1;
+    if (o.npc && a !== 'lie') P.lean += .09;                      // rugged: a bit hunched
     return P;
   }
   function seg(a, b) { cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); }
@@ -1022,8 +1023,38 @@
     cx.strokeStyle = body; cx.lineWidth = 2.6; cx.beginPath(); cx.moveTo(h[0] + d[0] * 4 + nx * 5, h[1] + d[1] * 4 + ny * 5); cx.lineTo(h[0] + d[0] * 4 - nx * 5, h[1] + d[1] * 4 - ny * 5); cx.stroke();
     cx.restore();
   }
+  /* ---- townsfolk: same rig as the hero, but each one is weathered in their own way (torn headband, battered cap, wild hair, eye patch, ragged scarf) ---- */
+  function npcHead(o, hd, nk, sh, hip, f, now, body) {
+    const x = hd[0], y = hd[1], k = (o.sty || 0) % 5, fl = Math.sin(now / 150 + (o.seed || 0)) * 2;
+    cx.save(); cx.lineCap = 'round'; cx.lineJoin = 'round';
+    if (o.rag) { cx.strokeStyle = body; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(sh[0] - 5, sh[1] + 1); cx.lineTo(hip[0] - 7, hip[1] + 4); for (let i = 0; i < 5; i++) cx.lineTo(hip[0] - 7 + (i + .5) * 2.8, hip[1] + (i % 2 ? 4 : 8)); cx.lineTo(hip[0] + 7, hip[1] + 4); cx.lineTo(sh[0] + 5, sh[1] + 1); cx.stroke(); }   // ragged tunic, jagged hem
+    cx.fillStyle = paper; cx.strokeStyle = paper;
+    cx.lineWidth = 1.7; cx.beginPath(); cx.moveTo(x + 1.2 * f, y - 2.4); cx.lineTo(x + 5.6 * f, y - 1.2); cx.stroke();      // heavy brow
+    if (k !== 3) { cx.beginPath(); cx.arc(x + 3.5 * f, y + .4, 1.05, 0, 7); cx.fill(); }
+    cx.lineWidth = 1; cx.beginPath(); cx.moveTo(x - 2 * f, y - 4.5); cx.lineTo(x - 4.2 * f, y + 1.5); cx.stroke();          // old scar
+    for (const [dx, dy] of [[1, 4], [3, 4.6], [5, 3.9], [-1, 4.4]]) cx.fillRect(x + dx * f - .4, y + dy, .9, .9);           // stubble
+    if (k === 0) {                                  // torn headband, frayed tails
+      cx.lineWidth = 2.6; cx.beginPath(); cx.moveTo(x - 7.2 * f, y - 3.4); cx.lineTo(x + 7.2 * f, y - 3.4); cx.stroke();
+      cx.strokeStyle = body; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x - 7 * f, y - 3.4); cx.lineTo(x - 12 * f, y - 1.5 + fl); cx.lineTo(x - 10 * f, y - 4 + fl); cx.moveTo(x - 7 * f, y - 3.4); cx.lineTo(x - 13 * f, y - 6 - fl * .6); cx.stroke();
+    } else if (k === 1) {                           // battered cap with a stitch and a hole
+      cx.fillStyle = body; cx.strokeStyle = body; cx.lineWidth = 1.6; cx.beginPath(); cx.arc(x, y - 1.2, 8, Math.PI, 0); cx.lineTo(x + 11 * f, y - 1.6); cx.lineTo(x - 8, y - 1.6); cx.closePath(); cx.fill(); cx.stroke();
+      cx.strokeStyle = paper; cx.lineWidth = 1; cx.setLineDash([2, 2]); cx.beginPath(); cx.moveTo(x - 6, y - 5); cx.lineTo(x + 6, y - 5.4); cx.stroke(); cx.setLineDash([]);
+      cx.fillStyle = paper; cx.beginPath(); cx.moveTo(x - 6 * f, y - 8.4); cx.lineTo(x - 4.4 * f, y - 5.6); cx.lineTo(x - 3.6 * f, y - 8.8); cx.fill();
+    } else if (k === 2) {                           // wild, uncombed hair
+      cx.strokeStyle = body; cx.lineWidth = 1.9; cx.beginPath();
+      for (let i = 0; i < 7; i++) { const a = -2.9 + i * .47, r0 = 7.2, r1 = 11.5 + (i % 3) * 2 + Math.sin(now / 200 + i) * .6; cx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0); cx.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); }
+      cx.stroke();
+    } else if (k === 3) {                           // eye patch on a strap
+      cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(x - 7.4 * f, y - 3.6); cx.lineTo(x + 7.4 * f, y + .6); cx.stroke();
+      cx.beginPath(); cx.ellipse(x + 3.6 * f, y + .1, 2.8, 2.4, 0, 0, 7); cx.fill();
+    } else {                                        // ragged scarf at the neck, tails flapping
+      cx.strokeStyle = body; cx.lineWidth = 3.6; cx.beginPath(); cx.moveTo(nk[0] - 4.5, nk[1] + 1); cx.lineTo(nk[0] + 4.5, nk[1] + 1); cx.stroke();
+      cx.lineWidth = 2; cx.beginPath(); cx.moveTo(nk[0] - 4 * f, nk[1] + 1); cx.lineTo(nk[0] - 12 * f, nk[1] + 3 + fl); cx.lineTo(nk[0] - 10 * f, nk[1] + 5.5 + fl); cx.moveTo(nk[0] - 4 * f, nk[1] + 2); cx.lineTo(nk[0] - 11 * f, nk[1] + 8 - fl * .6); cx.stroke();
+    }
+    cx.restore();
+  }
   function drawFigure(o, foe, now) {
-    const sk = (!foe && skin && SK[skin]) ? skin : ''; wMul = sk === 'brute' ? 1.45 : 1; bladeSkin = sk;
+    const npc = !!o.npc, sk = (!foe && !npc && skin && SK[skin]) ? skin : ''; wMul = sk === 'brute' ? 1.45 : 1; bladeSkin = sk;
     const f = o.f, P = poseFor(o), body = sk ? SK[sk] : opp, edge = body, det = paper;
     const lie = o.anim === 'lie';
     let sx = 0, sy = 0;
@@ -1042,12 +1073,12 @@
     const leg = i => { const k = add(hip, mul(dir(P.lT[i], f), 13)), ft = add(k, mul(dir(P.lT[i] - P.lK[i], f), 13)); return [k, ft]; };
     cx.lineCap = 'round'; cx.lineJoin = 'round';
     // katana strapped on his back
-    const armed = !lie && o.st !== 'faint' && E.some(e => e.st !== 'dead');     // blade drawn whenever there's a fight on
+    const armed = !npc && !lie && o.st !== 'faint' && E.some(e => e.st !== 'dead');     // blade drawn whenever there's a fight on
     if (sk === 'thunder' && !lie) {              // red cape streaming behind him
       const fl = Math.sin(now / 90) * (2 + Math.min(8, Math.abs(o.vx) / 40 + (o.st === 'air' ? 3 : 0))), c0 = add(sh, [-f * 1, 1]), c1 = add(hip, [-f * (18 + fl), 17 + fl * .4]), c2 = add(hip, [-f * 3, 12]);
       cx.save(); cx.fillStyle = '#c8232c'; cx.strokeStyle = '#7a1218'; cx.lineWidth = 1.2; cx.beginPath(); cx.moveTo(c0[0], c0[1]); cx.quadraticCurveTo(c0[0] - f * (14 + fl), c0[1] + 4, c1[0], c1[1]); cx.lineTo(c2[0], c2[1]); cx.closePath(); cx.fill(); cx.stroke(); cx.restore();
     }
-    if (!foe && !o.swing && !armed && !lie && !sk) {   // otherwise: a long, clearly visible katana across his back
+    if (!foe && !npc && !o.swing && !armed && !lie && !sk) {   // otherwise: a long, clearly visible katana across his back
       const b0 = add(hip, up(4, P.lean)), b1 = add(b0, [-f * 17, -34]), hl = add(b0, [-f * 13.5, -27]);
       cx.beginPath(); seg(b0, b1); stroke2(body, edge, 3);
       cx.beginPath(); seg(hl, b1); stroke2(body, edge, 5.2);                                      // wrapped hilt
@@ -1082,7 +1113,7 @@
       blade(af[1], P.aU[0] + P.aE[0] - .5, f, foe ? 26 : 32, body, det);
     }
     // cosmetic prop in the front hand (ninja only) — just a silhouette, purely decorative, never affects gameplay
-    if (!foe && (prop === 'gun' || prop === 'knife')) {
+    if (!foe && !npc && (prop === 'gun' || prop === 'knife')) {
       cx.save(); cx.translate(af[1][0], af[1][1]); cx.rotate(Math.atan2(af[1][1] - af[0][1], af[1][0] - af[0][0])); cx.fillStyle = edge;
       if (prop === 'gun') { cx.fillRect(0, -1.6, 11 * f, 3.2); cx.fillRect(0, -1.6, 4.5 * f, -4); }
       else { cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(9 * f, -1.5); cx.lineTo(9 * f, 1.5); cx.closePath(); cx.fill(); }
@@ -1093,6 +1124,7 @@
     if (foe) {   // masked rival: solid head, a slit of light for the eyes, no headband
       cx.strokeStyle = paper; cx.lineWidth = 2.2; cx.beginPath(); cx.moveTo(hd[0] + 1 * f, hd[1] - 1.5); cx.lineTo(hd[0] + 6.2 * f, hd[1] - .5); cx.stroke();
       cx.fillStyle = paper; cx.beginPath(); cx.arc(hd[0] + 3.6 * f, hd[1] - 1, 1, 0, 7); cx.fill();
+    } else if (npc) { npcHead(o, hd, nk, sh, hip, f, now, body);
     } else {
       if (sk) skinHead(hd, f, now, sk); else {
       // headband (light across the dark head) + flapping tails
@@ -1106,7 +1138,7 @@
       cx.lineWidth = 1.8; cx.beginPath(); cx.moveTo(hd[0] + 1.2 * f, hd[1] - .9); cx.lineTo(hd[0] + 5.6 * f, hd[1] + .1); cx.stroke();
       cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(hd[0] - 3.5 * f, hd[1] + 2); cx.lineTo(hd[0] - 1 * f, hd[1] + 5.2); cx.stroke();
       }
-      if (outfit && !sk) dressUp(hd, f, now);
+      if (outfit && !sk && !npc) dressUp(hd, f, now);
       if (o.anim === 'sleep' || lie) { cx.fillStyle = body; cx.beginPath(); cx.arc(hd[0] + 3.2 * f, hd[1] + .8, 1.8, 0, 7); cx.fill(); cx.strokeStyle = det; cx.beginPath(); cx.moveTo(hd[0] + 1.5 * f, hd[1] + .8); cx.lineTo(hd[0] + 5 * f, hd[1] + .8); cx.stroke(); }
     }
     cx.restore();
@@ -1308,6 +1340,11 @@
     foe() { spawnFoe(); },
     vanish() { E.forEach(e => { if (e.st !== 'dead' && !e.vn) foeVanish(e); }); },
     foes: () => E,
-    state: S
+    state: S,
+    refreshLook() { look(); },
+    drawActor(ctx, o, now, c) {                       // lets the Kage's-house world draw hero and townsfolk with this exact rig
+      const sv = [cx, ink, paper, opp, outfit]; cx = ctx; ink = c.ink; paper = c.paper; opp = c.ink; if (!c.season) outfit = '';
+      try { return drawFigure(o, false, now); } finally { cx = sv[0]; ink = sv[1]; paper = sv[2]; opp = sv[3]; outfit = sv[4]; }
+    }
   };
 })();
