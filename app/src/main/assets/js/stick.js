@@ -12,7 +12,7 @@
   const $ = s => document.querySelector(s);
   let W = 0, H = 0, dpr = 1, plats = [], ground = 0, ink = '#111', paper = '#eee', opp = '#eee', enabled = () => true;
   let scope = '', running = false, last = 0, acc = 0, platT = 0, gate = 0, behind = false;
-  const GR = 2300, LEG = 25;
+  const GR = 2300, LEG = 25, OFF = 37, AR = 26.5;   // OFF: hip-pivot height above feet; AR: raised hand above that pivot
   // every launcher-owned screen he's allowed to roam: scope name -> its root element
   const STAGE = { home: '#home', drawer: '#drawer', recents: '#recents', chat: '#chat', ink: '#ink', iconlist: '#iconlist', panel: '#panel', agenda: '#agenda', spot: '#spot', aphone: '#aphone', acontacts: '#acontacts', anotes: '#anotes', arec: '#arec', browser: '#browser', profile: '#profile', iconed: '#iconed', hidepick: '#hidepick', clinset: '#clinset', lockscr: '#lockscr', glance: '#glance' };
   let prop = null; // null | 'gun' | 'knife' — cosmetic only, set via Stick.setProp()
@@ -173,6 +173,7 @@
 
   /* ---- wall cling + wall jumps (screen edges), free-climb up the sides of tall things ---- */
   function wallGrab(px) {
+    if (skin === 'brute' && !(S.goal && S.goal.y < S.y - 20)) return false;   // too heavy to cling unless he's really going up
     let w = null;
     if (S.x <= 11 && S.vx <= 0 && S.y > 70 && S.y < ground - 10) w = { x: 9, side: -1 };
     else if (S.x >= W - 11 && S.vx >= 0 && S.y > 70 && S.y < ground - 10) w = { x: W - 9, side: 1 };
@@ -652,6 +653,21 @@
     }
   }
 
+  /* ---- the grapple rope: a verlet chain pinned to the hook and to his raised hand, so it sags when slack and whips when he swings ---- */
+  function ropeStep(j, dt) {
+    const N = 12, hx = S.x + AR * Math.sin(S.rot), hy = (S.y - OFF) - AR * Math.cos(S.rot);
+    let r = j.rp;
+    if (!r) { r = j.rp = []; for (let i = 0; i <= N; i++) { const k = i / N, x = j.ax + (hx - j.ax) * k, y = j.ay + (hy - j.ay) * k; r.push({ x, y, px: x, py: y }); } }
+    r[0].x = j.ax; r[0].y = j.ay; r[N].x = hx; r[N].y = hy;
+    const g = 1300 * dt * dt;
+    for (let i = 1; i < N; i++) { const p = r[i], vx = (p.x - p.px) * .975, vy = (p.y - p.py) * .975; p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + g; }
+    const seg = Math.max(.5, j.L) / N;
+    for (let it = 0; it < 10; it++) for (let i = 0; i < N; i++) {
+      const a = r[i], b = r[i + 1], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .001, df = (d - seg) / d;
+      if (i === 0) { b.x -= dx * df; b.y -= dy * df; } else if (i + 1 === N) { a.x += dx * df; a.y += dy * df; }
+      else { a.x += dx * df * .5; a.y += dy * df * .5; b.x -= dx * df * .5; b.y -= dy * df * .5; }
+    }
+  }
   function update(dt) {
     if (S.inHouse) { S.inHouse.t += dt; if (S.inHouse.t > S.inHouse.dur) leaveHouse(); return; }
     watchdog(dt);
@@ -738,28 +754,31 @@
           S.x = clamp(S.x, 10, W - 10); S.y = clamp(S.y, 40, H);
           break;
         }
-        const HK = .16, ddx = j.x - S.x;
+        const HK = .16;
+        if (j.ay == null) { j.ax = j.x; j.ay = j.plat ? Math.max(16, j.y - 55) : j.y; }   // anchor sits above a platform so he hangs and lets go onto it
+        const ax = j.ax, ay = j.ay, ddx = ax - S.x;
         if (Math.abs(ddx) > 24) turn(Math.sign(ddx));                     // face the anchor; never flip from swing velocity
-        if (j.t < HK) { const hold = Math.max(0, 1 - 8 * dt); S.vx *= hold; S.vy *= hold; S.rot += (0 - S.rot) * Math.min(1, dt * 10); break; }   // hook still in flight
-        if (j.L == null) j.L = Math.hypot(j.x - S.x, j.y - S.y);
-        j.L = Math.max(j.plat ? 0 : 12, j.L - Math.min(340, (j.t - HK) * 900) * dt);   // winch spools up smoothly
+        const rt = Math.atan2(ax - S.x, -(ay - (S.y - OFF)));             // body axis points up the rope
+        if (j.t < HK) { const hold = Math.max(0, 1 - 8 * dt); S.vx *= hold; S.vy *= hold; S.rot += (rt - S.rot) * Math.min(1, dt * 14); break; }   // hook still in flight
+        if (j.L == null) { j.L = Math.max(8, Math.hypot(ax - S.x, ay - (S.y - OFF)) - AR); S.vx += sgn(ddx) * 90; }
+        const minL = j.plat ? 0 : 36;
+        j.L = Math.max(minL, j.L - Math.min(j.L > 220 ? 320 : 230, (j.t - HK) * 520) * dt);   // winch spools up smoothly
         S.vy += GR * dt;
-        const dmp = Math.max(0, 1 - 1.2 * dt); S.vx *= dmp; S.vy *= dmp;
+        const dmp = Math.max(0, 1 - .5 * dt); S.vx *= dmp; S.vy *= dmp;
         { const sp = Math.hypot(S.vx, S.vy); if (sp > 900) { S.vx *= 900 / sp; S.vy *= 900 / sp; } }   // cap swing speed
         S.x += S.vx * dt; S.y += S.vy * dt;
-        const dx = j.x - S.x, dy = j.y - S.y, d = Math.hypot(dx, dy);
-        if (d > j.L && d > .001) {                                        // rope taut: stay on the circle, lose the outward speed
-          const ux = dx / d, uy = dy / d;
-          S.x = j.x - ux * j.L; S.y = j.y - uy * j.L;
-          const vr = S.vx * ux + S.vy * uy; if (vr < 0) { S.vx -= vr * ux; S.vy -= vr * uy; }
+        {                                                                 // he hangs from one raised hand: the pivot is held at rope length from the anchor
+          const qx = ax - S.x, qy = ay - (S.y - OFF), d = Math.hypot(qx, qy), Lc = j.L + AR;
+          if (d > Lc && d > .001) { const ux = qx / d, uy = qy / d; S.x = ax - ux * Lc; S.y = ay - uy * Lc + OFF; const vr = S.vx * ux + S.vy * uy; if (vr < 0) { S.vx -= vr * ux; S.vy -= vr * uy; } }
+          S.rot = Math.atan2(ax - S.x, -(ay - (S.y - OFF)));
         }
-        S.rot += (clamp(S.vx / 1400, -.45, .45) - S.rot) * Math.min(1, dt * 10);
-        const reeled = j.L <= 12 || d < 16;
+        ropeStep(j, dt);
+        const reeled = j.L <= minL + .5;
         if (reeled) {
           if (j.plat) { const wb = skin === 'web'; S.vx = wb ? clamp(S.vx * 1.25, -460, 460) : clamp(S.vx, -330, 330); S.vy = wb ? Math.min(S.vy, 60) - 160 : Math.min(S.vy, 60); S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.rot = 0; }
-          else { j.hover += dt; if (j.hover > 1.4) { S.st = 'air'; S.peak = S.y; S.t = 0; S.goal = null; say('whoa', 700); } }
+          else { j.hover += dt; if (j.hover > 1.4) { S.st = 'air'; S.peak = S.y; S.t = 0; S.goal = null; S.rot = 0; say('whoa', 700); } }
         }
-        if (j.t > 8) { S.st = 'air'; S.peak = S.y; }
+        if (j.t > 8) { S.st = 'air'; S.peak = S.y; S.rot = 0; }
         if (S.x < 10 || S.x > W - 10) { S.x = clamp(S.x, 10, W - 10); S.vx = 0; }
         if (S.y > H) { S.y = H; S.vy = Math.min(0, S.vy); }
         if (S.y < 40) { S.y = 40; S.vy = Math.max(0, S.vy); }
@@ -812,8 +831,9 @@
         if (S.vy < 0) S.peak = S.y;
         const hitW = S.x < 10 || S.x > W - 10;
         S.x = clamp(S.x, 10, W - 10);
-        if (S.wallCd <= 0 && S.en > 3 && wallGrab(px)) break;
-        if (S.vy > 160 && S.t > .2 && S.en > 6 && !S.wallFly && ledgeCatch()) break;
+        const goingDown = !!S.goal && S.goal.y > S.y + 12;               // heading to something lower: never grab anything on the way down
+        if (S.wallCd <= 0 && S.en > 3 && !goingDown && wallGrab(px)) break;
+        if (S.vy > 160 && S.t > .2 && S.en > 6 && !S.wallFly && !goingDown && !S.leap && skin !== 'brute' && ledgeCatch()) break;
         S.brace = S.vy > 620 && !!under(S.x, S.y, 95) && S.en > 2; if (S.brace) S.anim = 'brace';
         if (hitW && Math.abs(S.vx) > 150 && !S.wallFly) { S.vx = -S.vx * .5; S.spin = -Math.sign(S.vx) * 6; puff(S.x, S.y - 18, 5, 80); buzz(15); }
         if (S.vy >= 0) {
@@ -887,7 +907,8 @@
       case 'hang': { const w = Math.sin(t * 2); P.lean = 0; P.aU = [3.0, 2.85]; P.aE = [.05, .05]; P.lT = [.15 + w * .1, -.1 + w * .1]; P.lK = [.3, .2]; P.hip = LEG; P.tilt = -.1; break; }
       case 'slip': P.lean = -.75; P.hip = LEG - 7; P.aU = [2.4 + Math.sin(t) * .3, 2.0 - Math.sin(t) * .3]; P.aE = [.3, .4]; P.lT = [1.35, 1.05]; P.lK = [.3, .7]; P.tilt = -.2; break;
       case 'roll': P.lean = 1.1; P.hip = LEG - 9; P.aU = [.8, .7]; P.aE = [2, 2]; P.lT = [1.5, 1.3]; P.lK = [2.4, 2.2]; P.tilt = .5; break;
-      case 'jet': P.lean = .2; P.aU = [.55, -.5]; P.aE = [.25, .25]; P.lT = [.3 + Math.sin(t * 10) * .08, -.15]; P.lK = [.35, .15]; break;
+      case 'jet': if (o.jt && !o.jt.fly) { const sv = Math.sin(t * 3); P.lean = 0; P.tilt = 0; P.hip = LEG; P.aU = [Math.PI, -.55 + sv * .12]; P.aE = [0, .45]; P.lT = [.28 + sv * .08, -.12 - sv * .06]; P.lK = [.55, .75]; break; }   // one hand on the rope, body hanging, free arm and legs trailing
+        P.lean = .2; P.aU = [.55, -.5]; P.aE = [.25, .25]; P.lT = [.3 + Math.sin(t * 10) * .08, -.15]; P.lK = [.35, .15]; break;
       case 'wall': P.lean = .28; P.aU = [2.7, 2.45]; P.aE = [.25, .25]; P.lT = [.95, .5]; P.lK = [1.35, .9]; P.hip = LEG - 3; break;
       case 'call': P.lean = -.12; P.aU = [2.2, 2.4]; P.aE = [1.3, -1.1]; P.tilt = -.3; break;
       case 'climb': { const q = Math.sin(t), q2 = Math.sin(t + Math.PI); P.lean = .02; P.aU = [2.5 + q * .35, 2.5 + q2 * .35]; P.aE = [.2, .2]; P.lT = [.7 + q2 * .5, .7 + q * .5]; P.lK = [1.1 - q2 * .5, 1.1 - q * .5]; P.hip = LEG - 2; P.tilt = -.25; break; }
@@ -1168,13 +1189,22 @@
       if (k > .75) { cx.fillStyle = paper; cx.strokeStyle = opp; cx.lineWidth = 2; cx.beginPath(); cx.roundRect(bx + hs * 33 - 10, my - 11, 20, 8, 4); cx.fill(); cx.stroke(); }
       cx.restore();
     }
-    if (S.st === 'jet' && S.jt && !S.jt.fly) {      // grappling hook: rope from his raised hand to the spot he tapped, hook biting in
-      const j = S.jt, k = Math.min(1, j.t / .16), ox = S.x + S.f * 6, oy = S.y - 40, tx = ox + (j.x - ox) * k, ty = oy + (j.y - oy) * k, sag = (1 - k * .8) * 10;
+    if (S.st === 'jet' && S.jt && !S.jt.fly) {      // grappling hook: flexible rope from his raised hand to the hook
+      const j = S.jt, k = Math.min(1, j.t / .16), ox = S.x + AR * Math.sin(S.rot), oy = (S.y - OFF) - AR * Math.cos(S.rot);
+      let tx, ty, sx = ox, sy = oy;
       cx.save(); cx.lineCap = 'round'; cx.lineJoin = 'round';
-      for (const [w, c] of (skin === 'web' ? [[3.4, '#111'], [1.5, '#f6f6f6']] : [[4.2, paper], [2, opp]])) { cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath(); cx.moveTo(ox, oy); cx.quadraticCurveTo((ox + tx) / 2, (oy + ty) / 2 + sag, tx, ty); cx.stroke(); }
-      cx.strokeStyle = opp; cx.lineWidth = 2.4; const a = Math.atan2(ty - oy, tx - ox);
+      const strokes = skin === 'web' ? [[3.4, '#111'], [1.5, '#f6f6f6']] : [[4.2, paper], [2, opp]];
+      if (j.rp && j.t >= .16) {
+        const r = j.rp, N = r.length - 1; tx = r[0].x; ty = r[0].y; sx = r[1].x; sy = r[1].y;
+        for (const [w, c] of strokes) { cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath(); cx.moveTo(r[N].x, r[N].y); for (let i = N - 1; i > 0; i--) cx.quadraticCurveTo(r[i].x, r[i].y, (r[i].x + r[i - 1].x) / 2, (r[i].y + r[i - 1].y) / 2); cx.lineTo(r[0].x, r[0].y); cx.stroke(); }
+      } else {
+        const ax = j.ax != null ? j.ax : j.x, ay = j.ay != null ? j.ay : (j.plat ? Math.max(16, j.y - 55) : j.y);
+        tx = ox + (ax - ox) * k; ty = oy + (ay - oy) * k; const sag = (1 - k * .8) * 10;
+        for (const [w, c] of strokes) { cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath(); cx.moveTo(ox, oy); cx.quadraticCurveTo((ox + tx) / 2, (oy + ty) / 2 + sag, tx, ty); cx.stroke(); }
+      }
+      cx.strokeStyle = opp; cx.lineWidth = 2.4; const a = Math.atan2(ty - sy, tx - sx);
       cx.beginPath(); for (const d of [-.7, 0, .7]) { cx.moveTo(tx, ty); cx.lineTo(tx + Math.cos(a + 2.6 * (d || 0) + (d ? 0 : Math.PI)) * 7, ty + Math.sin(a + 2.6 * (d || 0) + (d ? 0 : Math.PI)) * 7); } cx.stroke();
-      if (skin === 'web') { cx.strokeStyle = '#111'; cx.lineWidth = 1; cx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * 1.0472; cx.moveTo(tx, ty); cx.lineTo(tx + Math.cos(a) * 10, ty + Math.sin(a) * 10); } cx.stroke(); cx.beginPath(); cx.arc(tx, ty, 5, 0, 7); cx.stroke(); }
+      if (skin === 'web') { cx.strokeStyle = '#111'; cx.lineWidth = 1; cx.beginPath(); for (let i = 0; i < 6; i++) { const a2 = i * 1.0472; cx.moveTo(tx, ty); cx.lineTo(tx + Math.cos(a2) * 10, ty + Math.sin(a2) * 10); } cx.stroke(); cx.beginPath(); cx.arc(tx, ty, 5, 0, 7); cx.stroke(); }
       cx.restore();
     }
     const hd = drawFigure(S, false, now);
