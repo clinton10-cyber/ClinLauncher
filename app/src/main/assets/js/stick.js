@@ -158,12 +158,12 @@
     if (src !== 'hunt') { S.mark = { x: px, y: py, t: 0 }; S.idle = 0; S.lazy = 0; S.stuck = 0; }
     S.job = null; S.goalT = 0;
     if (S.st === 'stand' || S.st === 'act') { S.st = 'stand'; S.act = null; }
-    if (S.st === 'jet' && S.goal && src !== 'hunt') { S.jt = { x: S.goal.x, y: S.goal.y - 16, plat: S.goal.air ? null : platFor(S.goal.x, S.goal.y), t: 0, hover: 0, L: null }; say('new way!', 700); }   // tapped while holding the rope: swing to the new spot
+    if (S.st === 'jet' && S.goal && src !== 'hunt') { S.jt = { x: S.goal.x, y: S.goal.y - 16, plat: S.goal.air ? null : platFor(S.goal.x, S.goal.y), t: 0, hover: 0, L: null, fly: skin === 'armor' || skin === 'thunder' }; say('new way!', 700); }   // tapped while holding the rope: swing to the new spot
   }
 
   function jumpTo(vx, vy) { S.vx = clamp(vx, -330, 330); S.vy = vy; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.en -= .5; puff(S.x, S.y, 4, 60); buzz(10); }
   const jumpV = h => -Math.sqrt(2 * GR * (h + 26));
-  function startJet(x, y, plat) { S.st = 'jet'; S.jt = { x, y, plat, t: 0, hover: 0, L: null }; if (Math.abs(x - S.x) > 14) { S.f = x > S.x ? 1 : -1; turnT = performance.now(); } S.on = null; S.t = 0; say('hook!', 900); buzz(30); }
+  function startJet(x, y, plat) { if (skin === 'brute') { bruteLeap(x, y); return; } S.st = 'jet'; S.jt = { x, y, plat, t: 0, hover: 0, L: null, fly: skin === 'armor' || skin === 'thunder' }; if (Math.abs(x - S.x) > 14) { S.f = x > S.x ? 1 : -1; turnT = performance.now(); } S.on = null; S.t = 0; say(skin === 'armor' ? 'thrusters' : skin === 'thunder' ? 'STORM!' : skin === 'web' ? 'thwip!' : 'hook!', 900); buzz(30); }
   function callLadder(x, tp) {
     S.st = 'call'; S.t = 0; S.f = x >= S.x ? 1 : -1; say('LADDER!', 1100);
     S.ladder = { x, top: tp.t, bot: S.y, p: 0, st: 'drop', tp };
@@ -349,6 +349,25 @@
   }
   function foeHop(e, vx, h) { e.vx = clamp(vx, -300, 300); e.vy = jumpV(h); e.st = 'air'; e.on = null; e.peak = e.y; puff(e.x, e.y, 3, 50); }
   function ring(x, y, g, life) { S.parts.push({ k: 'r', x, y, vx: 0, vy: 0, life: life || .45, t: 0, r: 5, g: g || 90 }); }
+  /* ---- skin effects: coloured sparks, rings, lightning ---- */
+  function spark(x, y, n, spd, c, gr, down) { for (let i = 0; i < n; i++) S.parts.push({ k: 'o', c, gr: gr || 0, x, y, vx: rnd(-spd, spd), vy: down ? rnd(spd * .3, spd) : -rnd(0, spd * .6), life: rnd(.22, .5), t: 0, r: rnd(1.4, 3) }); }
+  function ringc(x, y, c, g, life) { S.parts.push({ k: 'r', c, x, y, vx: 0, vy: 0, life: life || .45, t: 0, r: 5, g: g || 120 }); }
+  function zap(x, y) {                                   // a bolt from the top of the screen to a point
+    const pts = [[x + rnd(-16, 16), -10]], n = 9; for (let i = 1; i < n; i++) pts.push([x + rnd(-13, 13) * (1 - i / n), -10 + (y - 22 + 10) * i / n]); pts.push([x, y - 22]);
+    S.parts.push({ k: 'z', pts, c: '#8fd0ff', life: .32, t: 0, x: 0, y: 0, vx: 0, vy: 0 });
+    S.parts.push({ k: 'z', pts: pts.map(q => [q[0] + rnd(-3, 3), q[1]]), c: '#fff6b0', life: .22, t: 0, x: 0, y: 0, vx: 0, vy: 0 });
+    spark(x, y - 20, 10, 230, '#ffe36b'); ringc(x, y - 2, '#8fd0ff', 130); S.flash = .16; buzz(40);
+  }
+  function smash(big) {                                  // brute: ground-pounding area hit around him
+    const rage = S.en < 35, cx0 = big ? S.x : S.x + S.f * 26, R = big ? 120 : 92;
+    ringc(cx0, S.y - 2, '#7be36b', 160, .55); ringc(cx0, S.y - 2, '#c9f2b8', 90, .4); spark(cx0, S.y - 4, big ? 16 : 10, 220, '#6e7f5a', 500); S.shake = Math.max(S.shake, big ? 4.5 : 3); buzz(big ? 70 : 50);
+    for (const e of E) { if (e.st === 'dead' || e.vn) continue; const dx = e.x - cx0; if (Math.abs(dx) < R && Math.abs(e.y - S.y) < 56) hurtFoe(e, rage ? 3 : 2, 1.6, sgn(dx || S.f)); }
+  }
+  function bruteLeap(x, y) {                             // brute: a huge ballistic jump to where you tapped
+    const dx = x - S.x, dy = y - S.y, T = .75 + Math.min(.55, Math.hypot(dx, dy) / 1100);
+    S.vx = clamp(dx / T, -700, 700); S.vy = (dy - .5 * GR * T * T) / T; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.job = null; S.spin = 0; S.leap = true;
+    if (Math.abs(dx) > 14) S.f = dx > 0 ? 1 : -1; say('SMASH!', 800); puff(S.x, S.y, 8, 120); ringc(S.x, S.y - 2, '#7be36b', 110); S.shake = 2; buzz(40);
+  }
   // dramatic teleport: smoke ring, fade out, gone for a beat, then a light streak and a shockwave as he lands — often right behind the ninja, blade already swinging
   function foeVanish(e) {
     const c = plats.filter(p => p.k !== 'g' && p.t > 60 && p.t < H - 20 && p.r - p.l > 30);
@@ -427,13 +446,13 @@
     if (S.st !== 'faint' && e.atkCd <= 0 && !e.swing && Math.abs(S.x - e.x) < 40 && Math.abs(S.y - e.y) < 36) { e.f = sgn(S.x - e.x); e.mv = null; e.swing = { t: 0, dur: .3, hit: false }; e.atkCd = rnd(.9, 1.8); }
     if (e.aiT <= 0 && !e.swing) foeDecide(e);
   }
-  function hurtFoe(e) {
-    e.hp -= 1; e.hurt = .3; e.swing = null; e.mv = null; puff(e.x, e.y - 22, 7, 140); buzz(28);
+  function hurtFoe(e, dmg, kb, dir) {
+    const k = kb || 1; e.hp -= (dmg == null ? 1 : dmg); e.hurt = .3; e.swing = null; e.mv = null; puff(e.x, e.y - 22, 7, 140); buzz(28);
     if (e.hp <= 0) {
       e.st = 'dead'; e.dt = 0; e.vx = e.vy = 0; puff(e.x, e.y - 20, 16, 200, 260); buzz(75); S.kills++; S.en = Math.min(100, S.en + 3);
       say(pick(['clean.', 'next.', 'gone.', 'one less.']), 900); return;
     }
-    e.vx = S.f * 240; e.vy = -280; e.st = 'air'; e.on = null; e.t = 0; e.peak = e.y; e.aiT = .3;
+    e.vx = (dir || S.f) * 240 * k; e.vy = -280 * (k > 1 ? 1.15 : 1); e.st = 'air'; e.on = null; e.t = 0; e.peak = e.y; e.aiT = .3;
   }
   function hurtNinja(d, fx) {
     if (S.st === 'faint') return;
@@ -458,18 +477,44 @@
     const n = performance.now(); if (n - turnT < 320) return;
     turnT = n; S.f = dir;
   }
-  function startSwing() { S.swing = { t: 0, dur: .22, hit: false }; S.atkCd = rnd(.3, .55); S.en -= .4; }
+  function startSwing() {
+    const d = { armor: [.18, .3, .5], web: [.14, .15, .3], thunder: [.3, .5, .8], brute: [.36, .6, .9] }[skin] || [.22, .3, .55];
+    S.swing = { t: 0, dur: d[0], hit: false }; S.atkCd = rnd(d[1], d[2]); S.en -= .4;
+  }
+  function meleeHit(e) {
+    if (skin === 'armor') { hurtFoe(e, 1, 1.1); spark(e.x, e.y - 22, 9, 190, '#7df9ff'); ringc(e.x, e.y - 22, '#7df9ff', 80, .3); }
+    else if (skin === 'web') { hurtFoe(e, 1, .8); spark(e.x, e.y - 22, 6, 150, '#ff4455'); ringc(e.x, e.y - 22, '#ff4455', 70, .28); }
+    else if (skin === 'thunder') { hurtFoe(e, 2, 1.5); zap(e.x, e.y); }
+    else hurtFoe(e);
+  }
   function slashHit() {
-    const reach = 52;
-    for (const e of E) { if (e.st === 'dead' || e.vn) continue; const dx = (e.x - S.x) * S.f; if (dx > -12 && dx < reach && Math.abs(e.y - S.y) < 44) hurtFoe(e); }
+    if (skin === 'brute') { smash(false); return; }
+    const reach = skin === 'thunder' ? 58 : skin === 'web' ? 46 : skin === 'armor' ? 42 : 52;
+    for (const e of E) { if (e.st === 'dead' || e.vn) continue; const dx = (e.x - S.x) * S.f; if (dx > -12 && dx < reach && Math.abs(e.y - S.y) < 44) meleeHit(e); }
     for (const p of PR) if (p.from === 'foe') { const dx = (p.x - S.x) * S.f; if (dx > -12 && dx < reach + 10 && Math.abs(p.y - (S.y - 22)) < 34) { p.vx *= -1.3; p.vy = rnd(-60, 60); p.from = 'ninja'; puff(p.x, p.y, 5, 90); buzz(20); } }
   }
   function strike(dt) {
-    if (S.swing) { const w = S.swing; w.t += dt; if (!w.hit && w.t > .07) { w.hit = true; slashHit(); } if (w.t > w.dur) S.swing = null; return; }
+    if (S.cast) { S.cast.t += dt; if (S.cast.t > S.cast.dur) S.cast = null; }
+    if (skin === 'brute' && S.en < 35 && Math.random() < dt * 14) spark(S.x + rnd(-10, 10), S.y - rnd(5, 42), 1, 30, '#7be36b');          // rage aura
+    else if (skin === 'thunder' && Math.random() < dt * 3) spark(S.x + rnd(-12, 12), S.y - rnd(0, 46), 1, 40, '#ffe36b');                 // static crackle
+    if (S.swing) { const w = S.swing; w.t += dt; if (!w.hit && w.t > (skin === 'brute' ? .2 : skin === 'thunder' ? .14 : .07)) { w.hit = true; slashHit(); } if (w.t > w.dur) S.swing = null; return; }
     if (S.atkCd > 0) return;
     const ok = S.st === 'stand' || S.st === 'act' || S.st === 'air' || S.st === 'jet' || S.st === 'land'; if (!ok) return;
     for (const p of PR) if (p.from === 'foe' && Math.abs(p.x - S.x) < 36 && Math.abs(p.y - (S.y - 22)) < 28) { if (face(p.x - S.x)) { startSwing(); return; } }   // swat the star away
     for (const e of E) { if (e.st === 'dead' || e.vn) continue; const dx = e.x - S.x; if (Math.abs(dx) < 46 && Math.abs(e.y - S.y) < 40) { if (!face(dx)) continue; if (S.st === 'act') { S.st = 'stand'; S.act = null; } startSwing(); return; } }
+    skinRanged();
+  }
+  function skinRanged() {                              // each hero's long-range move
+    if (!skin || skin === 'brute' || S.atkCd > 0 || S.en < 8) return;
+    if (skin === 'thunder' && PR.some(p => p.kind === 'ham')) return;
+    const e = nearestFoe(); if (!e) return;
+    const dx = e.x - S.x, ad = Math.abs(dx), lo = skin === 'thunder' ? 120 : 70, hi = skin === 'thunder' ? 330 : 280;
+    if (Math.abs(e.y - S.y) > 60 || ad < lo || ad > hi || !face(dx)) return;
+    const f = S.f, hx = S.x + f * 12, hy = S.y - 28; if (S.st === 'act') { S.st = 'stand'; S.act = null; }
+    if (skin === 'armor') { PR.push({ kind: 'rep', x: hx, y: hy, vx: f * 640, vy: 0, rot: 0, from: 'ninja', life: 1.2 }); ringc(hx, hy, '#7df9ff', 60, .3); spark(hx, hy, 6, 120, '#7df9ff'); S.atkCd = rnd(.5, .8); }
+    else if (skin === 'web') { PR.push({ kind: 'web', x: hx, y: hy, vx: f * 720, vy: 0, rot: 0, from: 'ninja', life: 1, ox: hx, oy: hy }); S.atkCd = rnd(.7, 1.1); say('thwip!', 600); }
+    else if (skin === 'thunder') { PR.push({ kind: 'ham', x: hx, y: hy, vx: f * 600, vy: -40, rot: 0, from: 'ninja', life: 3 }); S.atkCd = rnd(1.4, 2); say('THUNDER!', 700); }
+    S.cast = { t: 0, dur: .28 }; S.en -= .6; buzz(18);
   }
   function nearestFoe() { let b = null, bd = 1e9; for (const e of E) { if (e.st === 'dead' || e.vn) continue; const d = Math.abs(e.x - S.x) + Math.abs(e.y - S.y) * .7; if (d < bd) { bd = d; b = e; } } return b; }
   function hunt(dt) {
@@ -497,13 +542,30 @@
   }
   function dodge() {
     if (S.dodgeCd > 0 || S.st !== 'stand' || S.swing) return;
-    for (const p of PR) if (p.from === 'foe' && Math.abs(p.x - S.x) < 120 && Math.abs(p.x - S.x) > 40 && (S.x - p.x) * p.vx > 0 && Math.abs(p.y - (S.y - 22)) < 28) { S.dodgeCd = 1; jumpTo(0, jumpV(60)); return; }
+    for (const p of PR) if (p.from === 'foe' && Math.abs(p.x - S.x) < 120 && Math.abs(p.x - S.x) > 40 && (S.x - p.x) * p.vx > 0 && Math.abs(p.y - (S.y - 22)) < 28) { S.dodgeCd = skin === 'web' ? .45 : 1; if (skin === 'web') { S.spin = S.f * 12; S.flip = true; } jumpTo(0, jumpV(skin === 'web' ? 90 : 60)); return; }
+  }
+  function shotStep(p, dt) {
+    if (p.kind === 'ham') {                            // thrown hammer: flies out, then returns to his hand, hitting everyone on the way
+      p.tt = (p.tt || 0) + dt;
+      if (p.tt > .42) { const ax = S.x - p.x, ay = (S.y - 24) - p.y, d = Math.hypot(ax, ay) || 1; p.vx = ax / d * 560; p.vy = ay / d * 560; if (d < 18) { p.life = 0; spark(S.x, S.y - 24, 6, 120, '#ffe36b'); } }
+      if (Math.random() < .7) spark(p.x, p.y, 1, 45, '#ffe36b');
+      for (const e of E) if (e.st !== 'dead' && !e.vn && !(p.hit && p.hit.includes(e.id)) && Math.abs(p.x - e.x) < 17 && p.y > e.y - 48 && p.y < e.y + 4) { (p.hit = p.hit || []).push(e.id); hurtFoe(e, 1, 1.3, sgn(p.vx)); zap(e.x, e.y); }
+      return;
+    }
+    if (p.kind === 'rep' && Math.random() < .8) spark(p.x - p.vx * dt * 2, p.y, 1, 30, '#7df9ff');
+    for (const e of E) if (e.st !== 'dead' && !e.vn && Math.abs(p.x - e.x) < 12 && p.y > e.y - 42 && p.y < e.y - 2) {
+      p.life = 0;
+      if (p.kind === 'rep') { hurtFoe(e, 1, 1, sgn(p.vx)); spark(e.x, e.y - 22, 10, 200, '#7df9ff'); ringc(e.x, e.y - 22, '#7df9ff', 90, .3); }
+      else if (p.kind === 'web') { e.vx = sgn(S.x - e.x) * 280; e.vy = -150; e.st = 'air'; e.on = null; e.t = 0; e.peak = e.y; e.aiT = .5; e.hurt = .25; ringc(e.x, e.y - 22, '#ff4455', 60, .3); spark(e.x, e.y - 22, 6, 120, '#ff4455'); }
+      else hurtFoe(e);
+      break;
+    }
   }
   function updPR(dt) {
     for (const p of PR) {
       p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 20;
       if (p.from === 'foe' && S.st !== 'faint' && Math.abs(p.x - S.x) < 11 && p.y > S.y - 42 && p.y < S.y - 2) { p.life = 0; hurtNinja(8, p.x - sgn(p.vx) * 20); }
-      else if (p.from === 'ninja') for (const e of E) if (e.st !== 'dead' && !e.vn && Math.abs(p.x - e.x) < 12 && p.y > e.y - 42 && p.y < e.y - 2) { p.life = 0; hurtFoe(e); break; }
+      else if (p.from === 'ninja') shotStep(p, dt);
       if (p.x < -20 || p.x > W + 20 || p.y > H + 20 || p.y < -20) p.life = 0;
     }
     PR = PR.filter(p => p.life > 0);
@@ -518,7 +580,7 @@
     if (S.mark) { S.mark.t += dt; if (S.mark.t > 1.2) S.mark = null; }
     if (S.goal) { S.goalT = (S.goalT || 0) + dt; if (S.goalT > 14 && S.st === 'stand') { startJet(S.goal.x, S.goal.y - 16, platFor(S.goal.x, S.goal.y)); S.goalT = 0; } }
     const tire = S.en < 22 ? .7 : 1;
-    if (S.st !== 'air') S.inAir = false;
+    if (S.st !== 'air') { S.inAir = false; S.leap = false; }
     switch (S.st) {
       case 'stand': {
         S.rot = 0; S.anim = 'idle';
@@ -583,6 +645,18 @@
       }
       case 'jet': {          // grappling hook: the hook flies out, bites, then a winch reels the rope in while gravity swings him on it
         const j = S.jt; j.t += dt; S.anim = 'jet';
+        if (j.fly) {                                   // armour / storm flight: smooth thrust toward the spot, glowing trail
+          const fx = j.x - S.x, fy = j.y - S.y, fd = Math.hypot(fx, fy), want = Math.min(430, fd * 3.6), ux = fd > 1 ? fx / fd : 0, uy = fd > 1 ? fy / fd : 0;
+          S.vx += clamp((ux * want - S.vx) * 5, -2400, 2400) * dt; S.vy += clamp((uy * want - S.vy) * 5, -2400, 2400) * dt; S.x += S.vx * dt; S.y += S.vy * dt;
+          if (Math.abs(fx) > 24) turn(Math.sign(fx));
+          S.rot += (clamp(S.vx / 1400, -.45, .45) - S.rot) * Math.min(1, dt * 10);
+          if (skin === 'armor') { spark(S.x - S.f * 2 + rnd(-3, 3), S.y - 1, 2, 110, '#7df9ff', 0, true); spark(S.x + rnd(-3, 3), S.y + 1, 1, 90, '#ffb347', 0, true); }
+          else { spark(S.x + rnd(-6, 6), S.y - rnd(4, 40), 2, 110, '#ffe36b'); if (Math.random() < dt * 3) zap(S.x, S.y); }
+          if (fd < 12) { if (j.plat) { S.vx *= .3; S.vy = 0; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.rot = 0; } else { j.hover += dt; S.vx *= .8; S.vy *= .8; if (j.hover > 1.4) { S.st = 'air'; S.peak = S.y; S.t = 0; S.goal = null; } } }
+          if (j.t > 8) { S.st = 'air'; S.peak = S.y; }
+          S.x = clamp(S.x, 10, W - 10); S.y = clamp(S.y, 40, H);
+          break;
+        }
         const HK = .16, ddx = j.x - S.x;
         if (Math.abs(ddx) > 24) turn(Math.sign(ddx));                     // face the anchor; never flip from swing velocity
         if (j.t < HK) { const hold = Math.max(0, 1 - 8 * dt); S.vx *= hold; S.vy *= hold; S.rot += (0 - S.rot) * Math.min(1, dt * 10); break; }   // hook still in flight
@@ -601,7 +675,7 @@
         S.rot += (clamp(S.vx / 1400, -.45, .45) - S.rot) * Math.min(1, dt * 10);
         const reeled = j.L <= 12 || d < 16;
         if (reeled) {
-          if (j.plat) { S.vx = clamp(S.vx, -330, 330); S.vy = Math.min(S.vy, 60); S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.rot = 0; }
+          if (j.plat) { const wb = skin === 'web'; S.vx = wb ? clamp(S.vx * 1.25, -460, 460) : clamp(S.vx, -330, 330); S.vy = wb ? Math.min(S.vy, 60) - 160 : Math.min(S.vy, 60); S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.rot = 0; }
           else { j.hover += dt; if (j.hover > 1.4) { S.st = 'air'; S.peak = S.y; S.t = 0; S.goal = null; say('whoa', 700); } }
         }
         if (j.t > 8) { S.st = 'air'; S.peak = S.y; }
@@ -650,7 +724,7 @@
         if (S.wallFly) { if (Math.random() < .7) S.parts.push({ k: 'd', x: S.x, y: S.y - 20, vx: rnd(-20, 20), vy: rnd(-20, 20), life: .35, t: 0, r: rnd(1.5, 3) }); }   // locked-in flip, trailing dust
         else if (S.wallIntent) { S.vx = clamp(S.vx + S.wallIntent * 500 * dt, -340, 340); }                         // running at a wall
         else if (S.wallSteer) { S.vx = clamp(S.vx + clamp((S.wallSteer.x - S.x) * 2.2, -1, 1) * 1500 * dt, -300, 300); }   // curving back to the wall
-        else if (S.goal && S.job == null) { const d = S.goal.x - S.x; S.vx += clamp(d * 2, -1, 1) * 700 * dt; S.vx = clamp(S.vx, -340, 340); }
+        else if (S.goal && S.job == null && !S.leap) { const d = S.goal.x - S.x; S.vx += clamp(d * 2, -1, 1) * 700 * dt; S.vx = clamp(S.vx, -340, 340); }
         else S.vx *= (1 - dt * .4);
         if (S.spin) { S.rot += S.spin * dt; } else S.rot *= (1 - dt * 6);
         const py = S.y, px = S.x; S.x += S.vx * dt; S.y += S.vy * dt;
@@ -707,9 +781,12 @@
     }
     S.bnc = 0; S.y = p.t; S.on = p; S.vy = 0; S.spin = 0; S.flip = false; S.wallSteer = null; S.wallIntent = 0; S.wallFly = false; S.hops = 0;
     puff(S.x, S.y, v > 600 ? 10 : 5, v > 600 ? 130 : 70);
-    S.t = 0; S.rot = 0;
-    if (v > 1050 || fall > 380) { S.st = 'slide'; S.slide = { t: 0, kind: 'sprawl' }; S.f = S.vx >= 0 ? 1 : -1; S.vx = clamp(S.vx * 1.1, -260, 260); S.hurt = 1; buzz(60); say(pick(['ow.', 'oof.', 'tch.']), 900); }
-    else if (fall > 230 || v > 900) { S.st = 'roll'; S.vx = 0; S.hurt = 1; buzz(45); if (v > 1100) say(pick(['ow.', 'oof.', 'tch.']), 900); }
+    S.t = 0; S.rot = 0; S.leap = false;
+    if (skin === 'brute' && v > 450) smash(true);
+    else if (skin === 'thunder' && v > 700) { zap(S.x, S.y); }
+    else if (skin === 'armor' && v > 700) { ringc(S.x, S.y - 2, '#7df9ff', 120); spark(S.x, S.y - 4, 8, 160, '#7df9ff', 400); }
+    if (!skin && (v > 1050 || fall > 380)) { S.st = 'slide'; S.slide = { t: 0, kind: 'sprawl' }; S.f = S.vx >= 0 ? 1 : -1; S.vx = clamp(S.vx * 1.1, -260, 260); S.hurt = 1; buzz(60); say(pick(['ow.', 'oof.', 'tch.']), 900); }
+    else if (!skin && (fall > 230 || v > 900)) { S.st = 'roll'; S.vx = 0; S.hurt = 1; buzz(45); if (v > 1100) say(pick(['ow.', 'oof.', 'tch.']), 900); }
     else if (v > 560) { S.st = 'land'; S.vx = 0; buzz(22); }
     else { S.st = 'stand'; S.vx = 0; }
   }
@@ -745,6 +822,7 @@
     }
     if (o.swing && !o.swing.star) { const k = clamp(o.swing.t / o.swing.dur, 0, 1); P.aU[0] = 2.9 - 2.4 * k; P.aE[0] = .25; P.lean = Math.max(P.lean, .08 + .3 * k); }
     else if (o.swing && o.swing.star) { const k = clamp(o.swing.t / .17, 0, 1); P.aU[0] = 2.6 - 1.1 * k; P.aE[0] = .2; }
+    if (o.cast) { P.aU[0] = 1.55; P.aE[0] = .05; P.lean = Math.max(P.lean, .1); }
     if (a === 'recline') {              // blend sitting -> lying
       const A = poseFor(Object.assign({}, o, { anim: 'sit' })), B = poseFor(Object.assign({}, o, { anim: 'lie' })), k = o.rk || 0, L = (x, y) => x + (y - x) * k;
       P.lean = L(A.lean, B.lean); P.tilt = L(A.tilt, B.tilt); P.hip = L(A.hip, B.hip);
@@ -824,6 +902,8 @@
   }
   // a katana: long tapered blade with a light edge line so it reads on any background, plus a crossguard
   function blade(h, ang, f, len, body, det) {
+    if (bladeSkin === 'armor' || bladeSkin === 'web' || bladeSkin === 'brute') return;
+    if (bladeSkin === 'thunder' && PR.some(p => p.kind === 'ham')) return;
     if (bladeSkin === 'thunder') {                 // war hammer: wooden shaft, steel head
       const d = dir(ang, f), tip = [h[0] + d[0] * len * .85, h[1] + d[1] * len * .85], nx = -d[1], ny = d[0];
       cx.save(); cx.lineCap = 'round'; cx.lineJoin = 'round';
@@ -865,7 +945,7 @@
       const fl = Math.sin(now / 90) * (2 + Math.min(8, Math.abs(o.vx) / 40 + (o.st === 'air' ? 3 : 0))), c0 = add(sh, [-f * 1, 1]), c1 = add(hip, [-f * (18 + fl), 17 + fl * .4]), c2 = add(hip, [-f * 3, 12]);
       cx.save(); cx.fillStyle = '#c8232c'; cx.strokeStyle = '#7a1218'; cx.lineWidth = 1.2; cx.beginPath(); cx.moveTo(c0[0], c0[1]); cx.quadraticCurveTo(c0[0] - f * (14 + fl), c0[1] + 4, c1[0], c1[1]); cx.lineTo(c2[0], c2[1]); cx.closePath(); cx.fill(); cx.stroke(); cx.restore();
     }
-    if (!foe && !o.swing && !armed && !lie && sk !== 'thunder') {   // otherwise: a long, clearly visible katana across his back
+    if (!foe && !o.swing && !armed && !lie && !sk) {   // otherwise: a long, clearly visible katana across his back
       const b0 = add(hip, up(4, P.lean)), b1 = add(b0, [-f * 17, -34]), hl = add(b0, [-f * 13.5, -27]);
       cx.beginPath(); seg(b0, b1); stroke2(body, edge, 3);
       cx.beginPath(); seg(hl, b1); stroke2(body, edge, 5.2);                                      // wrapped hilt
@@ -879,11 +959,20 @@
     // fists
     cx.fillStyle = sk === 'armor' ? '#f2b134' : body; cx.strokeStyle = edge; cx.lineWidth = 1.6;
     for (const h of [af[1], ab[1]]) { cx.beginPath(); cx.arc(h[0], h[1], 2.7, 0, 7); cx.fill(); cx.stroke(); }
+    if (!foe && sk) {
+      const glow = (q, r, c) => { cx.save(); cx.shadowColor = c; cx.shadowBlur = 10; cx.fillStyle = c; cx.beginPath(); cx.arc(q[0], q[1], r, 0, 7); cx.fill(); cx.restore(); };
+      if (sk === 'armor' && (o.cast || o.swing)) glow(af[1], 4, '#7df9ff');
+      if (o.st === 'jet' && o.jt && o.jt.fly) for (const q of [lf[1], lb[1]]) glow(q, 3.4, sk === 'armor' ? '#7df9ff' : '#ffe36b');
+      if (sk === 'web' && PR.some(p => p.from === 'foe' && Math.hypot(p.x - o.x, p.y - o.y) < 170)) {   // spider-sense tingle
+        cx.save(); cx.strokeStyle = opp; cx.lineWidth = 1.8; cx.lineCap = 'round';
+        for (const a of [-.8, 0, .8]) { cx.beginPath(); cx.moveTo(hd[0] + Math.sin(a) * 12, hd[1] - Math.cos(a) * 12); cx.lineTo(hd[0] + Math.sin(a) * 18, hd[1] - Math.cos(a) * 18); cx.stroke(); } cx.restore();
+      }
+    }
     // blade + slash arc while swinging
     if (o.swing && !o.swing.star) {
       const k = clamp(o.swing.t / o.swing.dur, 0, 1), a1 = P.aU[0] + P.aE[0];
       blade(af[1], a1, f, foe ? 30 : 38, body, det);
-      if (k > .08) for (const [r, w, al] of [[44, 3.6, .9], [33, 2, .5]]) {   // wide double slash trail
+      if (k > .08 && (!sk || sk === 'thunder' || sk === 'brute')) for (const [r, w, al] of [[44, 3.6, .9], [33, 2, .5]]) {   // wide double slash trail
         cx.beginPath(); for (let i = 0; i <= 10; i++) { const a = 2.9 - (2.9 - P.aU[0]) * (i / 10), d = dir(a, f); const px = sh[0] + d[0] * r, py = sh[1] + d[1] * r; i ? cx.lineTo(px, py) : cx.moveTo(px, py); }
         cx.save(); cx.globalAlpha = al * (1 - k * .5); stroke2(body, edge, w); cx.restore();
       }
@@ -928,6 +1017,23 @@
     cx.fillStyle = paper; cx.strokeStyle = ink; cx.lineWidth = 2; cx.beginPath(); cx.roundRect(bx - tw / 2, by - 12, tw, 20, 7); cx.fill(); cx.stroke();
     cx.fillStyle = ink; text(o.say.txt, bx, by + 2.5, 11);
   }
+  function shot(p) {
+    cx.save(); cx.lineCap = 'round'; cx.lineJoin = 'round';
+    if (p.kind === 'rep') {                              // repulsor bolt
+      const m = Math.hypot(p.vx, p.vy) || 1, tx = p.x - p.vx / m * 16, ty = p.y - p.vy / m * 16;
+      cx.shadowColor = '#7df9ff'; cx.shadowBlur = 10; cx.strokeStyle = '#7df9ff'; cx.lineWidth = 5; cx.beginPath(); cx.moveTo(tx, ty); cx.lineTo(p.x, p.y); cx.stroke();
+      cx.shadowBlur = 0; cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(tx, ty); cx.lineTo(p.x, p.y); cx.stroke();
+    } else if (p.kind === 'web') {                       // web shot with its strand
+      cx.strokeStyle = '#111'; cx.lineWidth = 2.6; cx.beginPath(); cx.moveTo(p.ox, p.oy); cx.lineTo(p.x, p.y); cx.stroke();
+      cx.strokeStyle = '#f6f6f6'; cx.lineWidth = 1.2; cx.beginPath(); cx.moveTo(p.ox, p.oy); cx.lineTo(p.x, p.y); cx.stroke();
+      cx.fillStyle = '#f6f6f6'; cx.strokeStyle = '#111'; cx.lineWidth = 1.4; cx.beginPath(); cx.arc(p.x, p.y, 3.6, 0, 7); cx.fill(); cx.stroke();
+    } else if (p.kind === 'ham') {                       // spinning hammer wrapped in lightning
+      cx.translate(p.x, p.y); cx.rotate(p.rot);
+      cx.shadowColor = '#8fd0ff'; cx.shadowBlur = 10; cx.strokeStyle = '#6b4a2b'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(-9, 0); cx.lineTo(9, 0); cx.stroke();
+      cx.fillStyle = '#b9c2cf'; cx.strokeStyle = '#333'; cx.lineWidth = 1.3; cx.beginPath(); cx.rect(6, -6, 9, 12); cx.fill(); cx.stroke();
+    }
+    cx.restore();
+  }
   function star(p) {
     cx.save(); cx.translate(p.x, p.y); cx.rotate(p.rot); cx.beginPath();
     for (let i = 0; i < 8; i++) { const r = i % 2 ? 2.6 : 8; cx.lineTo(Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r); }
@@ -950,7 +1056,9 @@
     // shadow
     if (S.on && (S.st === 'stand' || S.st === 'act' || S.st === 'land')) { cx.save(); cx.strokeStyle = opp; cx.globalAlpha = .35; cx.lineWidth = 2; cx.setLineDash([3, 4]); cx.beginPath(); cx.moveTo(S.x - 14, S.y + 1.5); cx.lineTo(S.x + 14, S.y + 1.5); cx.stroke(); cx.restore(); }
     // particles
-    for (const p of S.parts) { cx.save(); cx.globalAlpha = Math.max(0, 1 - p.t / p.life); cx.fillStyle = opp; cx.strokeStyle = opp; if (p.k === 'r') { cx.lineWidth = 3 * (1 - p.t / p.life) + .5; cx.beginPath(); cx.arc(p.x, p.y, p.r + p.t * p.g, 0, 7); cx.stroke(); }
+    for (const p of S.parts) { cx.save(); cx.globalAlpha = Math.max(0, 1 - p.t / p.life); cx.fillStyle = p.c || opp; cx.strokeStyle = p.c || opp; if (p.k === 'z') { cx.lineJoin = 'round'; cx.shadowColor = p.c; cx.shadowBlur = 8; cx.lineWidth = 3 * (1 - p.t / p.life) + 1; cx.beginPath(); p.pts.forEach((q, i) => i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1])); cx.stroke(); }
+      else if (p.k === 'o') { cx.beginPath(); cx.arc(p.x, p.y, Math.max(.4, p.r * (1 - p.t / p.life)), 0, 7); cx.fill(); }
+      else if (p.k === 'r') { cx.lineWidth = 3 * (1 - p.t / p.life) + .5; cx.beginPath(); cx.arc(p.x, p.y, p.r + p.t * p.g, 0, 7); cx.stroke(); }
       else if (p.k === 'l') { cx.lineWidth = 6 * (1 - p.t / p.life) + 1; cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x, p.y + p.h); cx.stroke(); }
       else if (p.k === 'f') { cx.beginPath(); cx.moveTo(p.x - p.r, p.y); cx.lineTo(p.x + p.r, p.y); cx.lineTo(p.x, p.y + p.r * 3.4); cx.closePath(); cx.fill(); } else { cx.lineWidth = 1.5; cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 7); cx.stroke(); } cx.restore(); }
     // rivals
@@ -962,7 +1070,7 @@
       const hd = drawFigure(e, true, now);
       cx.restore(); heads.push([e, hd]);
     }
-    for (const p of PR) star(p);
+    for (const p of PR) p.kind ? shot(p) : star(p);
     // his bed, built up as part of the bedtime routine: frame legs, mattress, headboard post, footboard, pillow
     const bedOn = S.st === 'act' && S.act === 'sleep' && S.bedK > 0;
     if (bedOn) {
@@ -979,12 +1087,13 @@
       if (k > .75) { cx.fillStyle = paper; cx.strokeStyle = opp; cx.lineWidth = 2; cx.beginPath(); cx.roundRect(bx + hs * 33 - 10, my - 11, 20, 8, 4); cx.fill(); cx.stroke(); }
       cx.restore();
     }
-    if (S.st === 'jet' && S.jt) {                    // grappling hook: rope from his raised hand to the spot he tapped, hook biting in
+    if (S.st === 'jet' && S.jt && !S.jt.fly) {      // grappling hook: rope from his raised hand to the spot he tapped, hook biting in
       const j = S.jt, k = Math.min(1, j.t / .16), ox = S.x + S.f * 6, oy = S.y - 40, tx = ox + (j.x - ox) * k, ty = oy + (j.y - oy) * k, sag = (1 - k * .8) * 10;
       cx.save(); cx.lineCap = 'round'; cx.lineJoin = 'round';
-      for (const [w, c] of [[4.2, paper], [2, opp]]) { cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath(); cx.moveTo(ox, oy); cx.quadraticCurveTo((ox + tx) / 2, (oy + ty) / 2 + sag, tx, ty); cx.stroke(); }
+      for (const [w, c] of (skin === 'web' ? [[3.4, '#111'], [1.5, '#f6f6f6']] : [[4.2, paper], [2, opp]])) { cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath(); cx.moveTo(ox, oy); cx.quadraticCurveTo((ox + tx) / 2, (oy + ty) / 2 + sag, tx, ty); cx.stroke(); }
       cx.strokeStyle = opp; cx.lineWidth = 2.4; const a = Math.atan2(ty - oy, tx - ox);
       cx.beginPath(); for (const d of [-.7, 0, .7]) { cx.moveTo(tx, ty); cx.lineTo(tx + Math.cos(a + 2.6 * (d || 0) + (d ? 0 : Math.PI)) * 7, ty + Math.sin(a + 2.6 * (d || 0) + (d ? 0 : Math.PI)) * 7); } cx.stroke();
+      if (skin === 'web') { cx.strokeStyle = '#111'; cx.lineWidth = 1; cx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * 1.0472; cx.moveTo(tx, ty); cx.lineTo(tx + Math.cos(a) * 10, ty + Math.sin(a) * 10); } cx.stroke(); cx.beginPath(); cx.arc(tx, ty, 5, 0, 7); cx.stroke(); }
       cx.restore();
     }
     const hd = drawFigure(S, false, now);
@@ -1005,14 +1114,16 @@
     }
     if (S.asleep || (S.anim === 'lie' && !bedOn)) { const k = (now / 600) % 3; text('z', hd[0] + 14 * S.f, hd[1] - 12 - k * 4 - (S.anim === 'lie' ? 10 : 0), 11); text('Z', hd[0] + 22 * S.f, hd[1] - 22 - k * 4 - (S.anim === 'lie' ? 10 : 0), 13); }
     bubble(S, hd, now); for (const [e, h] of heads) bubble(e, h, now);
+    if (S.flash > 0) { cx.save(); cx.globalAlpha = Math.min(.16, S.flash * 1.1); cx.fillStyle = "#9ad0ff"; cx.fillRect(0, 0, W, H); cx.restore(); }
   }
 
   /* ---------------- loop ---------------- */
   function tickParts(dt) {
-    for (const p of S.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.k === 'd') p.vy += 500 * dt; }
+    for (const p of S.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.k === 'd') p.vy += 500 * dt; else if (p.gr) p.vy += p.gr * dt; }
     S.parts = S.parts.filter(p => p.t < p.life);
     if (S.ladder && S.ladder.st === 'retract') { S.ladder.t += dt; if (S.ladder.t > .5) S.ladder = null; }
     if (S.hurt > 0) S.hurt -= dt;
+    if (S.flash > 0) S.flash -= dt;
   }
   function size() {
     dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
