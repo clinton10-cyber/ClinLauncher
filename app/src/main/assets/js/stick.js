@@ -572,8 +572,89 @@
   }
 
   /* ---------------- physics / state machine ---------------- */
+  /* ---------------- never stuck: a watchdog that frees him (and the rivals) wherever they are ---------------- */
+  const WD = { x: 0, y: 0, t: 0, still: 0, st: '', stT: 0, embed: 0, goal: null, goalAge: 0, n: 0 };
+  window.__stickWD = WD;
+  // longest he may stay in one move before it counts as stuck (seconds)
+  const WD_LIMIT = { air: 5, jet: 8, climb: 10, wall: 10, call: 6, pull: 5, hang: 6, slide: 4, roll: 4, land: 2.5, stand: 1e9, act: 1e9, faint: 1e9 };
+  const MOVING = { air: 1, jet: 1, climb: 1, wall: 1, call: 1, pull: 1, hang: 1, slide: 1, roll: 1, land: 1 };
+
+  // a safe place to stand near x: the nearest solid top that is on screen and has room above it, else the floor
+  function freeSpot(x) {
+    x = clamp(isFinite(x) ? x : W / 2, 26, W - 26);
+    let best = null, bd = 1e9;
+    for (const p of plats) {
+      if (p.k === 'g' || x < p.l + 6 || x > p.r - 6 || p.t < 90 || p.t > ground - 10) continue;
+      let blocked = false;
+      for (const q of plats) { if (q !== p && q.k !== 'g' && x > q.l && x < q.r && q.t < p.t && q.b > p.t - 34 && q.t > p.t - 60 - 0) { blocked = true; break; } }
+      if (blocked) continue;
+      const d = Math.abs(p.t - (isFinite(S.y) ? S.y : ground));
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (best && bd < 200) return { x, y: best.t, p: best };
+    return { x, y: ground, p: plats[plats.length - 1] };
+  }
+
+  function unstick(why) {
+    const sp = freeSpot(S.x);
+    S.x = sp.x; S.y = sp.y; S.vx = 0; S.vy = 0; S.rot = 0; S.spin = 0; S.peak = S.y;
+    S.st = 'stand'; S.t = 0; S.on = sp.p; S.goal = null; S.job = null; S.cl = null; S.jt = null; S.act = null;
+    S.swing = null; S.wall = null; S.wallSteer = null; S.lying = false; S.stuck = 0; S.goalT = 0; S.hops = 0; S.tgt = null; S.tiredGo = false;
+    if (S.ladder) { S.ladder.st = 'retract'; S.ladder.t = 0; }
+    puff(S.x, S.y, 8, 110);
+    say(['oops', 'wrong turn', 'okay, that was stuck', 'found my feet'][WD.n++ % 4], 1200);
+    WD.t = 0; WD.still = 0; WD.stT = 0; WD.embed = 0; WD.x = S.x; WD.y = S.y; WD.st = S.st; WD.goalAge = 0;
+  }
+
+  function watchdog(dt) {
+    if (S.st === 'faint') { WD.still = 0; WD.st = S.st; WD.stT = 0; return; }
+    // 1. impossible positions
+    if (!isFinite(S.x) || !isFinite(S.y) || !isFinite(S.vx) || !isFinite(S.vy) || S.x < -40 || S.x > W + 40 || S.y > H + 30 || S.y < -140) { unstick('lost'); return; }
+    // 2. stuck inside an icon or a line of text: stand on top of it
+    if (S.st === 'stand' || S.st === 'air' || S.st === 'land' || S.st === 'slide' || S.st === 'roll') {
+      let inside = null;
+      for (const p of plats) { if (p.k !== 'g' && S.x > p.l + 3 && S.x < p.r - 3 && S.y > p.t + 9 && S.y < p.b - 3) { inside = p; break; } }
+      if (inside) {
+        WD.embed += dt;
+        if (WD.embed > .25) {
+          const sp = freeSpot(S.x); const top = inside.t;
+          if (top > 90 && !plats.some(q => q !== inside && q.k !== 'g' && S.x > q.l && S.x < q.r && q.t < top && q.b > top - 34 && q.t > top - 60)) { S.y = top; S.on = inside; S.vy = 0; S.peak = S.y; if (S.st !== 'stand') { S.st = 'stand'; S.t = 0; } }
+          else { S.x = sp.x; S.y = sp.y; S.on = sp.p; S.vy = 0; S.vx = 0; S.st = 'stand'; S.t = 0; S.peak = S.y; }
+          S.job = null; WD.embed = 0;
+        }
+      } else WD.embed = 0;
+    } else WD.embed = 0;
+    // 3. one move that never ends
+    if (S.st === WD.st) WD.stT += dt; else { WD.st = S.st; WD.stT = 0; }
+    if (WD.stT > (WD_LIMIT[S.st] || 30)) { unstick('slow'); return; }
+    // 4. trying to go somewhere but not getting anywhere
+    WD.t += dt;
+    if (WD.t >= .5) {
+      const moved = Math.hypot(S.x - WD.x, S.y - WD.y), wants = S.goal || S.job || MOVING[S.st];
+      if (wants && moved < 3 && S.st !== 'act' && !S.swing) WD.still += WD.t; else WD.still = 0;
+      WD.x = S.x; WD.y = S.y; WD.t = 0;
+      if (WD.still > 4.5) { unstick('still'); return; }
+    }
+    // 5. a goal that cannot be reached is dropped after a while
+    if (S.goal !== WD.goal) { WD.goal = S.goal; WD.goalAge = 0; } else if (S.goal) WD.goalAge += dt;
+    if (S.goal && WD.goalAge > 24) { S.goal = null; S.job = null; S.goalT = 0; WD.goalAge = 0; say('never mind', 1100); }
+    // the rival stickmen get the same care
+    for (const e of E) {
+      if (e.st === 'dead' || e.vn) continue;
+      const w = e.wd || (e.wd = { x: e.x, y: e.y, t: 0, still: 0, st: e.st, stT: 0 });
+      const lost = !isFinite(e.x) || !isFinite(e.y) || e.x < -60 || e.x > W + 60 || e.y > H + 30 || e.y < -160;
+      w.t += dt; if (e.st === w.st) w.stT += dt; else { w.st = e.st; w.stT = 0; }
+      if (w.t >= .5) { const mv = Math.hypot(e.x - w.x, e.y - w.y); if ((e.mv || e.st !== 'stand') && mv < 3 && !e.swing) w.still += w.t; else w.still = 0; w.x = e.x; w.y = e.y; w.t = 0; }
+      if (lost || w.still > 6 || (e.st !== 'stand' && w.stT > 14)) {
+        e.x = clamp(isFinite(e.x) ? e.x : W / 2, 24, W - 24); e.y = ground - 2; e.vx = 0; e.vy = 0; e.mv = null; e.on = null; e.swing = null; e.st = 'air'; e.t = 0; e.peak = e.y; e.rot = 0; e.spin = 0;
+        w.still = 0; w.stT = 0; w.st = e.st;
+      }
+    }
+  }
+
   function update(dt) {
     if (S.inHouse) { S.inHouse.t += dt; if (S.inHouse.t > S.inHouse.dur) leaveHouse(); return; }
+    watchdog(dt);
     { const nw = performance.now(); if (nw > aiNext && !S.swing && (S.st === 'stand' || (S.st === 'act' && S.act !== 'sleep'))) { aiNext = nw + rnd(80000, 130000); aiSay(S.st === 'act' ? 'doing ' + S.act : 'standing around'); } }
     S.t += dt; S.ph += dt; S.wallCd -= dt; S.atkCd -= dt; S.dodgeCd -= dt;
     if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 9);
