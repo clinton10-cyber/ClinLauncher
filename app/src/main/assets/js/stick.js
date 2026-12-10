@@ -158,12 +158,12 @@
     if (src !== 'hunt') { S.mark = { x: px, y: py, t: 0 }; S.idle = 0; S.lazy = 0; S.stuck = 0; }
     S.job = null; S.goalT = 0;
     if (S.st === 'stand' || S.st === 'act') { S.st = 'stand'; S.act = null; }
-    if (S.st === 'jet' && S.goal && src !== 'hunt') { S.jt = { x: S.goal.x, y: S.goal.y - 16, plat: S.goal.air ? null : platFor(S.goal.x, S.goal.y), t: 0, hover: 0 }; say('new way!', 700); }   // tapped while holding the rope: swing to the new spot
+    if (S.st === 'jet' && S.goal && src !== 'hunt') { S.jt = { x: S.goal.x, y: S.goal.y - 16, plat: S.goal.air ? null : platFor(S.goal.x, S.goal.y), t: 0, hover: 0, L: null }; say('new way!', 700); }   // tapped while holding the rope: swing to the new spot
   }
 
   function jumpTo(vx, vy) { S.vx = clamp(vx, -330, 330); S.vy = vy; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.en -= .5; puff(S.x, S.y, 4, 60); buzz(10); }
   const jumpV = h => -Math.sqrt(2 * GR * (h + 26));
-  function startJet(x, y, plat) { S.st = 'jet'; S.jt = { x, y, plat, t: 0, hover: 0 }; S.on = null; S.t = 0; say('hook!', 900); buzz(30); }
+  function startJet(x, y, plat) { S.st = 'jet'; S.jt = { x, y, plat, t: 0, hover: 0, L: null }; if (Math.abs(x - S.x) > 14) { S.f = x > S.x ? 1 : -1; turnT = performance.now(); } S.on = null; S.t = 0; say('hook!', 900); buzz(30); }
   function callLadder(x, tp) {
     S.st = 'call'; S.t = 0; S.f = x >= S.x ? 1 : -1; say('LADDER!', 1100);
     S.ladder = { x, top: tp.t, bot: S.y, p: 0, st: 'drop', tp };
@@ -452,6 +452,12 @@
     const n = performance.now(); if (n - faceT < 450) return false;
     faceT = n; S.f = f; return true;
   }
+  let turnT = 0;   // movement facing: deadzone is the caller's job; this just stops him flipping more than once every .32s
+  function turn(dir) {
+    if (!dir || dir === S.f) return;
+    const n = performance.now(); if (n - turnT < 320) return;
+    turnT = n; S.f = dir;
+  }
   function startSwing() { S.swing = { t: 0, dur: .22, hit: false }; S.atkCd = rnd(.3, .55); S.en -= .4; }
   function slashHit() {
     const reach = 52;
@@ -484,7 +490,9 @@
     }
     if (S.st === 'stand' && same && ad < 40) { face(dx); return; }   // toe to toe — let the blade talk
     const fl = e.st === 'air' ? under(e.x, e.y, 9999) : null;
-    const gy = fl ? fl.t - 2 : e.y - 2, gx = same && ad > 40 ? e.x - sgn(dx) * 26 : e.x;
+    if (!S.huntSide || ad > 50) S.huntSide = sgn(dx);                  // pick a side of the foe and stick to it until he is clearly past
+    const gy = fl ? fl.t - 2 : e.y - 2, gx = same && ad > 40 ? e.x - S.huntSide * 26 : e.x;
+    if (S.goal && S.goal.src === 'hunt' && Math.abs(S.goal.x - gx) < 30 && Math.abs(S.goal.y - gy) < 30) return;   // foe only drifted: keep the current goal
     setGoal(gx, gy, 'hunt');
   }
   function dodge() {
@@ -520,7 +528,7 @@
           const j = S.job, d = j.x - S.x, step = j.sp * tire * dt;
           if (Math.abs(d) <= Math.max(step, 2)) { S.x = j.x; S.job = null; if (j.sp > 180 && Math.random() < .2) { slip(S.f, j.sp); break; } S.vx = 0; if (j.then) j.then(); }
           else if (j.sp > 180 && Math.random() < dt * .06) { slip(Math.sign(d), j.sp); break; }
-          else { S.f = Math.sign(d); S.x += S.f * step; S.vx = S.f * j.sp; S.anim = j.sp > 180 ? 'run' : 'walk'; S.ph += dt * (j.sp > 180 ? 13 : 8.5) * tire; }
+          else { const wd = Math.sign(d); if (Math.abs(d) > 10) turn(wd); S.x += wd * step; S.vx = wd * j.sp; S.anim = j.sp > 180 ? 'run' : 'walk'; S.ph += dt * (j.sp > 180 ? 13 : 8.5) * tire; }
           edge();
         } else if (!S.goal) idleAct(dt);
         if (S.st === 'stand' && S.on) S.y = S.on.t;
@@ -573,16 +581,33 @@
         }
         break;
       }
-      case 'jet': {
+      case 'jet': {          // grappling hook: the hook flies out, bites, then a winch reels the rope in while gravity swings him on it
         const j = S.jt; j.t += dt; S.anim = 'jet';
+        const HK = .16, ddx = j.x - S.x;
+        if (Math.abs(ddx) > 24) turn(Math.sign(ddx));                     // face the anchor; never flip from swing velocity
+        if (j.t < HK) { const hold = Math.max(0, 1 - 8 * dt); S.vx *= hold; S.vy *= hold; S.rot += (0 - S.rot) * Math.min(1, dt * 10); break; }   // hook still in flight
+        if (j.L == null) j.L = Math.hypot(j.x - S.x, j.y - S.y);
+        j.L = Math.max(j.plat ? 0 : 12, j.L - Math.min(340, (j.t - HK) * 900) * dt);   // winch spools up smoothly
+        S.vy += GR * dt;
+        const dmp = Math.max(0, 1 - 1.2 * dt); S.vx *= dmp; S.vy *= dmp;
+        { const sp = Math.hypot(S.vx, S.vy); if (sp > 900) { S.vx *= 900 / sp; S.vy *= 900 / sp; } }   // cap swing speed
+        S.x += S.vx * dt; S.y += S.vy * dt;
         const dx = j.x - S.x, dy = j.y - S.y, d = Math.hypot(dx, dy);
-        const want = Math.min(520, d * 4.2), ux = d > 1 ? dx / d : 0, uy = d > 1 ? dy / d : 0;
-        let ax = clamp((ux * want - S.vx) * 7, -3600, 3600), ay = clamp((uy * want - S.vy) * 7, -3600, 3600);
-        S.vx += ax * dt; S.vy += ay * dt; S.x += S.vx * dt; S.y += S.vy * dt;
-        S.f = Math.abs(S.vx) > 20 ? Math.sign(S.vx) : S.f; S.rot = clamp(S.vx / 1400, -.45, .45) * S.f * S.f;
-        if (d < 9) { if (j.plat) { S.vx = S.vy = 0; S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; } else { j.hover += dt; S.vx *= .8; S.vy *= .8; if (j.hover > 1.4) { S.st = 'air'; S.peak = S.y; S.t = 0; S.goal = null; say('whoa', 700); } } }
+        if (d > j.L && d > .001) {                                        // rope taut: stay on the circle, lose the outward speed
+          const ux = dx / d, uy = dy / d;
+          S.x = j.x - ux * j.L; S.y = j.y - uy * j.L;
+          const vr = S.vx * ux + S.vy * uy; if (vr < 0) { S.vx -= vr * ux; S.vy -= vr * uy; }
+        }
+        S.rot += (clamp(S.vx / 1400, -.45, .45) - S.rot) * Math.min(1, dt * 10);
+        const reeled = j.L <= 12 || d < 16;
+        if (reeled) {
+          if (j.plat) { S.vx = clamp(S.vx, -330, 330); S.vy = Math.min(S.vy, 60); S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.rot = 0; }
+          else { j.hover += dt; if (j.hover > 1.4) { S.st = 'air'; S.peak = S.y; S.t = 0; S.goal = null; say('whoa', 700); } }
+        }
         if (j.t > 8) { S.st = 'air'; S.peak = S.y; }
-        S.x = clamp(S.x, 10, W - 10); S.y = clamp(S.y, 40, H);
+        if (S.x < 10 || S.x > W - 10) { S.x = clamp(S.x, 10, W - 10); S.vx = 0; }
+        if (S.y > H) { S.y = H; S.vy = Math.min(0, S.vy); }
+        if (S.y < 40) { S.y = 40; S.vy = Math.max(0, S.vy); }
         break;
       }
       case 'slide': {          // slipped / tumbled: lying, skidding along the floor, bouncing off walls
