@@ -10,7 +10,7 @@
   const cv = document.createElement('canvas'); cv.id = 'stick'; document.body.appendChild(cv);
   let cx = cv.getContext('2d');
   const $ = s => document.querySelector(s);
-  let W = 0, H = 0, dpr = 1, plats = [], ground = 0, ink = '#111', paper = '#eee', opp = '#eee', enabled = () => true;
+  let W = 0, H = 0, dpr = 1, plats = [], solids = [], ground = 0, ink = '#111', paper = '#eee', opp = '#eee', enabled = () => true;
   let scope = '', running = false, last = 0, acc = 0, platT = 0, gate = 0, behind = false;
   const GR = 2300, LEG = 25, OFF = 37, AR = 26.5;   // OFF: hip-pivot height above feet; AR: raised hand above that pivot
   // every launcher-owned screen he's allowed to roam: scope name -> its root element
@@ -72,12 +72,13 @@
     const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > .05;
   }
   function collect() {
-    const root = $(STAGE[scope] || '#home'); const out = [];
+    const root = $(STAGE[scope] || '#home'); const out = []; solids = [];
     if (!root) return out;
-    const add = (r, tag) => {
+    const add = (r, tag, solid) => {
       if (r.width < 9 || r.height < 6) return;
       const l = clamp(r.left, 0, W), rr = clamp(r.right, 0, W); if (rr - l < 9 || r.top < 8 || r.top > H - 6) return;
-      out.push({ l, r: rr, t: r.top, b: r.bottom, k: tag });
+      out.push({ l, r: rr, t: r.top, b: r.bottom, k: tag, n: 1 });
+      if (solid) solids.push({ l, r: rr, t: r.top, b: r.bottom });      // things he cannot walk through
     };
     // text, line by line
     const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
@@ -90,7 +91,8 @@
     root.querySelectorAll('.ico,.bm-wrap,.ic-wrap,svg,img,.dock,.search,.glance-card,.wi,.dots i,.rc-card').forEach(el => {
       if (el.closest('svg') && el.tagName !== 'svg') return;
       if (el.closest('#stick') || !visible(el)) return;
-      add(el.getBoundingClientRect(), el.classList && el.classList.contains('rc-card') ? 'c' : 'i');
+      if (el.matches('.dots i')) return;                                   // page dots: not solid, not standable
+      add(el.getBoundingClientRect(), el.matches('.rc-card,.dock,.search,.glance-card') ? 'c' : 'i', true);   // boxes keep a standable outline; bare icons only count as part of a cluster
     });
     // merge neighbouring platforms on the same row so he never falls into a crack between close apps
     out.sort((a, b) => a.t - b.t || a.l - b.l);
@@ -98,13 +100,14 @@
     for (const p of out) {
       let merged = false;
       for (const q of res) {
-        if (Math.abs(q.t - p.t) < 5 && p.l <= q.r + 22 && p.r >= q.l - 22) {
-          q.r = Math.max(q.r, p.r); q.l = Math.min(q.l, p.l); q.b = Math.max(q.b, p.b); merged = true; break;
+        const ii = p.k === 'i' && q.k === 'i', tol = ii ? 14 : 5, gp = ii ? 80 : 22;      // app icons fuse into one ledge per row
+        if (Math.abs(q.t - p.t) < tol && p.l <= q.r + gp && p.r >= q.l - gp) {
+          q.r = Math.max(q.r, p.r); q.l = Math.min(q.l, p.l); q.b = Math.max(q.b, p.b); q.t = Math.min(q.t, p.t); q.n += p.n; merged = true; break;
         }
       }
-      if (!merged) res.push({ l: p.l, r: p.r, t: p.t, b: p.b, k: p.k });
+      if (!merged) res.push({ l: p.l, r: p.r, t: p.t, b: p.b, k: p.k, n: p.n });
     }
-    return res;
+    return res.filter(p => p.k !== 'i' || p.n >= 2);                      // a lone icon is not a place to stand
   }
   function refresh() {
     plats = collect(); ground = H - 3;
@@ -144,7 +147,31 @@
     behind = scope !== 'home';   // home is already see-through to the wallpaper layers below
   }
 
-  /* ---------------- goals & the brain ---------------- */
+  /* ---- collision: icons and boxes are solid. Low things he hops over, things with headroom he bends under, tall walls he ropes over ---- */
+  const BODY = 64, CROUCHH = 50;
+  function probe(nx) {                                  // what a body standing at nx would run into at this height
+    if (S.y > ground - 4) return null;                  // the floor lane is open
+    let crouch = false;
+    for (const o of solids) {
+      if (nx + 5 <= o.l || nx - 5 >= o.r) continue;
+      if (o.b <= S.y - BODY || o.t >= S.y - 4) continue;
+      if (o.b <= S.y - CROUCHH) { crouch = true; continue; }          // enough headroom if he bends
+      if (S.x + 5 > o.l && S.x - 5 < o.r) continue;                   // already inside it: the watchdog sorts that out
+      return { o, block: true };
+    }
+    return crouch ? { crouch: true } : null;
+  }
+  function bump(o, dir, sp) {
+    S.bumpCd = .9; const h = S.y - o.t;
+    if (h <= (skin === 'brute' ? 110 : 78)) {                         // low enough: vault it
+      const dxe = dir > 0 ? o.l - S.x : S.x - o.r, ta = Math.sqrt(2 * (h + 26) / GR);
+      S.f = dir; say(pick(['hup.', 'hop.', 'up.']), 600); jumpTo(dir * clamp((Math.max(0, dxe) + 12) / Math.max(.12, ta * 1.1), 90, 330), jumpV(h));
+    } else {                                                          // a wall: rope over it
+      const gx = clamp(dir > 0 ? o.r + 18 : o.l - 18, 20, W - 20); S.job = null; S.f = dir; startJet(gx, S.y - 16, platFor(gx, S.y));
+    }
+  }
+
+  // ---------------- goals & the brain ----------------
   function setGoal(px, py, src) {
     // inside / on a solid thing -> stand on top of it; in open air -> fly there
     let tgt = null;
@@ -672,6 +699,7 @@
     if (S.inHouse) { S.inHouse.t += dt; if (S.inHouse.t > S.inHouse.dur) leaveHouse(); return; }
     watchdog(dt);
     { const nw = performance.now(); if (nw > aiNext && !S.swing && (S.st === 'stand' || (S.st === 'act' && S.act !== 'sleep'))) { aiNext = nw + rnd(80000, 130000); aiSay(S.st === 'act' ? 'doing ' + S.act : 'standing around'); } }
+    S.crouch = Math.max(0, (S.crouch || 0) - dt); S.bumpCd = (S.bumpCd || 0) - dt;
     S.t += dt; S.ph += dt; S.wallCd -= dt; S.atkCd -= dt; S.dodgeCd -= dt;
     if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 9);
     if (S.mark) { S.mark.t += dt; if (S.mark.t > 1.2) S.mark = null; }
@@ -682,14 +710,22 @@
       case 'stand': {
         S.rot = 0; S.anim = 'idle';
         if (!S.job && S.goal) think();
-        if (S.job && S.job.kind === 'sprint') { S.job.t -= dt; S.x += S.vx * dt; S.anim = 'run'; S.ph += dt * 12; if (S.job.t <= 0 || S.x < 14 || S.x > W - 14) { S.job = null; S.vx = 0; } edge(); break; }
+        if (S.job && S.job.kind === 'sprint') { S.job.t -= dt; { const pr = probe(S.x + sgn(S.vx) * (Math.abs(S.vx * dt) + 6)); if (pr && pr.block) { S.job = null; S.vx = 0; if (S.bumpCd <= 0) bump(pr.o, sgn(S.vx || S.f), 260); break; } } S.x += S.vx * dt; S.anim = 'run'; S.ph += dt * 12; if (S.job.t <= 0 || S.x < 14 || S.x > W - 14) { S.job = null; S.vx = 0; } edge(); break; }
         if (S.job && S.job.kind === 'walk') {
           const j = S.job, d = j.x - S.x, step = j.sp * tire * dt;
           if (Math.abs(d) <= Math.max(step, 2)) { S.x = j.x; S.job = null; if (j.sp > 180 && Math.random() < .2) { slip(S.f, j.sp); break; } S.vx = 0; if (j.then) j.then(); }
           else if (j.sp > 180 && Math.random() < dt * .06) { slip(Math.sign(d), j.sp); break; }
-          else { const wd = Math.sign(d); if (Math.abs(d) > 10) turn(wd); S.x += wd * step; S.vx = wd * j.sp; S.anim = j.sp > 180 ? 'run' : 'walk'; S.ph += dt * (j.sp > 180 ? 13 : 8.5) * tire; }
+          else {
+            const wd = Math.sign(d); if (Math.abs(d) > 10) turn(wd);
+            const pr = probe(S.x + wd * (step + 6)), cr = probe(S.x);
+            if ((pr && pr.crouch) || (cr && cr.crouch)) S.crouch = .25;
+            if (pr && pr.block) { if (S.bumpCd <= 0) { bump(pr.o, wd, j.sp); break; } S.vx = 0; S.anim = 'idle'; }
+            else { const kk = S.crouch > 0 ? .55 : 1; S.x += wd * step * kk; S.vx = wd * j.sp * kk; S.anim = S.crouch > 0 ? 'crouch' : j.sp > 180 ? 'run' : 'walk'; S.ph += dt * (j.sp > 180 ? 13 : 8.5) * tire * kk; }
+          }
           edge();
         } else if (!S.goal) idleAct(dt);
+        { const cr = probe(S.x); if (cr && cr.crouch) S.crouch = .25; }          // ceiling too low to stand up straight
+        if (S.crouch > 0 && S.anim === 'idle') S.anim = 'crouch';
         if (S.st === 'stand' && S.on) S.y = S.on.t;
         dodge();
         break;
@@ -903,6 +939,7 @@
       case 'rise': P.lean = .1; P.aU = [2.5, 2.2]; P.aE = [.3, .5]; P.lT = [.7, -.15]; P.lK = [1.2, .6]; break;
       case 'fall': P.lean = .0; P.aU = [1.5 + Math.sin(t * 14) * .3, -1.4 + Math.sin(t * 14 + 1) * .3]; P.aE = [.3, .3]; P.lT = [.35 + Math.sin(t * 12) * .2, -.3 - Math.sin(t * 12) * .2]; P.lK = [.4, .6]; break;
       case 'land': P.lean = .5; P.hip = LEG - 11; P.aU = [.9, .6]; P.aE = [.6, .6]; P.lT = [1.0, .6]; P.lK = [1.7, 1.4]; break;
+      case 'crouch': { const m = Math.abs(o.vx || 0) > 20 ? 1 : 0; P.lean = .5; P.hip = LEG - 11; P.aU = [.9 + sw * .3 * m, .7 + sw2 * .3 * m]; P.aE = [.9, .9]; P.lT = [1.0 + .4 * sw * m, 1.0 + .4 * sw2 * m]; P.lK = [1.7, 1.5]; break; }
       case 'brace': P.lean = .35; P.hip = LEG - 4; P.aU = [1.2, 1.0]; P.aE = [.9, .9]; P.lT = [.5, .15]; P.lK = [1.2, .9]; P.tilt = .15; break;
       case 'hang': { const w = Math.sin(t * 2); P.lean = 0; P.aU = [3.0, 2.85]; P.aE = [.05, .05]; P.lT = [.15 + w * .1, -.1 + w * .1]; P.lK = [.3, .2]; P.hip = LEG; P.tilt = -.1; break; }
       case 'slip': P.lean = -.75; P.hip = LEG - 7; P.aU = [2.4 + Math.sin(t) * .3, 2.0 - Math.sin(t) * .3]; P.aE = [.3, .4]; P.lT = [1.35, 1.05]; P.lK = [.3, .7]; P.tilt = -.2; break;
