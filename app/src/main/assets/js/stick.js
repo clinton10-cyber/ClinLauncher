@@ -940,6 +940,14 @@
       case 'fall': P.lean = .0; P.aU = [1.5 + Math.sin(t * 14) * .3, -1.4 + Math.sin(t * 14 + 1) * .3]; P.aE = [.3, .3]; P.lT = [.35 + Math.sin(t * 12) * .2, -.3 - Math.sin(t * 12) * .2]; P.lK = [.4, .6]; break;
       case 'land': P.lean = .5; P.hip = LEG - 11; P.aU = [.9, .6]; P.aE = [.6, .6]; P.lT = [1.0, .6]; P.lK = [1.7, 1.4]; break;
       case 'crouch': { const m = Math.abs(o.vx || 0) > 20 ? 1 : 0; P.lean = .5; P.hip = LEG - 11; P.aU = [.9 + sw * .3 * m, .7 + sw2 * .3 * m]; P.aE = [.9, .9]; P.lT = [1.0 + .4 * sw * m, 1.0 + .4 * sw2 * m]; P.lK = [1.7, 1.5]; break; }
+      case 'hammer': { const k = .5 + .5 * Math.sin(t * 7); P.lean = .2; P.aU = [2.6 - 2.3 * k, .9]; P.aE = [.3, .8]; P.lT = [.15, -.15]; break; }
+      case 'stir': { P.lean = .12; P.aU = [1.1 + Math.sin(t * 8) * .15, .4]; P.aE = [.7 + Math.sin(t * 8 + 1) * .2, .6]; break; }
+      case 'read': { P.lean = .1; P.tilt = .25; P.aU = [1.05, .95]; P.aE = [1.35, 1.4]; break; }
+      case 'cheer': { const b = Math.abs(Math.sin(t * 9)); P.lean = 0; P.hip = LEG - b * 3; P.aU = [2.7 + Math.sin(t * 12) * .2, 2.55 + Math.sin(t * 12 + 1) * .2]; P.aE = [.25, .3]; P.lT = [.2, -.2]; break; }
+      case 'laugh': { const s2 = Math.sin(t * 20); P.lean = -.18 + s2 * .05; P.tilt = -.25; P.hip = LEG - 1.5 + Math.abs(s2) * 1.5; P.aU = [1.3, .6]; P.aE = [.7, .6]; break; }
+      case 'argue': { P.lean = .22; P.aU = [1.55 + Math.sin(t * 10) * .4, .5]; P.aE = [.1, .5]; P.tilt = .05; break; }
+      case 'sip': { const k = .5 + .5 * Math.sin(t * 3); P.lean = .05; P.aU = [1.6 + .5 * k, .3]; P.aE = [.6 + 1.2 * k, .5]; break; }
+      case 'hug': { P.lean = .25; P.aU = [1.7, 1.5]; P.aE = [.5, .5]; break; }
       case 'brace': P.lean = .35; P.hip = LEG - 4; P.aU = [1.2, 1.0]; P.aE = [.9, .9]; P.lT = [.5, .15]; P.lK = [1.2, .9]; P.tilt = .15; break;
       case 'hang': { const w = Math.sin(t * 2); P.lean = 0; P.aU = [3.0, 2.85]; P.aE = [.05, .05]; P.lT = [.15 + w * .1, -.1 + w * .1]; P.lK = [.3, .2]; P.hip = LEG; P.tilt = -.1; break; }
       case 'slip': P.lean = -.75; P.hip = LEG - 7; P.aU = [2.4 + Math.sin(t) * .3, 2.0 - Math.sin(t) * .3]; P.aE = [.3, .4]; P.lT = [1.35, 1.05]; P.lK = [.3, .7]; P.tilt = -.2; break;
@@ -958,6 +966,14 @@
       case 'sleep': P.lean = .55; P.tilt = .5; P.hip = 3; P.aU = [.5, .3]; P.aE = [.8, .8]; P.lT = [1.4, 1.5]; P.lK = [1.3, 1.45]; P.sit = true; break;
       case 'lie': P.lean = 0; P.tilt = 0; P.hip = o.hipO != null ? o.hipO : 5; P.aU = [.55, -.35]; P.aE = [.5, .4]; P.lT = [.12, -.14]; P.lK = [.15, .25]; break;
       case 'idle': if (o.en !== undefined && o.en < 25) { P.lean = .3; P.aU = [.12, .05]; P.aE = [.25, .2]; } break;   // hunched, panting
+    }
+    if (a === 'sit' && o.sub) {                                  // seated: arms still do things
+      const k = o.sub;
+      if (k === 'sip') { const q = .5 + .5 * Math.sin(t * 3); P.aU = [1.6 + .5 * q, .3]; P.aE = [.6 + 1.2 * q, .5]; }
+      else if (k === 'laugh') { P.lean = -.1; P.tilt = -.25; P.aU = [1.3, .6]; P.aE = [.7, .6]; }
+      else if (k === 'cheer') { P.aU = [2.7 + Math.sin(t * 12) * .2, 2.55 + Math.sin(t * 12 + 1) * .2]; P.aE = [.25, .3]; }
+      else if (k === 'argue') { P.aU[0] = 1.55 + Math.sin(t * 10) * .4; P.aE[0] = .1; P.lean = .2; }
+      else if (k === 'read') { P.aU = [1.05, .95]; P.aE = [1.35, 1.4]; P.tilt = .25; }
     }
     if (o.swing && !o.swing.star) { const k = clamp(o.swing.t / o.swing.dur, 0, 1); P.aU[0] = 2.9 - 2.4 * k; P.aE[0] = .25; P.lean = Math.max(P.lean, .08 + .3 * k); }
     else if (o.swing && o.swing.star) { const k = clamp(o.swing.t / .17, 0, 1); P.aU[0] = 2.6 - 1.1 * k; P.aE[0] = .2; }

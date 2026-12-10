@@ -47,7 +47,7 @@
   /* ---- people ---- */
   function mk(name, job, home, ninja) {
     return { name, job, home, ninja: !!ninja, x: 0, y: 0, vx: 0, vy: 0, f: 1, s: 'inside', loc: home, dest: home, want: home, t: 0, tx: 0, ph: rnd(0, 6), sp: rnd(40, 56), act: 'stand', pause: 0, cc: rnd(0, 10), blk: -1, bt: 0, say: '', bo: 0,
-      sty: Math.floor(rnd(0, 5)), rag: Math.random() < .55, seed: rnd(0, 9), lane: pick([0, 0, 5, 9]), kid: job === 'student', forced: false, air: false, on: null, goal: null, ctl: 0, actT: 0 };
+      sty: Math.floor(rnd(0, 5)), rag: Math.random() < .55, seed: rnd(0, 9), lane: pick([0, 0, 5, 9]), kid: job === 'student', forced: false, air: false, on: null, goal: null, ctl: 0, actT: 0, sti: 0, ist: null, ia: '', sub: null, subT: 0, it: 0, sf: 1, rx: null, cd: 0, itx: 0 };
   }
   function wantFor(n, h) {
     if (n.ninja) { if (h >= 23 || h < 5) return 'dojo'; if (h < 7) return 'park'; if (h < 19) return pick(['work', 'cafe', 'shop', 'park', 'h1', 'h2', 'h3', 'h4', 'h5', 'dojo']); return pick(['park', 'park', 'dojo']); }
@@ -67,19 +67,19 @@
     return b.x;
   }
   function leave(n, want) {
-    if (n.s === 'inside') { n.x = BY[n.loc].x; n.y = 0; }
+    n.y = 0; n.ist = null; n.rx = null; n.ia = '';
     n.dest = want; n.want = want; n.tx = spot(want, n); n.s = 'walk';
     if (Math.random() < .12 && performance.now() - logT > 6000) { logT = performance.now(); log(n.name + ' heads ' + (want === n.home ? 'home' : 'to the ' + BY[want].name.toLowerCase())); }
   }
   function arrive(n) {
     n.loc = n.dest; const b = BY[n.loc];
     if (n.ninja) {
-      if (n.loc === 'dojo') { n.s = 'inside'; n.t = rnd(8, 18); }
+      if (n.loc === 'dojo') { n.s = 'inside'; n.t = rnd(8, 18); enterIn(n, b); greet(n, b); }
       else { n.s = 'idle'; n.act = b.kind === 'park' ? 'train' : 'guard'; n.t = rnd(5, 10); }
       return;
     }
     if (b.kind === 'park') { n.s = 'idle'; park(n); n.t = rnd(5, 12); }
-    else { n.s = 'inside'; n.t = rnd(7, 16); }
+    else { n.s = 'inside'; n.t = rnd(7, 16); enterIn(n, b); greet(n, b); }
   }
   function park(n) {                                   // pick something to do in the park; sitting means finding a bench
     n.act = pick(['sit', 'stand', 'dance', 'wave', 'stand']);
@@ -89,7 +89,9 @@
     if (n.forced) return;
     if (n.bt > 0) { n.bt -= dt; if (n.bt <= 0) n.say = ''; }
     n.cc -= dt;
+    if (n.rx) { n.rx.t -= dt; if (n.rx.t <= 0) n.rx = null; else { if (n.rx.face != null) n.f = n.rx.face; n.ph += dt; return; } }
     if (n.ninja && (n.ctl > 0 || n.air || n.on)) { kage(n, dt); return; }
+    if (n.s === 'inside') indoor(n, dt);
     if (n.pause > 0) { n.pause -= dt; return; }
     const blk = Math.floor(T / 2);
     if (n.blk !== blk) { n.blk = blk; if (n.s !== 'walk') n.t = Math.min(n.t, rnd(0, 8)); }
@@ -100,8 +102,7 @@
       else {
         const b = BY[n.loc];
         if (!n.ninja && b.kind !== 'park') {            // people at work or at home step out for a breather, then go back in
-          if (n.s === 'inside' && n.loc !== n.home && Math.random() < .45) { n.s = 'idle'; n.act = pick(['stand', 'wave']); n.x = clamp(b.x + rnd(-b.w * .45, b.w * .45), 30, WW - 30); n.y = 0; n.t = rnd(4, 8); }
-          else { n.s = 'inside'; n.t = rnd(6, 14); }
+          if (true) { n.s = 'inside'; n.t = rnd(6, 14); }
         } else { n.t = rnd(5, 10); if (n.s === 'idle' && !n.ninja && b.kind === 'park') park(n); }
       }
       return;
@@ -146,12 +147,103 @@
     const w = wantFor(n, T); n.want = w; n.loc = w; n.dest = w; n.blk = Math.floor(T / 2); const b = BY[w];
     n.x = b.x; n.y = 0;
     if (b.kind === 'park') { n.x = spot(w, n); n.s = 'idle'; if (n.ninja) n.act = 'train'; else park(n); n.t = rnd(2, 9); }
-    else { n.s = 'inside'; n.t = rnd(1, 10); }
+    else { n.s = 'inside'; n.t = rnd(1, 10); enterIn(n, b); n.x = n.itx; n.ist = 'do'; n.it = rnd(2, 8); n.f = n.sf; }
+  }
+
+  /* ---- life inside the buildings: stations, activities, and people reacting to each other ---- */
+  // [name, fx along the room, activity, facing]
+  const STN = {
+    house: [['bed', .2, 'sleep', 1], ['sofa', .46, 'tv', 1], ['table', .8, 'eat', -1], ['stove', .92, 'cook', -1]],
+    work: [['bench', .2, 'hammer', 1], ['anvil', .4, 'hammer', 1], ['plans', .74, 'read', 1], ['crate', .88, 'sipsit', -1]],
+    cafe: [['counter', .22, 'serve', 1], ['t1', .46, 'sipsit', 1], ['t2', .68, 'sipsit', -1], ['t3', .9, 'sipsit', -1]],
+    shop: [['counter', .22, 'serve', 1], ['s1', .5, 'browse', 1], ['s2', .72, 'browse', 1], ['s3', .9, 'browse', 1]],
+    ninja: [['mat', .3, 'train', 1], ['tea', .5, 'meditate', 1], ['desk', .66, 'read', -1], ['futon', .84, 'sleep', 1]]
+  };
+  const JOKE = ['NEPA took light again', 'my wallet on diet', 'jollof wars again lol', 'heat no be small', 'guess who is late', 'chop life o'];
+  const ARG = ['you owe me!', 'na lie!', 'not my fault!', 'abeg stop!', 'e don do!'], REPLY = ['no o!', 'i no talk am', 'you dey form', 'calm down!'];
+  const SOLO = ['hmm...', 'where my keys?', 'nice day', 'i dey think', 'tea time soon'], GREET = ['welcome!', 'ah, you came', 'how far?', 'oya come in'];
+  const SITS = { tv: 1, eat: 1, sipsit: 1 };
+  let later = [];
+  const everyone = () => K ? npcs.concat(K) : npcs;
+  const after = (t, fn) => later.push({ t, fn });
+  const stX = (b, i) => b.l + STN[b.kind][i][1] * b.w;
+  function occ(b, i, me) { return everyone().some(o => o !== me && o.s === 'inside' && o.loc === b.id && o.sti === i); }
+  function pickStn(n, b) {
+    const S_ = STN[b.kind], night = T >= 22 || T < 6; let c = S_.map((_, i) => i).filter(i => !occ(b, i, n)); if (!c.length) c = S_.map((_, i) => i);
+    if (night) { const bd = c.find(i => S_[i][2] === 'sleep'); if (bd != null) return bd; const sf = c.find(i => S_[i][2] === 'tv'); if (sf != null) return sf; }
+    else { c = c.filter(i => S_[i][2] !== 'sleep' || Math.random() < .06); if (!c.length) c = [0]; }
+    if (!night) { const want = (b.kind === 'cafe' || b.kind === 'shop') && (n.job === 'barista' || n.job === 'clerk') ? 'serve' : b.kind === 'work' && n.job === 'worker' ? 'hammer' : null; const w = want && c.find(i => S_[i][2] === want); if (w != null && Math.random() < .7) return w; if (n.ninja) { const t = c.find(i => S_[i][2] === 'train'); if (t != null && Math.random() < .6) return t; } }
+    return pick(c);
+  }
+  function setStn(n, b, i) {
+    const d = STN[b.kind][i], night = T >= 22 || T < 6;
+    n.sti = i; n.itx = stX(b, i); n.ist = 'walk'; n.sf = d[3]; n.ia = (night && d[2] === 'tv') ? 'sleep' : d[2]; n.sub = null; n.subT = rnd(1, 3);
+  }
+  function enterIn(n, b) { setStn(n, b, pickStn(n, b)); }
+  function indoor(n, dt) {
+    const b = BY[n.loc]; if (!b || !STN[b.kind]) return;
+    if (n.ist == null) { enterIn(n, b); }
+    if (n.ist === 'walk') {
+      const d = n.itx - n.x, step = (n.kid ? 62 : 46) * dt;
+      if (Math.abs(d) <= step) { n.x = n.itx; n.ist = 'do'; n.it = rnd(6, 13); n.f = n.sf || n.f; }
+      else { n.f = d < 0 ? -1 : 1; n.x += n.f * step; n.ph += dt * 8; }
+      return;
+    }
+    n.ph += dt; n.it -= dt; n.subT -= dt;
+    if (n.subT <= 0) { n.subT = rnd(1.4, 3); n.sub = (n.ia === 'sipsit' || n.ia === 'eat') ? (n.sub ? null : 'sip') : null; }
+    if (n.ia === 'tv' && Math.random() < dt * .25) { const k = pick(['laugh', 'cheer']); n.rx = { a: k, t: 1.4, face: null, sit: true }; n.say = k === 'cheer' ? pick(['goal!', 'yes!']) : 'hahaha'; n.bt = 1.4; }
+    if (n.it <= 0) { const b0 = BY[n.loc]; setStn(n, b0, pickStn(n, b0)); }
+  }
+  function greet(n, b) {                                               // somebody walks in: the room notices
+    const O = everyone().filter(o => o !== n && o.s === 'inside' && o.loc === b.id && !o.forced && o.ia !== 'sleep' && o.ist === 'do');
+    if (!O.length) return;
+    if (n.ninja) { for (const o of O) { o.rx = { a: 'cheer', t: .8, face: sgn(n.x - o.x) }; o.say = pick(['ah ah!', 'ninja!', 'Kage!']); o.bt = 1.2; o.bo = 0; } return; }
+    const g = pick(O), jb = (b.kind === 'cafe' || b.kind === 'shop') ? O.find(o => o.job === 'barista' || o.job === 'clerk') || g : g;
+    after(.5, () => { jb.rx = { a: 'wave', t: 1, face: sgn(n.x - jb.x) }; jb.say = pick(GREET); jb.bt = 1.6; jb.bo = 0; });
+  }
+  const sgn = v => v < 0 ? -1 : 1;
+  function say(n, t, d, o) { n.say = t; n.bt = d || 1.8; n.bo = o || 0; }
+  function event(b) {
+    const O = everyone().filter(o => o.s === 'inside' && o.loc === b.id && !o.forced && o.ist === 'do' && !o.rx && o.ia !== 'sleep');
+    if (!O.length) return;
+    if (O.length === 1) {
+      const a = O[0], r = Math.random();
+      if (r < .3) { a.rx = { a: 'cheer', t: 1.1 }; say(a, 'ahh', 1.2); }
+      else if (r < .5) { say(a, 'yawn...', 1.6); }
+      else if (r < .7 && (b.kind === 'house' || b.kind === 'cafe')) { a.rx = { a: 'dance', t: 3.2 }; say(a, 'la la la', 2.4); }
+      else say(a, pick(SOLO), 2);
+      return;
+    }
+    const a = pick(O), c = pick(O.filter(o => o !== a)), fa = sgn(c.x - a.x), r = Math.random(), third = O.filter(o => o !== a && o !== c);
+    if (r < .26) {                                                       // a joke, and the room laughs
+      a.rx = { a: 'argue', t: 1.6, face: fa }; say(a, pick(JOKE), 2.4);
+      after(1.5, () => { for (const o of [c].concat(third.filter(() => Math.random() < .5))) { if (o.rx) continue; o.rx = { a: 'laugh', t: 2.2, face: sgn(a.x - o.x), sit: true }; say(o, pick(['hahaha', 'lol!', 'ah ah ah']), 1.8, 0); } a.rx = { a: 'cheer', t: 1 }; });
+    } else if (r < .42) {                                                // a row
+      a.rx = { a: 'argue', t: 3, face: fa, sit: true }; say(a, pick(ARG), 1.8);
+      after(1.1, () => { c.rx = { a: 'argue', t: 2.2, face: -fa, sit: true }; say(c, pick(REPLY), 1.8); });
+      after(3.2, () => { say(a, 'hmph!', 1.4); const b0 = BY[a.loc]; if (a.s === 'inside' && b0 && !a.rx) { let k = (a.sti + 1 + Math.floor(rnd(0, 2))) % STN[b0.kind].length; setStn(a, b0, k); } });
+    } else if (r < .56) {                                                // sharing tea
+      say(a, 'tea?', 1.4); after(1.2, () => { c.rx = { a: 'sip', t: 2, face: -fa, sit: true }; say(c, 'thanks!', 1.4); a.rx = { a: 'wave', t: .9, face: fa }; });
+    } else if (r < .68) {                                                // gossip: a sidles over to c
+      if (a.ia !== 'sleep') { a.ist = 'walk'; a.itx = c.x - fa * 18; a.ia = 'gossip'; a.sf = fa; a.it = rnd(3, 5); say(a, 'psst...', 1.6); after(1.8, () => { c.rx = { a: 'cheer', t: .9, face: -fa }; say(c, 'no way!', 1.4); }); }
+    } else if (r < .8) {                                                 // high five
+      a.rx = { a: 'cheer', t: 1.4, face: fa }; c.rx = { a: 'cheer', t: 1.4, face: -fa }; say(a, 'yes!', 1.2); say(c, 'yes!', 1.2, 14);
+    } else if (r < .9 && a.home === c.home) {                            // family hug
+      a.rx = { a: 'hug', t: 2.2, face: fa, heart: true }; c.rx = { a: 'hug', t: 2.2, face: -fa, heart: true }; say(a, 'aww', 1.6);
+    } else if (third.length) {                                           // everyone gawps at a loud story
+      a.rx = { a: 'argue', t: 2, face: fa }; say(a, 'you won\u2019t believe it', 2.2);
+      after(1.6, () => { for (const o of O) if (o !== a && !o.rx) { o.rx = { a: 'cheer', t: .9, face: sgn(a.x - o.x) }; say(o, pick(['eh?!', 'ah ah!', 'serious?']), 1.2); } });
+    } else { a.rx = { a: 'wave', t: 1, face: fa }; say(a, pick(GREET), 1.6); }
+  }
+  function evTick(dt) {
+    for (const l of later) l.t -= dt;
+    const due = later.filter(l => l.t <= 0); later = later.filter(l => l.t > 0); for (const l of due) { try { l.fn(); } catch (e) {} }
+    for (const b of BLD) { if (b.kind === 'park') continue; b.ev = (b.ev == null ? rnd(1, 4) : b.ev) - dt; if (b.ev > 0) continue; b.ev = rnd(3.5, 7); event(b); }
   }
 
   /* ---- chats ---- */
   function chats() {
-    const out = npcs.filter(n => vis(n) && n.pause <= 0 && n.cc <= 0 && n.act !== 'sit');
+    const out = npcs.filter(n => vis(n) && !n.rx && n.pause <= 0 && n.cc <= 0 && n.act !== 'sit');
     for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
       const a = out[i], b = out[j]; if (Math.abs(a.x - b.x) > 34 || a.cc > 0 || b.cc > 0) continue;
       a.pause = b.pause = 2.6; a.cc = b.cc = rnd(12, 22); a.f = b.x >= a.x ? 1 : -1; b.f = -a.f;
@@ -163,24 +255,43 @@
 
   /* ---- drawing: everybody goes through the launcher stickman's own rig ---- */
   function actor(n, now) {
-    const ctl = n.ninja && !!n.goal && !n.air && n.actT <= 0 && n.pause <= 0;
-    const mv = ctl || (n.s === 'walk' && n.pause <= 0 && !n.air);
+    const inn = n.s === 'inside', rx = n.rx, ia = n.ia;
+    const ctl = n.ninja && !!n.goal && !n.air && n.actT <= 0 && n.pause <= 0 && !inn;
+    const mv0 = ctl || (n.s === 'walk' && n.pause <= 0 && !n.air);
     const far = ctl ? Math.abs(n.goal.x - n.x) > 150 : Math.abs(n.tx - n.x) > 150;
-    const run = mv && (n.ninja ? far : n.kid);
-    let anim = 'idle', swing = null, hipO;
+    const run = mv0 && (n.ninja ? far : n.kid);
+    let anim = 'idle', swing = null, hipO, rot = 0, sub = null, mv = false;
     if (n.air) anim = n.vy < 0 ? 'rise' : 'fall';
-    else if (mv) anim = run ? 'run' : 'walk';
+    else if (rx) {
+      if (inn && SITS[ia]) { anim = 'sit'; hipO = 12; sub = rx.a === 'dance' || rx.a === 'wave' || rx.a === 'hug' ? null : rx.a; }
+      else anim = rx.a;
+    } else if (inn) {
+      if (n.ist === 'walk') { anim = 'walk'; mv = true; }
+      else if (ia === 'sleep') { anim = 'lie'; rot = n.f * 1.5708; hipO = 14; }
+      else if (SITS[ia]) { anim = 'sit'; hipO = 12; sub = n.sub; }
+      else if (ia === 'meditate') { anim = 'sit'; hipO = 3; }
+      else if (ia === 'cook' || ia === 'serve') anim = 'stir';
+      else if (ia === 'hammer') anim = 'hammer';
+      else if (ia === 'read' || ia === 'browse') anim = 'read';
+      else if (ia === 'train') { const c = (now / 1000) % 1.3; if (c < .3) swing = { t: c, dur: .3 }; }
+    } else if (mv0) { mv = true; anim = run ? 'run' : 'walk'; }
     else if (n.s === 'idle' || n.actT > 0) {
       const a = n.act;
       if (a === 'sit') { anim = 'sit'; hipO = 12; } else if (a === 'dance') anim = 'dance'; else if (a === 'wave') anim = 'wave'; else if (a === 'flex') anim = 'flex'; else if (a === 'point') anim = 'point';
       else if (a === 'train') { const c = (now / 1000) % 1.3; if (c < .3) swing = { t: c, dur: .3 }; }
     }
-    return { x: 0, y: 0, f: n.f, anim, ph: n.ph, rot: 0, st: n.air ? 'air' : 'stand', t: now / 1000, en: 100, swing, hurt: 0, shake: 0, vx: mv ? n.f * 60 : 0, hipO, npc: !n.ninja, sty: n.sty, rag: n.rag, seed: n.seed };
+    return { x: 0, y: 0, f: n.f, anim, ph: n.ph, rot, sub, st: n.air ? 'air' : 'stand', t: now / 1000, en: 100, swing, hurt: 0, shake: 0, vx: mv && (mv0 || inn) ? n.f * 60 : 0, hipO, npc: !n.ninja, sty: n.sty, rag: n.rag, seed: n.seed };
   }
+  const ln = n => n.s === 'inside' ? 0 : n.lane;
   function figure(n, now) {
-    const sc = n.ninja ? 1.02 : n.kid ? .82 : 1, y = GY + (n.ninja ? n.y : n.lane + n.y);
+    const sc = n.ninja ? 1.02 : n.kid ? .82 : 1, y = GY + (n.ninja ? n.y : ln(n) + n.y);
     cx.save(); cx.translate(n.x, y); cx.scale(sc, sc);
     window.Stick.drawActor(cx, actor(n, now), now, { ink, paper, season: n.ninja });
+    cx.restore();
+    cx.save(); cx.fillStyle = ink; cx.strokeStyle = ink; cx.lineWidth = 1.2;
+    if (n.s === 'inside' && n.ia === 'sleep' && !n.rx) { const k = (now / 700) % 3; cx.font = '700 9px ui-monospace,monospace'; cx.textAlign = 'center'; cx.fillText('z', n.x + n.f * 30, y - 24 - k * 5); cx.fillText('Z', n.x + n.f * 38, y - 34 - k * 5); }
+    if (n.rx && n.rx.heart) { const hx = n.x, hy = y - 78 - Math.sin(now / 200) * 2; cx.beginPath(); cx.moveTo(hx, hy + 4); cx.bezierCurveTo(hx - 7, hy - 2, hx - 3, hy - 7, hx, hy - 2); cx.bezierCurveTo(hx + 3, hy - 7, hx + 7, hy - 2, hx, hy + 4); cx.fill(); }
+    if (n.rx && n.rx.a === 'dance') { for (let i = 0; i < 2; i++) { const t = ((now / 900) + i * .5) % 1, nx = n.x + (i ? 16 : -16), ny = y - 50 - t * 28; cx.globalAlpha = 1 - t; cx.beginPath(); cx.arc(nx, ny, 2.4, 0, 7); cx.fill(); cx.beginPath(); cx.moveTo(nx + 2.2, ny); cx.lineTo(nx + 2.2, ny - 9); cx.stroke(); } }
     cx.restore();
     if (n.say && n.bt > 0) bubble(n.x, y - 74 * sc - (n.bo || 0), n.say);
   }
@@ -193,9 +304,8 @@
   function inside(id) { return npcs.filter(n => n.s === 'inside' && n.loc === id).length + (K && K.s === 'inside' && K.loc === id ? 1 : 0); }
   function stroke(c, w) { cx.strokeStyle = c || ink; cx.lineWidth = w || 1.6; cx.stroke(); }
   function drawB(b, now, night) {
-    const cnt = inside(b.id), lit = night > .4 && cnt > 0, x = b.l, w = b.w, h = b.h, top = GY - h, dc = b.x;
+    const cnt = inside(b.id), occ = cnt > 0, x = b.l, w = b.w, h = b.h, top = GY - h, dc = b.x, X = f => x + f * w;
     cx.save(); cx.strokeStyle = ink; cx.fillStyle = paper; cx.lineWidth = 1.7; cx.lineJoin = 'round'; cx.lineCap = 'round';
-    const win = (wx, wy, ww, wh) => { ww = ww || 16; wh = wh || 18; cx.beginPath(); cx.rect(wx, wy, ww, wh); if (lit) { cx.fillStyle = ink; cx.fill(); cx.fillStyle = paper; } cx.stroke(); if (!lit) { cx.beginPath(); cx.moveTo(wx + ww / 2, wy); cx.lineTo(wx + ww / 2, wy + wh); cx.moveTo(wx, wy + wh / 2); cx.lineTo(wx + ww, wy + wh / 2); cx.lineWidth = .8; cx.stroke(); cx.lineWidth = 1.7; } };
     if (b.kind === 'park') {
       for (const tx of [b.l + 46, b.l + 128, b.r - 128, b.r - 46]) {             // trees, swaying a little
         const sw = Math.sin(now / 900 + tx) * 2;
@@ -208,42 +318,92 @@
       cx.fillStyle = ink2; cx.font = '9px ui-monospace,monospace'; cx.textAlign = 'center'; cx.fillText('PARK', b.x, GY + 15);
       cx.restore(); return;
     }
-    if (b.kind === 'ninja') {                                                  // lower floor, then a narrow upper floor with a curved tiled roof
-      const uw = w * .62, ux = dc - uw / 2, rh = GY - b.roof, ut = rh - 62;
-      cx.beginPath(); cx.rect(x, rh, w, b.roof); cx.fill(); cx.stroke();
-      cx.beginPath(); cx.rect(x - 8, rh - 6, w + 16, 6); cx.fill(); cx.stroke();                      // lower roof slab (Kage can stand on it)
-      cx.beginPath(); cx.rect(ux, ut + 10, uw, rh - 6 - ut - 10); cx.fill(); cx.stroke();
+    const fh = b.kind === 'ninja' ? b.roof : h, rt = GY - fh;                      // the room: open at the front like a dolls' house
+    const doing = a => everyone().some(n => n.s === 'inside' && n.loc === b.id && n.ist === 'do' && n.ia === a && !n.forced);
+    const rect = (rx, ry, rw, rh, fill) => { cx.beginPath(); cx.rect(rx, ry, rw, rh); if (fill !== false) { cx.fillStyle = paper; cx.fill(); } cx.stroke(); };
+    const line = (x1, y1, x2, y2, lw) => { cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); stroke(ink, lw || 1.7); };
+    const clock = (mx, my) => { cx.beginPath(); cx.arc(mx, my, 7, 0, 7); cx.fillStyle = paper; cx.fill(); cx.stroke(); const ha = (T % 12) / 12 * 6.283 - 1.571, ma = (T % 1) * 6.283 - 1.571; cx.beginPath(); cx.moveTo(mx, my); cx.lineTo(mx + Math.cos(ha) * 3.6, my + Math.sin(ha) * 3.6); cx.moveTo(mx, my); cx.lineTo(mx + Math.cos(ma) * 5.4, my + Math.sin(ma) * 5.4); cx.lineWidth = 1.1; cx.stroke(); cx.lineWidth = 1.7; };
+    const lamp = (lx, len) => { line(lx, rt, lx, rt + len, 1.2); cx.beginPath(); cx.moveTo(lx - 9, rt + len + 8); cx.lineTo(lx - 3, rt + len); cx.lineTo(lx + 3, rt + len); cx.lineTo(lx + 9, rt + len + 8); cx.closePath(); cx.fillStyle = paper; cx.fill(); cx.stroke(); if (night > .3 && occ) { cx.save(); cx.globalAlpha = .1; cx.fillStyle = ink; cx.beginPath(); cx.arc(lx, rt + len + 8, 34, 0, 7); cx.fill(); cx.restore(); } };
+    const steam = (sx, sy, k) => { cx.save(); cx.lineWidth = 1.1; cx.strokeStyle = ink2; for (let i = 0; i < 3; i++) { const t = ((now / 900) + i / 3) % 1; cx.globalAlpha = (1 - t) * .8; cx.beginPath(); cx.arc(sx + Math.sin(now / 300 + i * 2) * 2.5, sy - t * 16 * (k || 1), 1.6 + t * 2.6, 0, 7); cx.stroke(); } cx.restore(); };
+    const chair = (cx0, fc) => { cx.beginPath(); cx.moveTo(cx0 - 6 * fc, GY - 14); cx.lineTo(cx0 + 6 * fc, GY - 14); cx.moveTo(cx0 - 5 * fc, GY - 14); cx.lineTo(cx0 - 5 * fc, GY); cx.moveTo(cx0 + 5 * fc, GY - 14); cx.lineTo(cx0 + 5 * fc, GY); cx.moveTo(cx0 - 6 * fc, GY - 14); cx.lineTo(cx0 - 6 * fc, GY - 30); stroke(ink, 1.5); };
+    const dots = (x0, y0, x1, y1, step) => { cx.fillStyle = ink2; for (let yy = y0; yy < y1; yy += step) for (let xx = x0 + ((yy / step | 0) % 2) * step / 2; xx < x1; xx += step) cx.fillRect(xx, yy, 1.2, 1.2); };
+    // back wall, wallpaper, wainscot
+    cx.beginPath(); cx.rect(x, rt, w, fh); cx.fillStyle = paper; cx.fill();
+    dots(x + 8, rt + 14, x + w - 6, GY - 34, 14);
+    if (night > .4) { cx.save(); cx.globalAlpha = occ ? .05 : .2; cx.fillStyle = ink; cx.fillRect(x, rt, w, fh); cx.restore(); }
+    cx.save(); cx.setLineDash([3, 4]); line(x, GY - 30, x + w, GY - 30, 1); cx.restore();
+    if (b.kind === 'house') {
+      const sx = X(.46), tvx = X(.64), tbx = X(.8), stx = X(.94), bx = X(.2);
+      const wx = X(.34), wy = rt + 20; rect(wx - 11, wy, 22, 28); line(wx, wy, wx, wy + 28, 1); line(wx - 11, wy + 14, wx + 11, wy + 14, 1);
+      if (night > .4) { cx.beginPath(); cx.arc(wx - 4, wy + 8, 3, 0, 7); cx.fillStyle = ink; cx.fill(); cx.fillStyle = paper; cx.beginPath(); cx.arc(wx - 2.5, wy + 7, 2.6, 0, 7); cx.fill(); } else { cx.beginPath(); cx.arc(wx + 5, wy + 8, 3, 0, 7); cx.stroke(); }
+      cx.beginPath(); cx.moveTo(wx - 14, wy - 2); cx.lineTo(wx - 14, wy + 26); cx.lineTo(wx - 8, wy + 22); cx.lineTo(wx - 8, wy - 2); cx.moveTo(wx + 14, wy - 2); cx.lineTo(wx + 14, wy + 26); cx.lineTo(wx + 8, wy + 22); cx.lineTo(wx + 8, wy - 2); cx.lineWidth = 1.1; cx.stroke(); cx.lineWidth = 1.7;
+      clock(X(.55), rt + 18); lamp(X(.5), 14);
+      rect(sx - 8, rt + 30, 18, 13); line(sx - 4, rt + 36, sx + 4, rt + 34, 1);                                           // picture over the sofa
+      rect(bx - 30, GY - 12, 64, 6); line(bx - 30, GY - 6, bx - 30, GY); line(bx + 34, GY - 6, bx + 34, GY); rect(bx + 34, GY - 32, 5, 26);   // bed
+      cx.beginPath(); cx.ellipse(bx + 24, GY - 16, 9, 3.6, 0, 0, 7); cx.fillStyle = paper; cx.fill(); cx.stroke(); cx.save(); cx.setLineDash([3, 3]); line(bx - 26, GY - 9, bx + 12, GY - 9, 1); cx.restore();
+      rect(sx - 19, GY - 13, 38, 13); rect(sx - 21, GY - 27, 9, 27); rect(sx + 14, GY - 20, 8, 20); line(sx - 6, GY - 13, sx - 6, GY, 1);                  // sofa
+      const on = doing('tv'); rect(tvx - 12, GY - 14, 24, 14); rect(tvx - 10, GY - 36, 20, 22);
+      if (on) { cx.save(); cx.fillStyle = ink; cx.globalAlpha = .12 + .1 * Math.sin(now / 90); cx.fillRect(tvx - 8, GY - 34, 16, 18); cx.globalAlpha = 1; cx.strokeStyle = ink; cx.lineWidth = 1; for (let i = 0; i < 4; i++) { const yy = GY - 33 + ((now / 60 + i * 5) % 17); cx.beginPath(); cx.moveTo(tvx - 8, yy); cx.lineTo(tvx - 8 + 16 * hash(Math.floor(now / 100) + i), yy); cx.stroke(); } cx.restore(); } else { line(tvx - 7, GY - 30, tvx - 2, GY - 22, 1); }
+      rect(tbx - 12, GY - 22, 24, 4); line(tbx - 9, GY - 18, tbx - 9, GY); line(tbx + 9, GY - 18, tbx + 9, GY); chair(tbx - 22, 1); chair(tbx + 22, -1);   // dining table + chairs
+      if (doing('eat')) { cx.beginPath(); cx.arc(tbx - 3, GY - 25, 3, Math.PI, 0); cx.stroke(); steam(tbx - 3, GY - 27, .7); }
+      rect(stx - 11, GY - 26, 22, 26); line(stx - 8, GY - 20, stx + 8, GY - 20, 1); cx.beginPath(); cx.arc(stx - 4, GY - 26, 3, 0, 7); cx.arc(stx + 5, GY - 26, 3, 0, 7); cx.lineWidth = 1; cx.stroke(); cx.lineWidth = 1.7;  // stove
+      rect(stx - 9, rt + 12, 18, 10); if (doing('cook')) { steam(stx - 4, GY - 30, 1.5); steam(stx + 5, GY - 30, 1.2); }
+    } else if (b.kind === 'work') {
+      const bx = X(.2), ax = X(.46), fx = X(.6), px = X(.74), crx = X(.92);
+      rect(x + 10, rt + 14, 70, 34); for (const [tx0, ty0] of [[18, 22], [32, 22], [46, 22], [60, 22], [24, 36], [40, 36], [56, 36]]) line(x + tx0, rt + ty0, x + tx0, rt + ty0 + 8, 1.2);   // pegboard of tools
+      rect(bx - 30, GY - 26, 60, 6); line(bx - 26, GY - 20, bx - 26, GY); line(bx + 26, GY - 20, bx + 26, GY); rect(bx + 14, GY - 34, 8, 8);   // bench + vise
+      cx.beginPath(); cx.moveTo(ax - 12, GY - 16); cx.lineTo(ax + 12, GY - 16); cx.lineTo(ax + 7, GY - 10); cx.lineTo(ax + 4, GY - 10); cx.lineTo(ax + 6, GY); cx.lineTo(ax - 6, GY); cx.lineTo(ax - 4, GY - 10); cx.lineTo(ax - 8, GY - 10); cx.closePath(); cx.fillStyle = paper; cx.fill(); cx.stroke();   // anvil
+      if (doing('hammer')) { cx.save(); cx.strokeStyle = ink; cx.lineWidth = 1.2; const fr = Math.floor(now / 90); for (let i = 0; i < 5; i++) { const a = hash(fr * 7 + i) * 3.14 + 3.14, d = 5 + hash(fr + i * 3) * 12; cx.beginPath(); cx.moveTo(ax + (i % 2 ? 7 : -7), GY - 17); cx.lineTo(ax + (i % 2 ? 7 : -7) + Math.cos(a) * d, GY - 17 + Math.sin(a) * d); cx.stroke(); } cx.restore(); }
+      rect(fx - 13, GY - 30, 26, 30); cx.beginPath(); cx.moveTo(fx - 7, GY - 8); cx.quadraticCurveTo(fx - 3, GY - 22 - Math.sin(now / 90) * 4, fx, GY - 12); cx.quadraticCurveTo(fx + 3, GY - 24 + Math.sin(now / 110) * 4, fx + 7, GY - 8); cx.stroke(); line(fx - 4, rt + 36, fx - 4, GY - 30, 5);   // forge + flue
+      rect(px - 20, GY - 22, 40, 4); line(px - 16, GY - 18, px - 16, GY); line(px + 16, GY - 18, px + 16, GY); cx.beginPath(); cx.rect(px - 12, GY - 26, 24, 4); cx.stroke(); line(px - 8, GY - 24, px + 6, GY - 24, .8);   // plans table
+      for (let i = 0; i < 3; i++) rect(crx - 10, GY - 14 * (i + 1), 20, 14); line(crx - 10, GY - 7, crx + 10, GY - 7, .8);
+      lamp(X(.4), 16); lamp(X(.8), 14); clock(X(.9), rt + 16);
+    } else if (b.kind === 'cafe') {
+      const cox = X(.18);
+      rect(x + 10, rt + 12, 50, 26); cx.font = '700 7px ui-monospace,monospace'; cx.fillStyle = ink; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('MENU', x + 35, rt + 19); for (let i = 0; i < 3; i++) line(x + 16, rt + 25 + i * 4, x + 54 - i * 6, rt + 25 + i * 4, .9);
+      rect(cox - 28, GY - 28, 56, 28); line(cox - 28, GY - 14, cox + 28, GY - 14, 1); rect(cox - 22, GY - 40, 16, 12); rect(cox - 24, GY - 44, 20, 4);                      // counter + espresso machine
+      rect(cox + 8, GY - 38, 18, 10); cx.beginPath(); cx.arc(cox + 17, GY - 33, 3, 0, 7); cx.stroke();
+      if (doing('serve') || occ) steam(cox - 14, GY - 46, 1.2);
+      for (const f of [.48, .7, .9]) { const tx = X(f); line(tx - 13, GY - 20, tx + 13, GY - 20, 2); line(tx, GY - 20, tx, GY); line(tx - 8, GY, tx + 8, GY); chair(tx - 22, 1); if (f < .85) chair(tx + 22, -1); if (occ) steam(tx - 4, GY - 21, .6); }
+      for (const f of [.3, .6, .85]) { const hx = X(f); line(hx, rt, hx, rt + 16, 1); cx.beginPath(); cx.arc(hx, rt + 22, 6, 0, 3.14); cx.fillStyle = paper; cx.fill(); cx.stroke(); cx.lineWidth = 1; cx.beginPath(); cx.moveTo(hx - 4, rt + 26); cx.lineTo(hx - 8, rt + 36 + Math.sin(now / 700 + f * 9) * 1.5); cx.moveTo(hx + 4, rt + 26); cx.lineTo(hx + 8, rt + 35 + Math.sin(now / 800 + f * 7) * 1.5); cx.stroke(); cx.lineWidth = 1.7; }
+      clock(X(.97) - 12, rt + 18);
+      cx.beginPath(); cx.moveTo(x + 4, rt + 6); for (let i = 1; i <= 10; i++) cx.lineTo(x + 4 + (w - 8) * i / 10, rt + 6 + (i % 2 ? 6 : 0) + Math.sin(i) * 1.2); cx.lineWidth = 1; cx.stroke(); cx.lineWidth = 1.7;   // string lights
+      if (night > .3) { cx.save(); cx.fillStyle = ink; for (let i = 1; i < 10; i += 2) { cx.beginPath(); cx.arc(x + 4 + (w - 8) * i / 10, rt + 14, 2, 0, 7); cx.fill(); } cx.restore(); }
+    } else if (b.kind === 'shop') {
+      const cox = X(.17);
+      rect(cox - 26, GY - 26, 52, 26); rect(cox - 14, GY - 38, 16, 12); line(cox - 12, GY - 34, cox, GY - 34, 1); rect(cox + 6, GY - 32, 10, 6);                 // counter + till
+      for (let r = 0; r < 3; r++) { const sy = GY - 24 - r * 26; line(X(.36), sy, X(.98), sy, 2.4); for (let i = 0; i < 9; i++) { const ix = X(.38) + i * (w * .62 / 9), k = Math.floor(hash(i * 3 + r * 11 + b.x) * 4); cx.beginPath(); if (k === 0) cx.rect(ix, sy - 10, 8, 10); else if (k === 1) { cx.arc(ix + 4, sy - 5, 5, 0, 7); } else if (k === 2) { cx.rect(ix + 2, sy - 14, 5, 14); cx.rect(ix + 3, sy - 17, 3, 3); } else { cx.moveTo(ix, sy); cx.lineTo(ix + 4, sy - 12); cx.lineTo(ix + 8, sy); cx.closePath(); } cx.fillStyle = paper; cx.fill(); cx.stroke(); } }
+      line(X(.25), rt, X(.25), rt + 12, 1); cx.save(); cx.translate(X(.25), rt + 12); cx.rotate(Math.sin(now / 700) * .08); rect(-18, 0, 36, 14); cx.font = '700 8px ui-monospace,monospace'; cx.fillStyle = ink; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('SALE', 0, 7.5); cx.restore();
+      lamp(X(.6), 14); clock(X(.33), rt + 16);
+    } else if (b.kind === 'ninja') {
+      cx.beginPath(); cx.rect(X(.04), GY - 5, w * .5, 5); cx.fillStyle = paper; cx.fill(); cx.stroke(); cx.lineWidth = .9; for (let i = 1; i < 6; i++) line(X(.04) + i * w * .5 / 6, GY - 5, X(.04) + i * w * .5 / 6, GY, .9); cx.lineWidth = 1.7;   // tatami
+      const dx0 = X(.12); line(dx0, GY, dx0, GY - 42, 4); line(dx0 - 12, GY - 34, dx0 + 12, GY - 34, 3); line(dx0 - 10, GY - 26, dx0 + 10, GY - 26, 2); cx.beginPath(); cx.arc(dx0, GY - 46, 5, 0, 7); cx.fillStyle = paper; cx.fill(); cx.stroke();    // training dummy
+      rect(X(.36), rt + 22, 50, 5); for (let i = 0; i < 3; i++) line(X(.36) + 8 + i * 15, rt + 20, X(.36) + 14 + i * 15, rt + 2, 2.2);                  // sword rack
+      line(X(.58), rt, X(.58), rt + 14, 1); rect(X(.58) - 9, rt + 14, 18, 30); line(X(.58) - 4, rt + 24, X(.58) + 4, rt + 24, 1.2); line(X(.58) - 4, rt + 31, X(.58) + 4, rt + 31, 1.2);   // hanging scroll
+      lamp(X(.5), 18);
+      const dsx = X(.7); rect(dsx - 16, GY - 14, 32, 4); line(dsx - 12, GY - 10, dsx - 12, GY); line(dsx + 12, GY - 10, dsx + 12, GY); cx.beginPath(); cx.arc(dsx + 8, GY - 18, 2.6, 0, 7); cx.stroke(); cx.beginPath(); cx.moveTo(dsx + 8, GY - 21); cx.lineTo(dsx + 8 + Math.sin(now / 130) * 1.2, GY - 26); cx.stroke();   // low desk + candle
+      const fu = X(.84); rect(fu - 28, GY - 8, 56, 8); cx.beginPath(); cx.ellipse(fu + 20, GY - 11, 8, 3, 0, 0, 7); cx.fillStyle = paper; cx.fill(); cx.stroke();        // futon
+      line(X(.96), GY, X(.96), GY - 40, 2.4); for (let i = 0; i < 3; i++) { cx.beginPath(); cx.moveTo(X(.96), GY - 14 - i * 12); cx.lineTo(X(.96) + 8, GY - 20 - i * 12); cx.stroke(); }   // bamboo
+    }
+    // side walls + roof slab
+    cx.beginPath(); cx.moveTo(x, GY); cx.lineTo(x, rt); cx.moveTo(x + w, GY); cx.lineTo(x + w, rt); stroke(ink, 3);
+    if (b.kind === 'ninja') {                                                  // closed upper floor with a curved tiled roof
+      const uw = w * .62, ux = dc - uw / 2, ut = rt - 62;
+      cx.beginPath(); cx.rect(x - 8, rt - 6, w + 16, 6); cx.fillStyle = paper; cx.fill(); cx.stroke();
+      cx.beginPath(); cx.rect(ux, ut + 10, uw, rt - 6 - ut - 10); cx.fill(); cx.stroke();
       cx.beginPath(); cx.moveTo(ux - 12, ut + 12); cx.quadraticCurveTo(dc, ut - 22, ux + uw + 12, ut + 12); cx.lineTo(ux - 12, ut + 12); cx.fill(); cx.stroke();
       cx.lineWidth = .8; for (let i = 1; i < 6; i++) { const t = i / 6; cx.beginPath(); cx.moveTo(ux - 12 + (uw + 24) * t, ut + 12); cx.lineTo(ux - 12 + (uw + 24) * t, ut + 12 - Math.sin(t * Math.PI) * 17); cx.stroke(); } cx.lineWidth = 1.7;
-      win(dc - 9, ut + 22, 18, 18);
-      const px = ux + uw - 6; cx.beginPath(); cx.moveTo(px, ut + 6); cx.lineTo(px, ut - 24); stroke(ink, 2); cx.beginPath(); cx.moveTo(px, ut - 24); cx.lineTo(px + 16 + Math.sin(now / 200) * 2, ut - 19); cx.lineTo(px, ut - 13); cx.fillStyle = ink; cx.fill(); cx.fillStyle = paper;
-      win(x + 16, rh + 26, 20, 20); win(x + w - 36, rh + 26, 20, 20);
+      rect(dc - 9, ut + 24, 18, 18); const px = ux + uw - 6; line(px, ut + 6, px, ut - 24, 2); cx.beginPath(); cx.moveTo(px, ut - 24); cx.lineTo(px + 16 + Math.sin(now / 200) * 2, ut - 19); cx.lineTo(px, ut - 13); cx.fillStyle = ink; cx.fill(); cx.fillStyle = paper;
     } else {
-      cx.beginPath(); cx.rect(x, top, w, h); cx.fill(); cx.stroke();
-      cx.beginPath(); cx.rect(x - 7, top - 7, w + 14, 7); cx.fill(); cx.stroke();                         // flat zinc roof slab (Kage can stand on it)
+      cx.beginPath(); cx.rect(x - 7, top - 7, w + 14, 7); cx.fillStyle = paper; cx.fill(); cx.stroke();                         // flat zinc roof slab (Kage can stand on it)
       cx.lineWidth = .8; cx.beginPath(); for (let rx = x - 3; rx < x + w + 4; rx += 7) { cx.moveTo(rx, top - 6); cx.lineTo(rx, top - 1); } cx.stroke(); cx.lineWidth = 1.7;
+      if (b.kind === 'house') { const tx = x + w - 34; cx.beginPath(); cx.moveTo(tx - 9, top - 7); cx.lineTo(tx - 9, top - 13); cx.moveTo(tx + 9, top - 7); cx.lineTo(tx + 9, top - 13); cx.stroke(); cx.beginPath(); cx.rect(tx - 11, top - 33, 22, 20); cx.fillStyle = paper; cx.fill(); cx.stroke(); }
+      else if (b.kind === 'work') { const cxm = x + w - 30; cx.beginPath(); cx.rect(cxm - 6, top - 38, 12, 31); cx.fillStyle = paper; cx.fill(); cx.stroke(); for (let i = 0; i < 3; i++) { const t = ((now / 1400) + i / 3) % 1; cx.globalAlpha = (1 - t) * .7; cx.beginPath(); cx.arc(cxm + t * 14 + Math.sin(now / 400 + i) * 3, top - 42 - t * 34, 3 + t * 5, 0, 7); cx.stroke(); } cx.globalAlpha = 1; }
+      else { cx.beginPath(); for (let i = 0; i < 7; i++) { const a0 = x - 4 + i * (w + 8) / 7, a1 = x - 4 + (i + 1) * (w + 8) / 7; cx.moveTo(a0, top); cx.lineTo(a1, top); cx.lineTo(a1 - 1, top + 8); cx.lineTo(a0 + 1, top + 8); cx.lineTo(a0, top); } cx.stroke(); for (let i = 1; i < 7; i += 2) { const a0 = x - 4 + i * (w + 8) / 7, a1 = x - 4 + (i + 1) * (w + 8) / 7; cx.fillStyle = ink; cx.fillRect(a0, top, a1 - a0, 8); } }   // striped valance
     }
-    const dh = Math.min(46, h * .42);
-    cx.beginPath(); cx.rect(dc - 10, GY - dh, 20, dh); cx.stroke();                                              // door
-    if (b.kind === 'house') {
-      win(x + 14, top + 24); win(x + w - 30, top + 24);
-      const tx = x + w - 34; cx.fillStyle = paper;                                                          // rooftop water tank on legs
-      cx.beginPath(); cx.moveTo(tx - 9, top - 7); cx.lineTo(tx - 9, top - 13); cx.moveTo(tx + 9, top - 7); cx.lineTo(tx + 9, top - 13); cx.stroke();
-      cx.beginPath(); cx.rect(tx - 11, top - 33, 22, 20); cx.fill(); cx.stroke(); cx.beginPath(); cx.moveTo(tx - 11, top - 27); cx.lineTo(tx + 11, top - 27); cx.lineWidth = .8; cx.stroke(); cx.lineWidth = 1.7;
-    } else if (b.kind === 'work') {
-      cx.beginPath(); cx.rect(x + 18, GY - 56, 78, 56); cx.stroke(); cx.lineWidth = .9; cx.beginPath(); for (let ry = GY - 50; ry < GY; ry += 7) { cx.moveTo(x + 18, ry); cx.lineTo(x + 96, ry); } cx.stroke(); cx.lineWidth = 1.7;   // roll-up shutter
-      win(x + w - 56, top + 28, 26, 18);
-      const cxm = x + w - 30; cx.fillStyle = paper; cx.beginPath(); cx.rect(cxm - 6, top - 38, 12, 31); cx.fill(); cx.stroke();                 // chimney + smoke
-      for (let i = 0; i < 3; i++) { const t = ((now / 1400) + i / 3) % 1; cx.globalAlpha = (1 - t) * .7; cx.beginPath(); cx.arc(cxm + t * 14 + Math.sin(now / 400 + i) * 3, top - 42 - t * 34, 3 + t * 5, 0, 7); cx.stroke(); } cx.globalAlpha = 1;
-    } else if (b.kind === 'cafe' || b.kind === 'shop') {
-      const ay = top + 28; for (let i = 0; i < 7; i++) { const a0 = x - 4 + i * (w + 8) / 7, a1 = x - 4 + (i + 1) * (w + 8) / 7; cx.beginPath(); cx.moveTo(a0, ay); cx.lineTo(a1, ay); cx.lineTo(a1 - 1, ay + 14); cx.lineTo(a0 + 1, ay + 14); cx.closePath(); if (i % 2) { cx.fillStyle = ink; cx.fill(); cx.fillStyle = paper; } cx.stroke(); }
-      win(x + 14, ay + 22, 26, 24);
-      if (b.kind === 'cafe') { for (const tx of [b.r + 22, b.r + 64]) { cx.beginPath(); cx.moveTo(tx - 13, GY - 17); cx.lineTo(tx + 13, GY - 17); cx.moveTo(tx, GY - 17); cx.lineTo(tx, GY); cx.moveTo(tx - 8, GY); cx.lineTo(tx + 8, GY); stroke(ink, 2); } }
-      else { for (let i = 0; i < 3; i++) { const bx = b.r + 14 + i * 22; cx.beginPath(); cx.rect(bx, GY - 16, 18, 16); cx.fillStyle = paper; cx.fill(); cx.stroke(); cx.beginPath(); cx.moveTo(bx, GY - 8); cx.lineTo(bx + 18, GY - 8); cx.lineWidth = .8; cx.stroke(); cx.lineWidth = 1.7; } }
-    }
-    const nm = b.name.toUpperCase(); cx.font = '700 9px ui-monospace,monospace'; const sw = cx.measureText(nm + (cnt ? ' \u00b7 ' + cnt : '')).width + 14, sy = b.kind === 'ninja' ? GY - b.roof + 8 : top + 6;   // sign board
+    const nm = b.name.toUpperCase() + (cnt ? ' \u00b7 ' + cnt : ''); cx.font = '700 9px ui-monospace,monospace'; const sw = cx.measureText(nm).width + 14, sy = b.kind === 'ninja' ? rt - 86 : top - 24;   // sign on the roof
     cx.fillStyle = paper; cx.beginPath(); cx.rect(dc - sw / 2, sy, sw, 14); cx.fill(); cx.stroke();
-    cx.fillStyle = ink; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(nm + (cnt ? ' \u00b7 ' + cnt : ''), dc, sy + 7.5);
+    cx.fillStyle = ink; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(nm, dc, sy + 7.5);
     cx.restore();
   }
   function layerHills(par, baseY, amp, seed, dash) {
@@ -275,9 +435,9 @@
     cx.fillStyle = ink2; for (let k = Math.floor(cam / 30); k < Math.floor((cam + VW) / 30) + 1; k++) { cx.fillRect(k * 30 + hash(k) * 22, GY + 6 + hash(k + 7) * 3, 2, 1.2); cx.fillRect(k * 30 + hash(k + 3) * 22, GY + 18 + hash(k + 1) * 8, 3, 1.3); }
     for (let lx = 520; lx < WW; lx += 520) { if (lx < cam - 40 || lx > cam + VW + 40) continue; cx.beginPath(); cx.moveTo(lx, GY); cx.lineTo(lx, GY - 62); cx.lineTo(lx + 9, GY - 66); stroke(ink, 2); cx.beginPath(); cx.arc(lx + 11, GY - 64, 3.4, 0, 7); if (night > .35) { cx.fillStyle = ink; cx.fill(); cx.save(); cx.globalAlpha = .16 * night; cx.beginPath(); cx.arc(lx + 11, GY - 62, 26, 0, 7); cx.fill(); cx.restore(); } else cx.stroke(); }   // lamp posts
     BLD.forEach(b => { if (b.r + 80 > cam && b.l - 80 < cam + VW) drawB(b, now, night); });
-    const list = npcs.filter(n => vis(n) && n.x > cam - 60 && n.x < cam + VW + 60).sort((a, b) => a.lane - b.lane || a.x - b.x);      // people, back lane first; Kage always on top
-    for (const n of list) { figure(n, now); if (sel === n) ring(n, GY + n.lane, 14); }
-    if (K && vis(K) && !K.forced) { figure(K, now); if (sel === K) ring(K, GY + K.y, 15); }
+    const list = npcs.filter(n => !n.forced && n.x > cam - 60 && n.x < cam + VW + 60).sort((a, b) => ln(a) - ln(b) || a.x - b.x);      // people, back lane first; Kage always on top
+    for (const n of list) { figure(n, now); if (sel === n) ring(n, GY + ln(n), 14); }
+    if (K && !K.forced) { figure(K, now); if (sel === K) ring(K, GY + K.y, 15); }
     if (K && K.goal && K.ctl > 0) { cx.save(); cx.strokeStyle = ink; cx.lineWidth = 1.3; const gy = K.goal.roof ? GY - K.goal.roof.y : GY, pu = (now / 400) % 1; cx.globalAlpha = 1 - pu; cx.beginPath(); cx.ellipse(K.goal.x, gy, 5 + pu * 9, 2 + pu * 3, 0, 0, 7); cx.stroke(); cx.restore(); }   // where he's headed
     cx.translate(cam, 0); cx.translate(-cam * 1.2, 0); cx.strokeStyle = ink; cx.lineWidth = 1.3;                // foreground grass drifts faster than the street for depth
     for (let k = Math.floor(cam * 1.2 / 70) - 1; k < Math.floor((cam * 1.2 + VW) / 70) + 2; k++) { const gx = k * 70 + hash(k + 5) * 50, gy = Math.min(VH - 6, GY + 38 + hash(k + 11) * Math.max(0, VH - GY - 46)); cx.beginPath(); cx.moveTo(gx - 3, gy); cx.lineTo(gx - 4, gy - 7); cx.moveTo(gx, gy); cx.lineTo(gx, gy - 10); cx.moveTo(gx + 3, gy); cx.lineTo(gx + 5, gy - 6); cx.stroke(); }
@@ -289,8 +449,8 @@
     if (!mx) return; const w = mm.width / dpr, h = mm.height / dpr; mx.setTransform(dpr, 0, 0, dpr, 0, 0); mx.clearRect(0, 0, w, h);
     mx.strokeStyle = ink2; mx.lineWidth = 1; mx.beginPath(); mx.moveTo(0, h - 5); mx.lineTo(w, h - 5); mx.stroke();
     mx.fillStyle = ink2; for (const b of BLD) mx.fillRect(b.l / WW * w, h - 5 - (b.kind === 'park' ? 2 : 6), b.w / WW * w, b.kind === 'park' ? 2 : 6);
-    mx.fillStyle = ink; for (const n of npcs) if (vis(n)) mx.fillRect(n.x / WW * w - 1, h - 9, 2, 3);
-    if (K && vis(K)) { mx.beginPath(); mx.arc(K.x / WW * w, h - 11, 3, 0, 7); mx.fill(); }
+    mx.fillStyle = ink; for (const n of npcs) mx.fillRect(n.x / WW * w - 1, h - 9, 2, 3);
+    if (K && !K.forced) { mx.beginPath(); mx.arc(K.x / WW * w, h - 11, 3, 0, 7); mx.fill(); }
     mx.strokeStyle = ink; mx.lineWidth = 1.4; mx.strokeRect(cam / WW * w, 1, VW / WW * w, h - 3);
   }
 
@@ -319,7 +479,7 @@
   function colors() { const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim(); paper = (cs.getPropertyValue('--paper') || '#eee').trim(); ink2 = (cs.getPropertyValue('--ink2') || '#777').trim(); try { window.Stick.refreshLook(); } catch (e) {} }
   function hit(wx, wy) {
     let best = null, bd = 30; const all = npcs.concat(K ? [K] : []);
-    for (const n of all) { if (!vis(n) || n.forced) continue; const fy = GY + (n.ninja ? n.y : n.lane + n.y), d = Math.hypot(n.x - wx, fy - 30 - wy); if (d < bd) { bd = d; best = n; } }
+    for (const n of all) { if (n.forced) continue; const fy = GY + (n.ninja ? n.y : ln(n) + n.y), d = Math.hypot(n.x - wx, fy - 30 - wy); if (d < bd) { bd = d; best = n; } }
     return best;
   }
   function hello(n) {
@@ -336,10 +496,10 @@
     const wx = sx / Zs + cam, wy = sy / Zs, n = hit(wx, wy);
     if (n) { if (n !== sel) poke = null; sel = n; hud(); return; }
     if (sel) { sel = null; poke = null; hud(); }
-    if (!K || K.forced || K.s === 'inside') return;
+    if (!K || K.forced) return;
     const p = PLAT.find(q => wx >= q.l - 6 && wx <= q.r + 6 && wy < GY - q.y + 16 && wy > GY - q.y - 70);   // tapped a rooftop?
     K.goal = p ? { x: clamp(wx, p.l + 12, p.r - 12), roof: p } : { x: clamp(wx, 20, WW - 20) };
-    K.ctl = 20; K.s = 'idle'; K.act = 'stand'; K.actT = 0; K.pause = 0; free = 0; K.say = pick(['on it.', 'going.', 'hai.', 'ok.']); K.bt = 1; K.bo = 0; hud();
+    K.ctl = 20; K.s = 'idle'; K.ist = null; K.ia = ''; K.rx = null; K.act = 'stand'; K.actT = 0; K.pause = 0; free = 0; K.say = pick(['on it.', 'going.', 'hai.', 'ok.']); K.bt = 1; K.bo = 0; hud();
   }
   function ptr(e) {
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -356,9 +516,11 @@
     const away = !!(window.__stick && window.__stick.inHouse);                  // the launcher ninja slipping into his house icon sends Kage home too
     if (K) {
       if (away && !K.forced) { K.forced = true; K.s = 'inside'; K.loc = 'dojo'; K.dest = 'dojo'; K.goal = null; K.ctl = 0; K.air = false; K.on = null; K.y = 0; K.pause = 0; log('Kage came home through the launcher'); if (sel === K) sel = null; }
-      else if (!away && K.forced) { K.forced = false; K.t = rnd(1, 3); K.x = BY.dojo.x; }
+      else if (!away && K.forced) { K.forced = false; K.t = rnd(1, 3); K.x = BY.dojo.x; enterIn(K, BY.dojo); }
     }
     npcs.forEach(n => tick(n, dt)); if (K) tick(K, dt);
+    evTick(dt);
+    if (K && !K.forced && K.s !== 'inside' && (K.ctl > 0 || K.s === 'walk')) for (const n of npcs) { n.cd -= dt; if (n.s !== 'inside' && !n.rx && n.cd <= 0 && Math.abs(n.x - K.x) < 60) { n.cd = rnd(18, 30); n.rx = { a: 'wave', t: 1, face: sgn(K.x - n.x) }; say(n, pick(['Kage!', 'ninja!', 'ah ah!', 'oya!']), 1.4); } }
     if ((chatT -= dt) <= 0) { chatT = .3; chats(); }
     if ((hudT -= dt) <= 0) { hudT = .5; hud(); }
     if ((saveT -= dt) <= 0) { saveT = 5; save(); }
