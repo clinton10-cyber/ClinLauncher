@@ -811,7 +811,8 @@
         ropeStep(j, dt);
         const reeled = j.L <= minL + .5;
         if (reeled) {
-          if (j.plat) { const wb = skin === 'web'; S.vx = wb ? clamp(S.vx * 1.25, -460, 460) : clamp(S.vx, -330, 330); S.vy = wb ? Math.min(S.vy, 60) - 160 : Math.min(S.vy, 60); S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.rot = 0; }
+          if (j.plat) { const wb = skin === 'web'; if (swingEnd === 'flip') { S.vx = clamp((j.x - S.x) * 3, -260, 260); S.vy = Math.min(S.vy, 60) - 400; S.spin = S.f * 12; S.flip = true; puff(S.x, S.y - 30, 4, 80); }   // haul himself up and flip onto the ledge
+          else { S.vx = wb ? clamp(S.vx * 1.25, -460, 460) : clamp(S.vx, -330, 330); S.vy = wb ? Math.min(S.vy, 60) - 160 : Math.min(S.vy, 60); } S.st = 'air'; S.on = null; S.peak = S.y; S.t = 0; S.rot = 0; }
           else { j.hover += dt; if (j.hover > 1.4) { S.st = 'air'; S.peak = S.y; S.t = 0; S.goal = null; S.rot = 0; say('whoa', 700); } }
         }
         if (j.t > 8) { S.st = 'air'; S.peak = S.y; S.rot = 0; }
@@ -1278,18 +1279,22 @@
       const j = S.jt, k = Math.min(1, j.t / .16), ox = S.x + AR * Math.sin(S.rot), oy = (S.y - OFF) - AR * Math.cos(S.rot);
       let tx, ty, sx = ox, sy = oy;
       cx.save(); cx.lineCap = 'round'; cx.lineJoin = 'round';
-      const strokes = skin === 'web' ? [[3.4, '#111'], [1.5, '#f6f6f6']] : [[4.2, paper], [2, opp]];
+      const rs = ropeStyle === 'auto' ? (skin === 'web' ? 'web' : 'rope') : ropeStyle;
+      const strokes = rs === 'web' ? [[3.4, '#111'], [1.5, '#f6f6f6']]
+        : rs === 'chain' ? [[5.2, paper], [3.6, '#555', [4, 2.6]], [1.4, '#d7d7d7', [4, 2.6]]]
+        : rs === 'energy' ? [[7, 'rgba(125,249,255,.3)', null, 10], [2.6, '#7df9ff', null, 8], [1, '#ffffff']]
+        : [[4.2, paper], [2, opp]];
       if (j.rp && j.t >= .16) {
         const r = j.rp, N = r.length - 1; tx = r[0].x; ty = r[0].y; sx = r[1].x; sy = r[1].y;
-        for (const [w, c] of strokes) { cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath(); cx.moveTo(r[N].x, r[N].y); for (let i = N - 1; i > 0; i--) cx.quadraticCurveTo(r[i].x, r[i].y, (r[i].x + r[i - 1].x) / 2, (r[i].y + r[i - 1].y) / 2); cx.lineTo(r[0].x, r[0].y); cx.stroke(); }
+        for (const [w, c, dash, glow] of strokes) { cx.strokeStyle = c; cx.lineWidth = w; cx.setLineDash(dash || []); cx.shadowColor = c; cx.shadowBlur = glow || 0; cx.beginPath(); cx.moveTo(r[N].x, r[N].y); for (let i = N - 1; i > 0; i--) cx.quadraticCurveTo(r[i].x, r[i].y, (r[i].x + r[i - 1].x) / 2, (r[i].y + r[i - 1].y) / 2); cx.lineTo(r[0].x, r[0].y); cx.stroke(); }
       } else {
         const ax = j.ax != null ? j.ax : j.x, ay = j.ay != null ? j.ay : (j.plat ? Math.max(16, j.y - 55) : j.y);
         tx = ox + (ax - ox) * k; ty = oy + (ay - oy) * k; const sag = (1 - k * .8) * 10;
-        for (const [w, c] of strokes) { cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath(); cx.moveTo(ox, oy); cx.quadraticCurveTo((ox + tx) / 2, (oy + ty) / 2 + sag, tx, ty); cx.stroke(); }
+        for (const [w, c, dash, glow] of strokes) { cx.strokeStyle = c; cx.lineWidth = w; cx.setLineDash(dash || []); cx.shadowColor = c; cx.shadowBlur = glow || 0; cx.beginPath(); cx.moveTo(ox, oy); cx.quadraticCurveTo((ox + tx) / 2, (oy + ty) / 2 + sag, tx, ty); cx.stroke(); }
       }
-      cx.strokeStyle = opp; cx.lineWidth = 2.4; const a = Math.atan2(ty - sy, tx - sx);
+      cx.setLineDash([]); cx.shadowBlur = 0; cx.strokeStyle = rs === 'energy' ? '#7df9ff' : opp; cx.lineWidth = 2.4; const a = Math.atan2(ty - sy, tx - sx);
       cx.beginPath(); for (const d of [-.7, 0, .7]) { cx.moveTo(tx, ty); cx.lineTo(tx + Math.cos(a + 2.6 * (d || 0) + (d ? 0 : Math.PI)) * 7, ty + Math.sin(a + 2.6 * (d || 0) + (d ? 0 : Math.PI)) * 7); } cx.stroke();
-      if (skin === 'web') { cx.strokeStyle = '#111'; cx.lineWidth = 1; cx.beginPath(); for (let i = 0; i < 6; i++) { const a2 = i * 1.0472; cx.moveTo(tx, ty); cx.lineTo(tx + Math.cos(a2) * 10, ty + Math.sin(a2) * 10); } cx.stroke(); cx.beginPath(); cx.arc(tx, ty, 5, 0, 7); cx.stroke(); }
+      if (rs === 'web') { cx.strokeStyle = '#111'; cx.lineWidth = 1; cx.beginPath(); for (let i = 0; i < 6; i++) { const a2 = i * 1.0472; cx.moveTo(tx, ty); cx.lineTo(tx + Math.cos(a2) * 10, ty + Math.sin(a2) * 10); } cx.stroke(); cx.beginPath(); cx.arc(tx, ty, 5, 0, 7); cx.stroke(); }
       cx.restore();
     }
     const hd = drawFigure(S, false, now);
@@ -1346,8 +1351,9 @@
     } catch (e) { return '#eee'; }
   }
   let outfit = '';
+  let ropeStyle = 'auto', swingEnd = 'drop';   // Settings: rope look (auto|rope|web|chain|energy) and how the swing ends (drop|flip)
   let skin = '';   // '' | 'armor' | 'web' | 'thunder' | 'brute' — cosmetic hero skin chosen in Settings
-  function look() { try { const c = JSON.parse(localStorage.getItem('clin.cfg') || '{}'); outfit = window.Season ? Season.resolve(c.season || 'auto') : ''; skin = SK[c.skin] ? c.skin : ''; } catch (e) { outfit = ''; skin = ''; } const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim() || '#111'; paper = (cs.getPropertyValue('--paper') || '#eee').trim() || '#eee'; opp = ink; }   // same colour as the text: always readable on the paper (the old inverted colour vanished in black and white)
+  function look() { try { const c = JSON.parse(localStorage.getItem('clin.cfg') || '{}'); outfit = window.Season ? Season.resolve(c.season || 'auto') : ''; skin = SK[c.skin] ? c.skin : ''; ropeStyle = ['rope', 'web', 'chain', 'energy'].includes(c.rope) ? c.rope : 'auto'; swingEnd = c.swingEnd === 'flip' ? 'flip' : 'drop'; } catch (e) { outfit = ''; skin = ''; } const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim() || '#111'; paper = (cs.getPropertyValue('--paper') || '#eee').trim() || '#eee'; opp = ink; }   // same colour as the text: always readable on the paper (the old inverted colour vanished in black and white)
   function frame(now) {
     if (!running) return; requestAnimationFrame(frame);
     if (now - gate > 250) {            // cheap checks a few times a second
