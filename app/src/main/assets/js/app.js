@@ -241,6 +241,8 @@
     $('#csb-b').innerHTML = (b.charging ? '⚡' : '') + `<span class="bat"><i style="width:${lv}%"></i></span>${b.level >= 0 ? lv + '%' : ''}`;
   }
   const SBG = ['auto', 'white', 'black'];
+  const SKINS = [['none', 'Ninja (default)'], ['armor', 'Armored hero'], ['web', 'Web climber'], ['thunder', 'Thunder god'], ['brute', 'Green brute']];
+  const skinLabel = () => (SKINS.find(x => x[0] === (cfg.skin || 'none')) || SKINS[0])[1];
   const FXL = ['off', 'twinkle', 'rain', 'snow', 'fireflies', 'waves', 'comets', 'confetti', 'hearts', 'petals'];
   const KV = [[0, 'OFF'], [25, 'LOW'], [60, 'MEDIUM'], [85, 'HIGH'], [100, 'MAX']];
   const kvolLbl = () => (KV.find(x => x[0] === cfg.kvol) || KV[2])[1];
@@ -1016,6 +1018,7 @@
       <div class="set"><button class="it" data-act="sbg"><span class="lt">Status bar background<small>Auto follows the theme, or force a solid white or black bar</small></span><span class="val">${(SBG.includes(cfg.sbg) ? cfg.sbg : 'auto').toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it" data-act="sbh"><span class="lt">Status bar height<small>Slim, normal, tall or taller</small></span><span class="val">${sbhOf()[1].toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it ${cfg.stick !== false ? 'on' : ''}" data-set="stick"><span class="lt">Stickman<small>A rugged little guy lives on your home and lock screens. Tap anywhere and he goes there</small></span><span class="sw"></span></button></div>
+      <div class="set"><button class="it" data-act="skin"><span class="lt">Stickman skin<small>Ninja, armored hero, web climber, thunder god or green brute · tap to switch</small></span><span class="val">${skinLabel().toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it" data-act="fx"><span class="lt">Background animation<small>Twinkle, ink rain, snowfall, fireflies, waves or comets behind the home screen</small></span><span class="val">${((window.Bg && Bg.fxNames[FXL.includes(cfg.fx) ? cfg.fx : 'off']) || 'Off').toUpperCase()} ›</span></button></div>
       <div class="set"><button class="it ${cfg.season && cfg.season !== 'off' ? 'on' : ''}" data-set="seasonOn"><span class="lt">Season effects<small>Christmas, New Year, Valentine’s, Easter, Independence, Halloween · colours, lights and falling effects · saved across reboot</small></span><span class="sw"></span></button>
         <button class="it" data-act="season" ${!cfg.season || cfg.season === 'off' ? 'disabled style="opacity:.45"' : ''}><span class="lt">Season style<small>Auto follows the calendar date, or force one season</small></span><span class="val">${seasonLabel()} ›</span></button>
@@ -1572,6 +1575,7 @@
         cfg.seasonLast = cfg.season;
         save(); applySeason(); renderProfile(); toast(seasonLabel()); break;
       }
+      case 'skin': { const i = SKINS.findIndex(x => x[0] === (cfg.skin || 'none')); cfg.skin = SKINS[(i + 1) % SKINS.length][0]; save(); try { Stick.setSkin(cfg.skin); } catch (e) {} renderProfile(); toast(skinLabel()); break; }
       case 'fx': { const i = FXL.indexOf(cfg.fx); cfg.fx = FXL[(i + 1) % FXL.length]; cfg.fxChosen = true; save(); applyFx(); renderProfile(); break; }
       case 'sbh': { const i = SBH.findIndex(x => x[0] === sbhOf()[0]); cfg.sbh = SBH[(i + 1) % SBH.length][0]; save(); applySbh(); renderProfile(); break; }
       case 'sbg': cfg.sbg = SBG[(SBG.indexOf(cfg.sbg) + 1) % SBG.length]; save(); applySbg(); renderProfile(); break;

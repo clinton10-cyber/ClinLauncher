@@ -762,7 +762,7 @@
   }
   function seg(a, b) { cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); }
   // fill colour = opposite of the text; outline = the text colour, so he reads on any theme. Rivals are the reverse (solid, text-coloured).
-  function stroke2(body, edge, w) { cx.save(); cx.strokeStyle = body; cx.lineWidth = w + .8; cx.stroke(); cx.restore(); }
+  function stroke2(body, edge, w) { cx.save(); cx.strokeStyle = body; cx.lineWidth = w * wMul + .8; cx.stroke(); cx.restore(); }
   function dressUp(hd, f, now) {      // what he wears for the season
     const x = hd[0], y = hd[1], sw = Math.sin(now / 160);
     cx.save(); cx.lineJoin = 'round'; cx.lineCap = 'round';
@@ -792,8 +792,47 @@
     }
     cx.restore();
   }
+  /* ---- hero skins (original designs, cosmetic only) ---- */
+  const SK = { armor: '#c4161c', web: '#d11a2a', thunder: '#8d99ab', brute: '#3e9b3a' };
+  let wMul = 1, bladeSkin = '';
+  function skinHead(hd, f, now, sk) {
+    const x = hd[0], y = hd[1], sw = Math.sin(now / 160);
+    cx.save(); cx.lineCap = 'round'; cx.lineJoin = 'round';
+    if (sk === 'armor') {                         // gold faceplate with glowing eye slits
+      cx.fillStyle = '#f2b134'; cx.beginPath(); cx.ellipse(x + 1.6 * f, y + .8, 4.9, 5.8, 0, 0, 7); cx.fill();
+      cx.shadowColor = '#7df9ff'; cx.shadowBlur = 5; cx.strokeStyle = '#e8fbff'; cx.lineWidth = 1.8;
+      cx.beginPath(); cx.moveTo(x + .4 * f, y - .6); cx.lineTo(x + 5.4 * f, y - .6); cx.stroke();
+    } else if (sk === 'web') {                    // mask with web lines and white lenses
+      cx.strokeStyle = 'rgba(20,5,8,.6)'; cx.lineWidth = .8; cx.beginPath();
+      for (const a of [-1.2, -.4, .4, 1.2, 2]) { cx.moveTo(x + 2 * f, y); cx.lineTo(x + 2 * f + Math.cos(a) * 7.4 * f, y + Math.sin(a) * 7.4); }
+      cx.stroke(); cx.beginPath(); cx.arc(x + 2 * f, y, 3.6, 0, 7); cx.stroke();
+      cx.fillStyle = '#fff'; cx.strokeStyle = '#111'; cx.lineWidth = .9;
+      for (const dy of [-1.4, 2]) { cx.beginPath(); cx.ellipse(x + 3.8 * f, y + dy, 2.7, 1.4, f * .35, 0, 7); cx.fill(); cx.stroke(); }
+    } else if (sk === 'thunder') {                // winged steel helmet
+      cx.fillStyle = '#d5dbe5'; cx.beginPath(); cx.arc(x, y, 7.6, Math.PI, 0); cx.closePath(); cx.fill();
+      cx.fillStyle = '#f2f0ea'; cx.strokeStyle = '#555'; cx.lineWidth = .9;
+      for (const k of [-1, 1]) { cx.beginPath(); cx.moveTo(x + k * 6.8, y - 3); cx.lineTo(x + k * 15, y - 10 + sw * k); cx.lineTo(x + k * 11, y - 3.5); cx.lineTo(x + k * 8, y - 7); cx.closePath(); cx.fill(); cx.stroke(); }
+      cx.fillStyle = '#111'; cx.beginPath(); cx.arc(x + 3.2 * f, y + 1.2, 1.2, 0, 7); cx.fill();
+      cx.strokeStyle = '#111'; cx.lineWidth = 1.6; cx.beginPath(); cx.moveTo(x + 1 * f, y - .6); cx.lineTo(x + 5.6 * f, y - .2); cx.stroke();
+    } else if (sk === 'brute') {                  // angry brow, big white eye
+      cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x + 3.4 * f, y + .6, 2, 0, 7); cx.fill();
+      cx.fillStyle = '#111'; cx.beginPath(); cx.arc(x + 4 * f, y + .8, 1, 0, 7); cx.fill();
+      cx.strokeStyle = '#143d12'; cx.lineWidth = 2.2; cx.beginPath(); cx.moveTo(x + .2 * f, y - 3.6); cx.lineTo(x + 6.2 * f, y - 1.2); cx.stroke();
+      cx.lineWidth = 1.4; cx.beginPath(); cx.moveTo(x + 1.5 * f, y + 4.4); cx.lineTo(x + 5.2 * f, y + 4.2); cx.stroke();
+    }
+    cx.restore();
+  }
   // a katana: long tapered blade with a light edge line so it reads on any background, plus a crossguard
   function blade(h, ang, f, len, body, det) {
+    if (bladeSkin === 'thunder') {                 // war hammer: wooden shaft, steel head
+      const d = dir(ang, f), tip = [h[0] + d[0] * len * .85, h[1] + d[1] * len * .85], nx = -d[1], ny = d[0];
+      cx.save(); cx.lineCap = 'round'; cx.lineJoin = 'round';
+      cx.strokeStyle = '#6b4a2b'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(h[0], h[1]); cx.lineTo(tip[0], tip[1]); cx.stroke();
+      cx.fillStyle = '#b9c2cf'; cx.strokeStyle = '#333'; cx.lineWidth = 1.3; cx.beginPath();
+      cx.moveTo(tip[0] + nx * 6 - d[0] * 5, tip[1] + ny * 6 - d[1] * 5); cx.lineTo(tip[0] + nx * 6 + d[0] * 5, tip[1] + ny * 6 + d[1] * 5);
+      cx.lineTo(tip[0] - nx * 6 + d[0] * 5, tip[1] - ny * 6 + d[1] * 5); cx.lineTo(tip[0] - nx * 6 - d[0] * 5, tip[1] - ny * 6 - d[1] * 5); cx.closePath(); cx.fill(); cx.stroke();
+      cx.restore(); return;
+    }
     const d = dir(ang, f), tip = [h[0] + d[0] * len, h[1] + d[1] * len], nx = -d[1], ny = d[0];
     cx.save(); cx.lineCap = 'round';
     cx.strokeStyle = body; cx.lineWidth = 3.4; cx.beginPath(); cx.moveTo(h[0], h[1]); cx.lineTo(tip[0], tip[1]); cx.stroke();
@@ -802,7 +841,8 @@
     cx.restore();
   }
   function drawFigure(o, foe, now) {
-    const f = o.f, P = poseFor(o), body = opp, edge = opp, det = paper;
+    const sk = (!foe && skin && SK[skin]) ? skin : ''; wMul = sk === 'brute' ? 1.45 : 1; bladeSkin = sk;
+    const f = o.f, P = poseFor(o), body = sk ? SK[sk] : opp, edge = body, det = paper;
     const lie = o.anim === 'lie';
     let sx = 0, sy = 0;
     // vibration: tired tremble, hit shock, battle-ready jitter, breathing while he's out cold
@@ -821,7 +861,11 @@
     cx.lineCap = 'round'; cx.lineJoin = 'round';
     // katana strapped on his back
     const armed = !lie && o.st !== 'faint' && E.some(e => e.st !== 'dead');     // blade drawn whenever there's a fight on
-    if (!foe && !o.swing && !armed && !lie) {   // otherwise: a long, clearly visible katana across his back
+    if (sk === 'thunder' && !lie) {              // red cape streaming behind him
+      const fl = Math.sin(now / 90) * (2 + Math.min(8, Math.abs(o.vx) / 40 + (o.st === 'air' ? 3 : 0))), c0 = add(sh, [-f * 1, 1]), c1 = add(hip, [-f * (18 + fl), 17 + fl * .4]), c2 = add(hip, [-f * 3, 12]);
+      cx.save(); cx.fillStyle = '#c8232c'; cx.strokeStyle = '#7a1218'; cx.lineWidth = 1.2; cx.beginPath(); cx.moveTo(c0[0], c0[1]); cx.quadraticCurveTo(c0[0] - f * (14 + fl), c0[1] + 4, c1[0], c1[1]); cx.lineTo(c2[0], c2[1]); cx.closePath(); cx.fill(); cx.stroke(); cx.restore();
+    }
+    if (!foe && !o.swing && !armed && !lie && sk !== 'thunder') {   // otherwise: a long, clearly visible katana across his back
       const b0 = add(hip, up(4, P.lean)), b1 = add(b0, [-f * 17, -34]), hl = add(b0, [-f * 13.5, -27]);
       cx.beginPath(); seg(b0, b1); stroke2(body, edge, 3);
       cx.beginPath(); seg(hl, b1); stroke2(body, edge, 5.2);                                      // wrapped hilt
@@ -830,8 +874,10 @@
     cx.beginPath(); const ab = arm(1), lb = leg(1); seg(sh, ab[0]); seg(ab[0], ab[1]); seg(hip, lb[0]); seg(lb[0], lb[1]); seg(lb[1], [lb[1][0] + 4.5 * f, lb[1][1]]); stroke2(body, edge, 3.8);
     cx.beginPath(); seg(hip, nk); stroke2(body, edge, 4.4);
     cx.beginPath(); const lf = leg(0), af = arm(0); seg(hip, lf[0]); seg(lf[0], lf[1]); seg(lf[1], [lf[1][0] + 4.5 * f, lf[1][1]]); seg(sh, af[0]); seg(af[0], af[1]); stroke2(body, edge, 3.8);
+    if (sk === 'brute') { cx.fillStyle = '#6b3fa0'; cx.beginPath(); cx.moveTo(hip[0] - 5.5, hip[1] - 3); cx.lineTo(hip[0] + 5.5, hip[1] - 3); cx.lineTo(hip[0] + 7.5, hip[1] + 8); cx.lineTo(hip[0] - 7.5, hip[1] + 8); cx.closePath(); cx.fill(); }
+    if (sk === 'armor') { const c = add(hip, up(12.5, P.lean)); cx.save(); cx.shadowColor = '#7df9ff'; cx.shadowBlur = 7; cx.fillStyle = '#8ff3ff'; cx.strokeStyle = '#f2b134'; cx.lineWidth = 1.6; cx.beginPath(); cx.arc(c[0], c[1], 2.7, 0, 7); cx.fill(); cx.stroke(); cx.restore(); }
     // fists
-    cx.fillStyle = body; cx.strokeStyle = edge; cx.lineWidth = 1.6;
+    cx.fillStyle = sk === 'armor' ? '#f2b134' : body; cx.strokeStyle = edge; cx.lineWidth = 1.6;
     for (const h of [af[1], ab[1]]) { cx.beginPath(); cx.arc(h[0], h[1], 2.7, 0, 7); cx.fill(); cx.stroke(); }
     // blade + slash arc while swinging
     if (o.swing && !o.swing.star) {
@@ -852,11 +898,12 @@
       cx.restore();
     }
     // head
-    cx.lineWidth = 3.2; cx.fillStyle = body; cx.strokeStyle = edge; cx.beginPath(); cx.arc(hd[0], hd[1], 7.6, 0, 7); cx.fill(); cx.stroke();
+    cx.lineWidth = 3.2; cx.fillStyle = body; cx.strokeStyle = edge; cx.beginPath(); cx.arc(hd[0], hd[1], sk === 'brute' ? 8.6 : 7.6, 0, 7); cx.fill(); cx.stroke();
     if (foe) {   // masked rival: solid head, a slit of light for the eyes, no headband
       cx.strokeStyle = paper; cx.lineWidth = 2.2; cx.beginPath(); cx.moveTo(hd[0] + 1 * f, hd[1] - 1.5); cx.lineTo(hd[0] + 6.2 * f, hd[1] - .5); cx.stroke();
       cx.fillStyle = paper; cx.beginPath(); cx.arc(hd[0] + 3.6 * f, hd[1] - 1, 1, 0, 7); cx.fill();
     } else {
+      if (sk) skinHead(hd, f, now, sk); else {
       // headband (light across the dark head) + flapping tails
       cx.fillStyle = det; cx.strokeStyle = det;
       cx.lineWidth = 3; cx.beginPath(); cx.moveTo(hd[0] - 7.4 * f, hd[1] - 2.5); cx.lineTo(hd[0] + 7.4 * f, hd[1] - 2.5); cx.stroke();
@@ -867,7 +914,8 @@
       cx.fillStyle = det; cx.strokeStyle = det; cx.beginPath(); cx.arc(hd[0] + 3.2 * f, hd[1] + .8, 1.15, 0, 7); cx.fill();
       cx.lineWidth = 1.8; cx.beginPath(); cx.moveTo(hd[0] + 1.2 * f, hd[1] - .9); cx.lineTo(hd[0] + 5.6 * f, hd[1] + .1); cx.stroke();
       cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(hd[0] - 3.5 * f, hd[1] + 2); cx.lineTo(hd[0] - 1 * f, hd[1] + 5.2); cx.stroke();
-      if (outfit) dressUp(hd, f, now);
+      }
+      if (outfit && !sk) dressUp(hd, f, now);
       if (o.anim === 'sleep' || lie) { cx.fillStyle = body; cx.beginPath(); cx.arc(hd[0] + 3.2 * f, hd[1] + .8, 1.8, 0, 7); cx.fill(); cx.strokeStyle = det; cx.beginPath(); cx.moveTo(hd[0] + 1.5 * f, hd[1] + .8); cx.lineTo(hd[0] + 5 * f, hd[1] + .8); cx.stroke(); }
     }
     cx.restore();
@@ -991,7 +1039,8 @@
     } catch (e) { return '#eee'; }
   }
   let outfit = '';
-  function look() { try { const c = JSON.parse(localStorage.getItem('clin.cfg') || '{}'); outfit = window.Season ? Season.resolve(c.season || 'auto') : ''; } catch (e) { outfit = ''; } const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim() || '#111'; paper = (cs.getPropertyValue('--paper') || '#eee').trim() || '#eee'; opp = ink; }   // same colour as the text: always readable on the paper (the old inverted colour vanished in black and white)
+  let skin = '';   // '' | 'armor' | 'web' | 'thunder' | 'brute' — cosmetic hero skin chosen in Settings
+  function look() { try { const c = JSON.parse(localStorage.getItem('clin.cfg') || '{}'); outfit = window.Season ? Season.resolve(c.season || 'auto') : ''; skin = SK[c.skin] ? c.skin : ''; } catch (e) { outfit = ''; skin = ''; } const cs = getComputedStyle(document.documentElement); ink = (cs.getPropertyValue('--ink') || '#111').trim() || '#111'; paper = (cs.getPropertyValue('--paper') || '#eee').trim() || '#eee'; opp = ink; }   // same colour as the text: always readable on the paper (the old inverted colour vanished in black and white)
   function frame(now) {
     if (!running) return; requestAnimationFrame(frame);
     if (now - gate > 250) {            // cheap checks a few times a second
@@ -1031,6 +1080,7 @@
   window.Stick = { plats: () => plats,
     init(en) { enabled = en || enabled; size(); look(); if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } },
     enable() { gate = 0; },
+    setSkin(k) { skin = SK[k] ? k : ''; },
     setProp(p) { prop = (p === 'gun' || p === 'knife') ? p : null; },
     setBuzz(on) { buzzOn = !!on; },
     foe() { spawnFoe(); },
