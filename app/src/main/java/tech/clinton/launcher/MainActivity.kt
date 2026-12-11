@@ -391,6 +391,15 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        try {
+            val ed = getSharedPreferences("clin", MODE_PRIVATE).edit()
+            for (i in permissions.indices) {
+                val p = permissions[i]
+                if (grantResults.getOrNull(i) == android.content.pm.PackageManager.PERMISSION_GRANTED) ed.remove("blocked_$p")
+                else if (!shouldShowRequestPermissionRationale(p)) ed.putBoolean("blocked_$p", true)
+            }
+            ed.apply()
+        } catch (_: Throwable) {}
         js("window.__resume&&window.__resume()")
     }
 

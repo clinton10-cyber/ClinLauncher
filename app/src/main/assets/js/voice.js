@@ -10,9 +10,9 @@
   const toast = m => { try { window.toast(m); } catch (e) {} };
 
   const MSG = {
-    nolang: 'Offline speech pack missing. Download your language under Voice input, then try again.',
-    offline: 'No offline speech pack installed. Download one in Voice input settings.',
-    perm: 'Microphone permission is off.',
+    nolang: 'This phone has no speech pack for your language. Install Google voice typing and download your language, then try again.',
+    offline: 'Speech needs the internet or an offline pack. Connect, then try again.',
+    perm: 'Microphone permission is off. Allow it for ClinLauncher in app permissions.',
     nospeech: 'Didn’t catch that. Try again.',
     busy: 'Speech engine is busy. Try again.',
     unavailable: 'Speech recognition is not available on this phone.',
@@ -58,7 +58,7 @@
       else if (!cb && t !== 'end') return;
       else if (t === 'partial') cb.partial && cb.partial(x);
       else if (t === 'final') cb.final && cb.final(x);
-      else if (t === 'error') { if (x === 'nolang' || x === 'offline') { try { N.voiceSettings(); } catch (e) {} } done(x); }
+      else if (t === 'error') done(x);
       else if (t === 'end') done();
     },
     msg: c => MSG[c] || MSG.fail,

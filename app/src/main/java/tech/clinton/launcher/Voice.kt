@@ -22,6 +22,7 @@ class Voice(private val a: MainActivity) {
     private var lang = ""
     private var gotAny = false
     private var onDevice = false
+    private var stage = 0        // 0 = on-device offline, 1 = system recogniser preferring offline, 2 = system recogniser, online allowed
 
     private fun onDeviceOk(): Boolean =
         Build.VERSION.SDK_INT >= 33 && try { SpeechRecognizer.isOnDeviceRecognitionAvailable(a) } catch (_: Throwable) { false }
@@ -40,12 +41,11 @@ class Voice(private val a: MainActivity) {
             try {
                 teardown()
                 active = true; continuous = cont; lang = language; gotAny = false
-                onDevice = onDeviceOk()
-                val r = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(a) else SpeechRecognizer.createSpeechRecognizer(a)
-                r.setRecognitionListener(listener)
-                sr = r
+                if (a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { active = false; emit("error", "perm"); return@runOnUiThread }
+                stage = if (onDeviceOk()) 0 else 1
+                create()
                 listen()
-                emit("start", if (onDevice) "offline" else "system")
+                emit("start", if (stage == 0) "offline" else "system")
             } catch (t: Throwable) {
                 active = false
                 emit("error", "unavailable")
@@ -53,11 +53,31 @@ class Voice(private val a: MainActivity) {
         }
     }
 
+    private fun create() {
+        teardown()
+        onDevice = stage == 0
+        val r = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(a) else SpeechRecognizer.createSpeechRecognizer(a)
+        r.setRecognitionListener(listener)
+        sr = r
+    }
+
+    /** The offline pack is missing or the engine failed: quietly try the next recogniser instead of throwing the user into Settings. */
+    private fun fallback(): Boolean {
+        if (stage >= 2 || !active) return false
+        stage++
+        return try {
+            create()
+            a.web.postDelayed({ if (active) { try { listen() } catch (_: Throwable) { emit("error", "fail"); finish() } } }, 150)
+            emit("start", "system")
+            true
+        } catch (_: Throwable) { false }
+    }
+
     private fun listen() {
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, stage < 2)
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, a.packageName)
         if (lang.isNotEmpty()) i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
@@ -125,10 +145,10 @@ class Voice(private val a: MainActivity) {
                     if (continuous && active) again() else { emit("error", "nospeech"); finish() }
                 }
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> { if (continuous && active) again() else { emit("error", "busy"); finish() } }
-                12, 13 -> { emit("error", "nolang"); finish() }          // language not supported / unavailable offline
+                12, 13 -> { if (!fallback()) { emit("error", "nolang"); finish() } }   // language not supported / unavailable offline
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { emit("error", "perm"); finish() }
-                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> { emit("error", "offline"); finish() }
-                else -> { emit("error", "fail"); finish() }
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> { if (!fallback()) { emit("error", "offline"); finish() } }
+                else -> { if (!fallback()) { emit("error", "fail"); finish() } }
             }
         }
     }

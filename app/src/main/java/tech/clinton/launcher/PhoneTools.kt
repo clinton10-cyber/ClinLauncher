@@ -44,11 +44,9 @@ class PhoneTools(private val a: Activity) {
         a.runOnUiThread {
             val p = perm(n)
             if (a.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) return@runOnUiThread
-            val asked = prefs.getBoolean("asked_$p", false)
-            if (asked && !a.shouldShowRequestPermissionRationale(p)) {
+            if (prefs.getBoolean("blocked_$p", false)) {      // only after Android itself refused to show the dialog again
                 go(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.packageName}")))
             } else {
-                prefs.edit().putBoolean("asked_$p", true).apply()
                 a.requestPermissions(arrayOf(p), 9)
             }
         }
