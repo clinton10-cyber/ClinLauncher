@@ -372,6 +372,10 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent?.getBooleanExtra("clin_assist", false) == true && AssistHook.consume()) {
+            js("window.__assist&&window.__assist()")
+            return
+        }
         if (intent?.hasCategory(Intent.CATEGORY_HOME) == true) {
             if (GlanceHook.consume()) js("window.__screenOff&&window.__screenOff()")
             else if (RecentsHook.consume()) js("window.__openRecents&&window.__openRecents()")
