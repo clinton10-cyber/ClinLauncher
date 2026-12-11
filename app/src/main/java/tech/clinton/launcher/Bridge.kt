@@ -59,6 +59,20 @@ class Bridge(private val a: MainActivity) {
         JSONObject().put("enabled", enabled).put("active", cur == id).toString()
     } catch (_: Exception) { "{}" }
 
+    // ---- Digital assistant (voice note on power-button hold / corner swipe) ----
+    @JavascriptInterface fun consumeAssist(): Boolean = AssistHook.consume()
+
+    @JavascriptInterface fun assistIsDefault(): Boolean = try {
+        (Settings.Secure.getString(a.contentResolver, "assistant") ?: "").startsWith(a.packageName + "/")
+    } catch (_: Throwable) { false }
+
+    @JavascriptInterface fun openAssistSettings() {
+        ui {
+            try { start(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+            catch (_: Throwable) { try { start(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } catch (_: Throwable) {} }
+        }
+    }
+
     @JavascriptInterface fun imeEnable() { ui { start(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
 
     @JavascriptInterface fun imePick() {

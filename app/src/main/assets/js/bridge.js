@@ -17,6 +17,7 @@
       getBattery: () => J(B.getBattery(), { level: -1, charging: false }),
       getVersion: () => B.getVersion(),
       haptic: () => B.haptic(),
+      consumeAssist: () => { try { return !!B.consumeAssist(); } catch (e) { return false; } }, assistIsDefault: () => { try { return !!B.assistIsDefault(); } catch (e) { return false; } }, openAssistSettings: () => { try { B.openAssistSettings(); } catch (e) {} },
       voiceInfo: () => J(B.voiceInfo(), { ok: false, offline: false }), voiceStart: (l, c) => B.voiceStart(String(l || ''), !!c), voiceStop: () => B.voiceStop(), voiceSettings: () => B.voiceSettings(),
       saveVideo: (b, n, m) => { try { return !!B.saveVideo(String(b), String(n), String(m)); } catch (e) { return false; } },
       saveImage: (b, n) => { try { return !!B.saveImage(String(b), String(n)); } catch (e) { return false; } },

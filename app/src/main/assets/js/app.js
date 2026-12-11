@@ -235,6 +235,14 @@
       voiceNote: () => { closeAll(); open('anotes'); setTimeout(() => NApps.voiceNote(), 60); },
       ask: q => { if (!stack.includes('spot')) open('spot'); setTimeout(() => { $('#s-q').value = q; renderSpot(); submitSpot(); }, 120); }
     };
+    /* Android's assistant gesture (power-button hold / corner swipe) lands here: open a new voice note. */
+    window.__assist = () => {
+      try {
+        if (body.classList.contains('cover')) { hideGlance(); if (body.classList.contains('cover')) return; } // locked: unlock prompt shown instead
+        V.api.voiceNote();
+      } catch (e) { console.error(e); }
+    };
+    try { if (N.consumeAssist && N.consumeAssist()) setTimeout(window.__assist, 900); } catch (e) {}
     const mic = $('#s-mic'); if (!mic) return; const inp = $('#s-q');
     const stop = () => mic.classList.remove('on');
     mic.addEventListener('click', () => {
@@ -1080,6 +1088,7 @@
         return `<div class="hd"><h3 style="font-size:.74rem">Voice</h3></div><div class="set"><button class="it ${cfg.voice ? 'on' : ''}" data-set="voice"><span class="lt">AI speaks answers<small>Reads Clin-AI and Bumble replies aloud, fully on-device</small></span><span class="sw"></span></button>
         <button class="it" data-act="voiceeng"><span class="lt">Voice engine<small>${ti.vox ? 'VoxSherpa found: Kokoro / Piper offline voices' : 'VoxSherpa not installed: using the system voice'}</small></span><span class="val">${eng.toUpperCase()} ›</span></button>
         <button class="it" data-act="ttsset"><span class="lt">Voice settings<small>${ti.vox ? 'Pick the voice and language inside VoxSherpa or Android' : 'Choose the system voice, or set VoxSherpa as the default engine'}</small></span><span class="val">OPEN ›</span></button>
+        <button class="it" data-act="assistset"><span class="lt">Assistant gesture → voice note<small>Pick “ClinLauncher” as your digital assistant. Then holding the power button (or the corner swipe) opens a new voice note</small></span><span class="val">${(() => { try { return N.assistIsDefault && N.assistIsDefault() ? 'ON' : 'SET ›'; } catch (e) { return 'SET ›'; } })()}</span></button>
         ${ti.vox ? '' : '<button class="it" data-act="voxget"><span class="lt">Get VoxSherpa TTS<small>Free, open source, offline. Install it, then set it as your default TTS engine</small></span><span class="val">GITHUB ›</span></button>'}</div>`; })() : ''}
       ${real ? `<div class="set">${N.hasA11y() ? `<button class="it ${cfg.grec ? 'on' : ''}" data-set="grec"><span class="lt">Gesture for recent apps<small>Swipe up &amp; hold (or the recents button) opens Clin’s Recents instead of Android’s</small></span><span class="sw"></span></button>
         <button class="it ${cfg.shade ? 'on' : ''}" data-set="shade"><span class="lt">Close notification shade<small>When the system notification panel opens, dismiss it and return to Clin (needs Accessibility)</small></span><span class="sw"></span></button>` : `<button class="it" data-act="a11y"><span class="lt">Gesture for recent apps &amp; shade block<small>Needs Accessibility: notices system Recents and the notification shade, reads no screen content</small></span><span class="val">GRANT ›</span></button>`}</div>` : ''}
@@ -1616,6 +1625,7 @@
       case 'cal-perm': N.requestPerm('calendar'); break;
       case 'voiceeng': cfg.voiceEng = VENG[(VENG.indexOf(cfg.voiceEng) + 1) % VENG.length]; save(); applyVoice(); renderProfile(); if (cfg.voice) speakOut('This is my voice.'); break;
       case 'ttsset': try { N.openTtsSettings(); } catch (e) {} break;
+      case 'assistset': try { N.openAssistSettings(); } catch (e) {} break;
       case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;
       case 'kvol': { const i = KV.findIndex(x => x[0] === cfg.kvol); cfg.kvol = KV[(i + 1) % KV.length][0]; save(); kvolApply(); try { N.keyClick(0); } catch (e) {} renderProfile(); break; }
       case 'ime': { if (IME.enabled) N.imePick(); else N.imeEnable(); break; }

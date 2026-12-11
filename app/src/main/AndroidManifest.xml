@@ -74,6 +74,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Makes Clin appear under Settings > Default apps > Digital assistant app.
+             The system launches this on the assistant gesture (hold power / corner swipe)
+             and it jumps straight into a voice note. -->
+        <activity
+            android:name=".AssistActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".RecentsGestureService"
             android:exported="true"
