@@ -122,6 +122,17 @@ class MainActivity : Activity() {
             }
         }
 
+        // Lets the launcher's own Camera use the live camera feed (only when the Android CAMERA permission is granted)
+        web.webChromeClient = object : android.webkit.WebChromeClient() {
+            override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                runOnUiThread {
+                    val cam = checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    val ok = request.resources.filter { it == android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE && cam }.toTypedArray()
+                    if (ok.isNotEmpty() && request.origin.host == origin) request.grant(ok) else request.deny()
+                }
+            }
+        }
+
         // Root frame: the launcher UI, with Clinton Browser's page WebViews laid over it on demand.
         val root = FrameLayout(this)
         root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

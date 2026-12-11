@@ -33,6 +33,7 @@ class PhoneTools(private val a: Activity) {
         "contacts" -> Manifest.permission.READ_CONTACTS
         "call" -> Manifest.permission.CALL_PHONE
         "calllog" -> Manifest.permission.READ_CALL_LOG
+        "camera" -> Manifest.permission.CAMERA
         else -> Manifest.permission.RECORD_AUDIO
     }
     private fun go(i: Intent) { try { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); a.startActivity(i) } catch (_: Throwable) {} }

@@ -62,7 +62,7 @@
   const INK_PKG = 'clin:ink', INK_APP = { p: INK_PKG, l: 'Ink Games' };
   const BROWSER_PKG = 'clin:browser', BROWSER_APP = { p: BROWSER_PKG, l: 'Clinton Browser' };
   const HOUSE_PKG = 'clin:house', HOUSE_APP = { p: HOUSE_PKG, l: 'Kage House' };
-  const NATIVE = [['clin:phone', 'Phone', 'aphone'], ['clin:contacts', 'Contacts', 'acontacts'], ['clin:notes', 'Notes', 'anotes'], ['clin:rec', 'Voice Recorder', 'arec']];
+  const NATIVE = [['clin:phone', 'Phone', 'aphone'], ['clin:contacts', 'Contacts', 'acontacts'], ['clin:notes', 'Notes', 'anotes'], ['clin:rec', 'Voice Recorder', 'arec'], ['clin:camera', 'Camera', 'acam']];
   const NAPP = {}; NATIVE.forEach(([p, l, id]) => { NAPP[p] = { p, l, id }; });
   const VIRTUAL = Object.assign({}, NAPP, { [SETTINGS_PKG]: SETTINGS_APP, [BUMBLE_PKG]: BUMBLE_APP, [INK_PKG]: INK_APP, [BROWSER_PKG]: BROWSER_APP, [HOUSE_PKG]: HOUSE_APP });
   const isVirtual = p => !!VIRTUAL[p];
@@ -186,6 +186,14 @@
       const pn = (cfg.pinned || []).slice(); if (!pn.includes(HOUSE_PKG)) { const i = pn.indexOf('clin:rec'); pn.splice(i >= 0 ? i + 1 : pn.length, 0, HOUSE_PKG); cfg.pinned = pn; }
       save();
     }
+    /* the launcher's own Camera replaces the system camera on home (once) */
+    if (!cfg.camHome) {
+      cfg.camHome = true;
+      const CAM = 'clin:camera', seen = new Set();
+      cfg.pinned = (cfg.pinned || []).map(p => /camera/i.test(p) && p !== CAM ? CAM : p).filter(p => !seen.has(p) && seen.add(p));
+      if (!cfg.pinned.includes(CAM)) cfg.pinned.splice(Math.min(2, cfg.pinned.length), 0, CAM);
+      save();
+    }
     /* ensure Bumble is on home once (for installs that already had a pinned list) */
     if (!cfg.bumbleHome) {
       cfg.bumbleHome = true;
@@ -202,7 +210,7 @@
   const stack = [];
   window.ClinStack = { top: () => stack.length ? stack[stack.length - 1] : '' };
   let vaultOK = false;
-  const hooks = { aphone: () => NApps.render('aphone'), acontacts: () => NApps.render('acontacts'), anotes: () => NApps.render('anotes'), arec: () => NApps.render('arec'), drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, recents: renderRecents, profile: renderProfile, spot: openSpot, chat: openChat, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet, ink: () => { try { Ink.start(); } catch (e) {} }, browser: () => { try { Browser.start(); } catch (e) {} }, stickworld: () => { try { World.start(); } catch (e) {} } };
+  const hooks = { aphone: () => NApps.render('aphone'), acontacts: () => NApps.render('acontacts'), anotes: () => NApps.render('anotes'), arec: () => NApps.render('arec'), acam: () => NCam.render(), drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, recents: renderRecents, profile: renderProfile, spot: openSpot, chat: openChat, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet, ink: () => { try { Ink.start(); } catch (e) {} }, browser: () => { try { Browser.start(); } catch (e) {} }, stickworld: () => { try { World.start(); } catch (e) {} } };
   const NAPP_IDS = ['aphone', 'acontacts', 'anotes', 'arec'];
   function open(id) {
     hideSheet();
@@ -215,7 +223,7 @@
   }
   function close(id) {
     const i = stack.indexOf(id); if (i < 0) return;
-    stack.splice(i, 1); $('#' + id).classList.remove('open'); try { if (NAPP_IDS.includes(id)) NApps.leave(id); } catch (e) {} if (id === 'vault') vaultOK = false; if (id === 'chat') { try { N.stopSpeak(); } catch (e) {} } if (id === 'ink') { try { Ink.stop(); } catch (e) {} } if (id === 'browser') { try { Browser.closed(); } catch (e) {} } if (id === 'stickworld') { try { World.stop(); } catch (e) {} } try { Browser.sync(stack[stack.length - 1]); } catch (e) {} if (id === 'aiedit') $('#ae-body').innerHTML = ''; if (!stack.length) body.classList.remove('ov');
+    stack.splice(i, 1); $('#' + id).classList.remove('open'); try { if (NAPP_IDS.includes(id)) NApps.leave(id); if (id === 'acam') NCam.leave(); } catch (e) {} if (id === 'vault') vaultOK = false; if (id === 'chat') { try { N.stopSpeak(); } catch (e) {} } if (id === 'ink') { try { Ink.stop(); } catch (e) {} } if (id === 'browser') { try { Browser.closed(); } catch (e) {} } if (id === 'stickworld') { try { World.stop(); } catch (e) {} } try { Browser.sync(stack[stack.length - 1]); } catch (e) {} if (id === 'aiedit') $('#ae-body').innerHTML = ''; if (!stack.length) body.classList.remove('ov');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     dispatchEvent(new Event('clin:layer'));
   }

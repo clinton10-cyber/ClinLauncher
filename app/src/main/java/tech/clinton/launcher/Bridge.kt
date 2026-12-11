@@ -278,6 +278,29 @@ class Bridge(private val a: MainActivity) {
         ui { a.web.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     }
 
+    /** Saves a JPEG (base64) from the launcher Camera into Pictures/ClinCamera. */
+    @JavascriptInterface
+    fun saveImage(b64: String, name: String): Boolean {
+        return try {
+            val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+            val fn = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            if (Build.VERSION.SDK_INT >= 29) {
+                val cv = android.content.ContentValues()
+                cv.put(MediaStore.Images.Media.DISPLAY_NAME, fn)
+                cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                cv.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ClinCamera")
+                val uri = a.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) ?: return false
+                a.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                true
+            } else {
+                val dir = java.io.File(a.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "ClinCamera")
+                dir.mkdirs()
+                java.io.File(dir, fn).writeBytes(bytes)
+                true
+            }
+        } catch (_: Throwable) { false }
+    }
+
     @JavascriptInterface
     fun vibe(ms: Int) {
         ui {
