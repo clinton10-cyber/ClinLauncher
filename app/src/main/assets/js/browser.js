@@ -13,6 +13,11 @@
   const sz = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const ENG = { google: ['Google', 'https://www.google.com/search?q='], ddg: ['DuckDuckGo', 'https://duckduckgo.com/?q='], wiki: ['Wikipedia', 'https://en.m.wikipedia.org/w/index.php?search='] };
   const IC = {
+    star: '<path d="M12 4l2.5 5.2 5.7.8-4.1 4 1 5.6L12 17l-5.1 2.6 1-5.6-4.1-4 5.7-.8z"/>',
+    shield: '<path d="M12 4l7 3v5c0 4.4-3 7.4-7 8.5C8 19.4 5 16.4 5 12V7z"/><path d="M9 12l2.2 2.2L15 10"/>',
+    spark: '<path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9z"/><path d="M19 4v4M17 6h4"/>',
+    mask: '<path d="M4 11h16M6.5 11l1.6-5.5h7.8l1.6 5.5"/><circle cx="8" cy="16" r="2.7"/><circle cx="16" cy="16" r="2.7"/><path d="M10.7 16h2.6"/>',
+    vdots: '<circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/>',
     back: '<path d="M15 5l-7 7 7 7"/>', fwd: '<path d="M9 5l7 7-7 7"/>', grab: '<path d="M12 4v10M7.5 10l4.5 4.5 4.5-4.5M5 19h14"/>',
     tabs: '<path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', plus: '<path d="M12 5v14M5 12h14"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/>', news: '<rect x="4" y="5" width="14" height="14" rx="2"/><path d="M18 9h2v8a2 2 0 0 1-2 2M7 9h8M7 12.5h8M7 16h5"/>', book: '<path d="M6 4h12v16H6zM6 17h12M9 4v13"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>', reload: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
@@ -61,22 +66,17 @@
 
   function build() {
     if (built) return; built = true;
-    const dock = [['back', 'Back'], ['fwd', 'Next'], ['grab', 'Grab'], ['tabs', 'Tabs'], ['menu', 'Menu']].map(([k, l]) =>
-      '<button data-br="' + k + '"><span class="g">' + svg(k) + (k === 'tabs' ? '<i id="br-tc">0</i>' : k === 'grab' ? '<i class="bd" id="br-mc"></i>' : '') + '</span><b>' + l + '</b></button>').join('');
     $('#browser').innerHTML =
-      '<div id="br-col"><div class="br-tabs"><span id="br-fav" hidden></span><span id="br-title" hidden></span>' +
-      '<button class="br-nav" data-br="back" aria-label="Back">' + svg('back') + '</button><button class="br-nav" data-br="fwd" aria-label="Forward">' + svg('fwd') + '</button>' +
-      '<span class="br-pill"><em id="br-pt">New tab</em><button data-br="closecur" aria-label="Close tab">×</button></span>' +
-      '<button class="br-plus" data-br="newtab" aria-label="New tab">' + svg('plus') + '</button>' +
-      '<button class="br-count" data-br="tabs" aria-label="Tabs"><i id="br-tc">1</i></button><span id="br-tabn" hidden></span></div>' +
-      '<div class="bar"><label class="field"><span class="br-sec" id="br-sec">' + svg('lock') + '</span>' +
-      '<input id="br-url" data-kb="search" data-enter="search" inputmode="none" type="text" placeholder="Search or enter address" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>' +
-      '<button class="xbtn" data-br="reload" aria-label="Reload"><span class="ic-wrap">' + svg('reload') + '</span></button>' +
-      '<button class="xbtn" data-br="menu" aria-label="Menu"><span class="ic-wrap">' + svg('dots') + '</span><i class="bd" id="br-mc"></i></button></div>' +
+      '<div id="br-col"><div class="br-top">' +
+      '<button class="br-ib" data-br="home" aria-label="Home">' + svg('home') + '</button>' +
+      '<span class="br-sp"></span>' +
+      '<label class="br-urlf"><span class="br-sec" id="br-sec">' + svg('lock') + '</span>' +
+      '<input id="br-url" data-kb="search" data-enter="search" inputmode="none" type="text" placeholder="Search or type URL" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>' +
+      '<button class="br-av" data-br="set" aria-label="Browser settings"><span id="br-fav">C</span></button>' +
+      '<button class="br-ib br-count" data-br="tabs" aria-label="Tabs"><i id="br-tc">1</i></button>' +
+      '<button class="br-ib" data-br="menu" aria-label="Menu">' + svg('vdots') + '<i class="bd" id="br-mc"></i></button></div>' +
       '<div class="br-prog"><i id="br-bar"></i></div>' +
-      '<div id="br-slot"><div id="br-start"></div></div>' +
-      '<div class="br-dock">' + [['home', 'Home', 'home'], ['tabs', 'Tabs', 'tabs'], ['menu', 'Menu', 'menu']].map(([k, l, ic]) =>
-        '<button data-br="' + k + '"><span class="g">' + svg(ic) + '</span><b>' + l + '</b></button>').join('') + '</div></div><div id="br-sheet" hidden></div>';
+      '<div id="br-slot"><div id="br-start"></div></div></div><div id="br-sheet" hidden></div>';
     $('#browser').addEventListener('click', e => {
       const b = e.target.closest('[data-br]'); if (b) act(b.dataset.br, b.dataset.i, b.dataset.go, b.dataset.d);
     });
@@ -95,9 +95,8 @@
     try { N.brVisible(onTop && !sheet && !kbOpen && !start); } catch (e) {}
     const inp = $('#br-url'); if (document.activeElement !== inp) inp.value = (t && !homeMode) ? t.u : '';
     $('#br-sec').classList.toggle('warn', !!(t && !homeMode && t.u && t.u.indexOf('https') !== 0));
-    const nm = start ? (priv() ? 'Private' : 'Browser') : (t.t || host(t.u));
-    $('#br-title').textContent = priv() ? 'Private' : 'Clinton'; $('#br-pt').textContent = nm; $('#br-fav').textContent = (start ? 'C' : (host(t.u)[0] || 'C')).toUpperCase();
-    $('#br-tabn').textContent = 'Tab ' + (t ? list.indexOf(t) + 1 : 1) + ' / ' + Math.max(list.length, 1);
+    $('#browser').classList.toggle('is-start', !!start);
+    const fav = $('#br-fav'); if (fav) fav.innerHTML = priv() ? svg('mask') : 'C';
     $('#br-tc').textContent = Math.max(list.length, 1);
     $('#br-mc').textContent = (t && !start && t.m > 0) ? t.m : '';
     $('#br-bar').style.width = (t && t.p > 0 && t.p < 100 && !start ? t.p : 0) + '%';
@@ -107,17 +106,19 @@
 
   function renderStart() {
     if (!built) return;
-    const n = new Date();
-    const tm = n.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-    const d = n.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-    const sc = [['globe', 'Wikipedia', 'https://en.m.wikipedia.org'], ['news', 'News', 'https://text.npr.org'], ['book', 'Docs', 'https://www.gutenberg.org'], ['gear', 'Settings', '']];
+    const eng = (ENG[cfg.se] || ENG.google)[0];
+    const defs = [['Wikipedia', 'https://en.m.wikipedia.org'], ['News', 'https://text.npr.org'], ['Docs', 'https://www.gutenberg.org'], ['Maps', 'https://www.openstreetmap.org']];
+    const sc = marks.slice(0, 8).map(m => [m.t || host(m.u), m.u]);
+    for (const d of defs) if (sc.length < 8 && !sc.some(x => host(x[1]) === host(d[1]))) sc.push(d);
+    const tiles = sc.map(a => '<button class="br-sct" data-br="go" data-go="' + esc(a[1]) + '"><span class="br-ci">' + esc((host(a[1])[0] || a[0][0] || '·').toUpperCase()) + '</span><b>' + esc(a[0]) + '</b></button>').join('');
     $('#br-start').innerHTML =
-      '<div class="br-g">Google</div>' +
-      (priv() ? '<p class="br-note">This browser keeps no history. Private tabs also erase cookies and storage for the sites you opened when you close them.</p>' : '') +
-      '<label class="field br-sf"><span class="ic-wrap">' + svg('search') + '</span><input id="br-sq" data-kb="search" data-enter="search" inputmode="none" type="text" placeholder="Search Google or type a URL" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>' +
-      '<div class="br-btns"><button data-br="gsearch">Google Search</button><button data-br="lucky">I’m Feeling Lucky</button></div>' +
-      '<div class="br-sc">Shortcuts</div><div class="br-tiles">' +
-      sc.map(a => '<button class="br-tile" ' + (a[2] ? 'data-br="go" data-go="' + a[2] + '"' : 'data-br="set"') + '><span class="g">' + svg(a[0]) + '</span><b>' + a[1] + '</b></button>').join('') + '</div>';
+      '<div class="br-g">' + esc(eng) + '</div>' +
+      '<label class="br-sf"><span class="ic-wrap">' + svg('search') + '</span><input id="br-sq" data-kb="search" data-enter="search" inputmode="none" type="text" placeholder="Search ' + esc(eng) + ' or type a URL" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>' +
+      '<div class="br-pills"><button data-br="ai"><span class="ic-wrap">' + svg('spark') + '</span>Clin AI</button><button data-br="private"><span class="ic-wrap">' + svg('mask') + '</span>Private tab</button></div>' +
+      '<div class="br-card"><div class="br-ct">Shortcuts</div><div class="br-scr">' + tiles + '</div></div>' +
+      '<div class="br-card"><div class="br-ct">Privacy check</div><div class="br-sr"><span class="br-si">' + svg('shield') + '</span><div><b>' + (priv() ? 'Private session' : 'No history is kept') + '</b><small>' +
+      (priv() ? 'Cookies and site data are erased when you close private tabs.' : 'Pages you visit are not saved. Private tabs also erase cookies when closed.') + '</small></div></div>' +
+      (priv() ? '' : '<button class="br-cta" data-br="private">Open a private tab</button>') + '</div>';
     const q = $('#br-sq'); if (q) q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); q.blur(); try { Kb.hide(); } catch (er) {} go(q.value); } });
   }
 
@@ -132,7 +133,11 @@
     let t = '', h = '';
     if (sheet === 'menu') {
       t = 'Menu';
-      h = '<div class="br-tiles">' + [['＋', 'New tab', 'newtab'], ['◑', 'Private tab', 'private'], ['⌂', 'Start page', 'home'], ['★', 'Bookmark', 'addm'],
+      const cb = t0 => !!(t0 && t0.u && !homeMode);
+      const t1 = curT(), canB = (cb(t1) && st.back) || (homeMode && t1 && t1.u), canF = cb(t1) && st.fwd, canR = cb(t1), canM = cb(t1) && !priv();
+      h = '<div class="br-quick">' + [['back', 'Back', 'qback', canB], ['fwd', 'Forward', 'qfwd', canF], ['reload', 'Reload', 'qreload', canR], ['star', 'Bookmark', 'addm', canM]].map(([ic, l, a, on]) =>
+        '<button data-br="' + a + '"' + (on ? '' : ' class="dis"') + '><span class="ic-wrap">' + svg(ic) + '</span><b>' + l + '</b></button>').join('') + '</div>' +
+        '<div class="br-tiles">' + [['＋', 'New tab', 'newtab'], ['◑', 'Private tab', 'private'],
         ['☰', 'Bookmarks', 'marks'], ['⇩', 'Grab media', 'grab'], ['▤', 'Vault', 'vault'], ['▶', 'Games', 'ink'],
         ['›_', 'Console', 'cons'], ['↗', 'Open outside', 'ext'], ['⚙', 'Settings', 'set']].map(a => tile(a[0], a[1], a[2])).join('') + '</div>';
     } else if (sheet === 'tabs') {
@@ -189,6 +194,10 @@
     switch (k) {
       case 'back': if (homeMode) { homeMode = false; apply(); } else N.brCmd('back', 0); break;
       case 'fwd': N.brCmd('fwd', 0); break;
+      case 'ai': if (window.__openLayer) window.__openLayer('chat'); break;
+      case 'qback': closeSheet(); act('back'); break;
+      case 'qfwd': closeSheet(); act('fwd'); break;
+      case 'qreload': closeSheet(); act('reload'); break;
       case 'gsearch': { const q = $('#br-sq'); if (q && q.value.trim()) go(q.value); else if (q) q.focus(); break; }
       case 'lucky': { const q = $('#br-sq'); if (q && q.value.trim()) go('https://www.google.com/search?btnI=1&q=' + encodeURIComponent(q.value.trim())); else if (q) q.focus(); break; }
       case 'closecur': if (t) N.brCmd('close', st.cur); break;
@@ -225,7 +234,7 @@
     }
   }
 
-  window.__brState = s => { try { st = JSON.parse(s); } catch (e) { return; } apply(); if (sheet === 'tabs') renderSheet(); };
+  window.__brState = s => { try { st = JSON.parse(s); } catch (e) { return; } apply(); if (sheet === 'tabs' || sheet === 'menu') renderSheet(); };
   window.__brMedia = s => { try { media = JSON.parse(s); } catch (e) { media = []; } if (sheet === 'grab') renderSheet(); };
   window.__brSave = s => {
     let o; try { o = JSON.parse(s); } catch (e) { return; }
