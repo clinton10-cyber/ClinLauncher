@@ -145,3 +145,43 @@
 .br-run:active{background:var(--ink);color:var(--paper)}
 /* while typing in the console, the page shrinks to the area above the keyboard so the log stays visible */
 body.kb #browser.cons-on #br-slot{margin-bottom:var(--kbh,0px)}
+
+/* ======== Clinton "Chrome" look: soft filled surfaces, no outlines/boxes ======== */
+#browser{--bs:color-mix(in srgb,var(--ink) 9%,var(--paper));--bs2:color-mix(in srgb,var(--ink) 15%,var(--paper));--bl:color-mix(in srgb,var(--ink) 13%,transparent)}
+#br-slot{border:none!important;border-radius:0;margin:0;box-shadow:none}
+.br-top{border:none!important;box-shadow:none;border-bottom:none!important;padding-bottom:8px}
+.br-urlf{border:none!important;background:var(--bs);border-radius:24px;height:46px}
+.br-urlf:focus-within{background:var(--bs2)}
+.br-av{background:var(--bs2)!important;color:var(--ink)!important}
+.br-ib:active,.br-av:active{background:var(--bs2)!important;color:var(--ink)!important}
+.br-count i{border-width:2px;border-radius:9px;width:26px;height:26px}
+.br-prog i{background:#1a73e8}
+.br-g{letter-spacing:-.04em;font-weight:600}
+.br-sf{border:none!important;background:var(--bs);border-radius:28px;box-shadow:0 1px 3px color-mix(in srgb,var(--ink) 20%,transparent)}
+.br-sf:focus-within{background:var(--bs2)}
+.br-pills button{border:none!important;background:var(--bs);border-radius:24px;color:var(--ink)}
+.br-pills button:active{background:var(--bs2)!important;color:var(--ink)!important}
+.br-card{border:none!important;background:var(--bs);border-radius:22px}
+.br-scr button,.br-scr a,.br-scr>*{border:none}
+.br-scr .br-sc i,.br-scr [class*="ic"],.br-scr button>span:first-child,.br-scr button>i:first-child{border:none!important;background:var(--bs2)!important;color:var(--ink)!important}
+.br-si{border:none!important;background:var(--bs2)!important}
+.br-cta{border:none!important;background:#d3e3fd!important;color:#041e49!important;border-radius:24px}
+.br-dock{border:none!important}
+.br-dock button:active{background:var(--bs2)!important;color:var(--ink)!important}
+/* sheets */
+.br-sh h3{font-weight:500;letter-spacing:0}
+.br-sh .chip{border:none!important;background:var(--bs);border-radius:20px}
+.br-row{border:none!important;border-radius:16px;background:var(--bs)}
+.br-row.on{background:#d3e3fd!important;color:#041e49!important}
+.br-x{border:none!important;background:var(--bs2);color:inherit}
+.br-xs,.br-tag{border:none!important;background:var(--bs2);color:inherit}
+.br-btn{border:none!important;background:var(--bs);border-radius:26px;color:var(--ink)}
+.br-btn:active,.br-tile:active,.br-x:active,.br-seg button:active{background:var(--bs2)!important;color:var(--ink)!important}
+.br-set{border:none!important;background:var(--bs);border-radius:16px}
+.br-set button,.br-seg button{border:none!important;background:var(--bs2);color:var(--ink)}
+.br-seg .on{background:#d3e3fd!important;color:#041e49!important}
+.br-tile{border:none!important;background:var(--bs);border-radius:18px}
+.br-quick button{border:none!important}
+.br-quick .ic-wrap{background:var(--bs2)!important;border:none!important;border-radius:50%}
+.br-th,.br-media{border:none!important;border-radius:14px}
+.br-sub{letter-spacing:.04em;text-transform:none;font:500 .76rem var(--sans)}

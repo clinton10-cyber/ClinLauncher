@@ -133,7 +133,7 @@
     for (const d of defs) if (sc.length < 8 && !sc.some(x => host(x[1]) === host(d[1]))) sc.push(d);
     const tiles = sc.map(a => '<button class="br-sct" data-br="go" data-go="' + esc(a[1]) + '"><span class="br-ci">' + esc((host(a[1])[0] || a[0][0] || '·').toUpperCase()) + '</span><b>' + esc(a[0]) + '</b></button>').join('');
     $('#br-start').innerHTML =
-      '<div class="br-g">' + esc(eng) + '</div>' +
+      '<div class="br-g">' + (eng === 'Google' ? [['G', '#4285f4'], ['o', '#ea4335'], ['o', '#fbbc05'], ['g', '#4285f4'], ['l', '#34a853'], ['e', '#ea4335']].map(([c, k]) => '<span style="color:' + k + '">' + c + '</span>').join('') : esc(eng)) + '</div>' +
       '<label class="br-sf"><span class="ic-wrap">' + svg('search') + '</span><input id="br-sq" data-kb="search" data-enter="search" inputmode="none" type="text" placeholder="Search ' + esc(eng) + ' or type a URL" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>' +
       '<div class="br-pills"><button data-br="ai"><span class="ic-wrap">' + svg('spark') + '</span>Clin AI</button><button data-br="private"><span class="ic-wrap">' + svg('mask') + '</span>Private tab</button></div>' +
       '<div class="br-card"><div class="br-ct">Shortcuts</div><div class="br-scr">' + tiles + '</div></div>' +
