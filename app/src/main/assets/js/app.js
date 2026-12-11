@@ -1094,7 +1094,7 @@
       s.classList.toggle('on', val(k)); return;
     }
     const u = e.target.closest('[data-unhide]'); if (u) { const up = u.dataset.unhide; pinGuard(() => { cfg.hidden = cfg.hidden.filter(p => p !== up); save(); renderProfile(); renderHome(); }); return; }
-    const a = e.target.closest('[data-act]'); if (a) act(a.dataset.act);
+    const a = e.target.closest('[data-act]'); if (a) { e.clinHandled = true; act(a.dataset.act); }   // flag it: act() often re-renders this panel, and the document handler below must not run the action a second time
   });
 
 
@@ -1614,7 +1614,7 @@
   document.addEventListener('click', e => {
     const c = e.target.closest('[data-close]'); if (c) { close(c.dataset.close); return; }
     const o = e.target.closest('[data-open]'); if (o) { open(o.dataset.open); return; }
-    const a = e.target.closest('[data-act]'); if (a && !a.closest('#pf-body')) { act(a.dataset.act); return; }
+    const a = e.target.closest('[data-act]'); if (a && !e.clinHandled && !a.closest('#pf-body')) { act(a.dataset.act); return; }
     const t = e.target.closest('.app[data-p]');
     if (t && !sup) { launch(t.dataset.p); if (!isVirtual(t.dataset.p)) setTimeout(closeAll, 250); }
   });
