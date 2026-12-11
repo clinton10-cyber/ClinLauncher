@@ -67,3 +67,6 @@
 #wd-log{padding:8px 18px calc(10px + env(safe-area-inset-bottom,0px));min-height:3.4em;font-family:var(--mono);font-size:.62rem;line-height:1.5;color:var(--ink2)}
 .app .ico.house-lit,.app.house-lit .ico{animation:houselit 1s steps(2,end) infinite}
 @keyframes houselit{50%{opacity:.35}}
+
+.nlive{min-height:1.2em;margin:6px 0 0;font:500 .82rem var(--mono);opacity:.7;white-space:pre-wrap}
+#anotes .xbtn.on{background:var(--ink);color:var(--paper);animation:micp 1.1s ease-in-out infinite}

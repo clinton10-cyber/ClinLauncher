@@ -113,21 +113,52 @@
   function notesList() {
     cur = null;
     const L = $('#anotes'), ns = notes.slice().sort((a, b) => (b.pin | 0) - (a.pin | 0) || b.u - a.u);
-    L.innerHTML = head('anotes', 'Notes', `<button class="xbtn" id="nadd" aria-label="New note">${svg('plus')}</button>`) + `<div class="scroll"><div class="ab">${ns.length ? '<div class="alist">' + ns.map(n => `<div class="arow" data-id="${n.id}"><div class="ab1"><b>${n.pin ? '• ' : ''}${esc(title(n))}</b><small>${when(n.u)} · ${esc((n.t.split('\n').slice(1).join(' ').trim() || 'No more text').slice(0, 60))}</small></div></div>`).join('') + '</div>' : '<div class="empty">No notes yet.<br>Tap + to write one.</div>'}</div></div>`;
+    L.innerHTML = head('anotes', 'Notes', `<button class="xbtn" id="nvoice" aria-label="Voice note">${svg('mic')}</button><button class="xbtn" id="nadd" aria-label="New note">${svg('plus')}</button>`) + `<div class="scroll"><div class="ab">${ns.length ? '<div class="alist">' + ns.map(n => `<div class="arow" data-id="${n.id}"><div class="ab1"><b>${n.pin ? '• ' : ''}${esc(title(n))}</b><small>${when(n.u)} · ${esc((n.t.split('\n').slice(1).join(' ').trim() || 'No more text').slice(0, 60))}</small></div></div>`).join('') + '</div>' : '<div class="empty">No notes yet.<br>Tap + to write one.</div>'}</div></div>`;
     $('#nadd').onclick = () => edit({ id: Date.now().toString(36), t: '', u: Date.now(), pin: 0 }, true);
+    $('#nvoice').onclick = () => edit({ id: Date.now().toString(36), t: '', u: Date.now(), pin: 0 }, false, true);
     L.querySelectorAll('.arow').forEach(r => r.onclick = () => edit(notes.find(n => n.id === r.dataset.id)));
   }
-  function edit(n, isNew) {
+  function edit(n, isNew, dictate) {
+    stopDict();
     cur = n; const L = $('#anotes');
-    L.innerHTML = `<div class="bar" style="justify-content:space-between"><button class="xbtn" id="nback" aria-label="Back">${svg('x')}</button><span class="abtns"><button class="abtn" id="npin">${n.pin ? 'Unpin' : 'Pin'}</button><button class="xbtn" id="ndel" aria-label="Delete">${svg('trash')}</button></span></div><div class="scroll"><div class="ab"><textarea id="nt" class="ntxt" data-kb="note" data-cap="1" inputmode="none" placeholder="Write something…" spellcheck="true">${esc(n.t)}</textarea><div class="nmeta" id="nm"></div></div></div>`;
+    L.innerHTML = `<div class="bar" style="justify-content:space-between"><button class="xbtn" id="nback" aria-label="Back">${svg('x')}</button><span class="abtns"><button class="xbtn" id="nmic" aria-label="Dictate">${svg('mic')}</button><button class="abtn" id="npin">${n.pin ? 'Unpin' : 'Pin'}</button><button class="xbtn" id="ndel" aria-label="Delete">${svg('trash')}</button></span></div><div class="scroll"><div class="ab"><textarea id="nt" class="ntxt" data-kb="note" data-cap="1" inputmode="none" placeholder="Write something…" spellcheck="true">${esc(n.t)}</textarea><div class="nlive" id="nlive"></div><div class="nmeta" id="nm"></div></div></div>`;
     const ta = $('#nt'), meta = () => { $('#nm').textContent = ta.value.trim().split(/\s+/).filter(Boolean).length + ' words · ' + when(n.u); };
     let dirty = !!isNew; meta();
     const commit = () => { if (!ta.value.trim()) { notes = notes.filter(x => x.id !== n.id); } else { n.t = ta.value; n.u = Date.now(); if (!notes.includes(n)) notes.push(n); } saveN(); };
     ta.oninput = () => { n.t = ta.value; n.u = Date.now(); if (!notes.includes(n) && ta.value.trim()) notes.push(n); saveN(); meta(); };
-    $('#nback').onclick = () => { commit(); notesList(); };
+    $('#nback').onclick = () => { stopDict(); commit(); notesList(); };
+    const mic = $('#nmic'), live = $('#nlive');
+    const setLive = t => { live.textContent = t ? '🎙 ' + t : ''; };
+    const addText = t => {
+      const f = V().fmt(t); if (!f) return; const v = ta.value;
+      ta.value = v + (v && !/\s$/.test(v) ? (/^\n/.test(f) ? '' : ' ') : '') + f; ta.dispatchEvent(new Event('input')); ta.scrollTop = ta.scrollHeight;
+    };
+    const startDict = () => {
+      if (!V().available().ok) { toast('Speech recognition is not available'); return; }
+      ta.blur(); mic.classList.add('on'); setLive('Listening…'); dictOn = true;
+      V().listen({ cont: true, partial: t => setLive(t), final: t => { setLive('Listening…'); addText(t); },
+        error: c => { toast(V().msg(c)); }, end: () => { dictOn = false; if (mic.isConnected) { mic.classList.remove('on'); setLive(''); } } });
+    };
+    mic.onclick = () => { if (dictOn) V().stop(); else startDict(); };
+    if (dictate) setTimeout(startDict, 250);
     $('#npin').onclick = () => { n.pin = n.pin ? 0 : 1; commit(); edit(n); };
     $('#ndel').onclick = () => { notes = notes.filter(x => x.id !== n.id); saveN(); notesList(); toast('Note deleted'); };
-    if (isNew) setTimeout(() => ta.focus(), 120);
+    if (isNew && !dictate) setTimeout(() => ta.focus(), 120);
+  }
+
+  /* ---- voice notes: live offline dictation ---- */
+  let dictOn = false;
+  const V = () => window.NVoice || { available: () => ({ ok: false }), listen() {}, stop() {}, fmt: t => t, msg: () => '' };
+  function stopDict() { if (dictOn) V().stop(); }
+  function addNote(t) { const n = { id: Date.now().toString(36), t, u: Date.now(), pin: 0 }; notes.push(n); saveN(); toast('Note saved'); }
+  function voiceNote() { edit({ id: Date.now().toString(36), t: '', u: Date.now(), pin: 0 }, false, true); }
+  function callName(q) {
+    if (/^[\d\s+*#()-]{3,}$/.test(q)) { const d = num(q); if (real && !T.has('call')) { waitPerm('call', () => T.call(d)); return 'Calling ' + d; } T.call(d); return 'Calling ' + d; }
+    if (!T.has('contacts')) { waitPerm('contacts', () => callName(q)); return 'Allow contacts first'; }
+    const list = T.contacts() || [], w = q.toLowerCase().replace(/^(my|the)\s+/, '');
+    const c = list.find(x => (x.n || '').toLowerCase() === w) || list.find(x => (x.n || '').toLowerCase().startsWith(w)) || list.find(x => (x.n || '').toLowerCase().split(/\s+/).some(p => p === w)) || list.find(x => (x.n || '').toLowerCase().includes(w));
+    if (!c || !c.p || !c.p.length) { toast('No contact called “' + q + '”'); return 'No contact “' + q + '”'; }
+    const d = num(c.p[0]); if (real && !T.has('call')) { waitPerm('call', () => T.call(d)); return 'Calling ' + c.n; } T.call(d); return 'Calling ' + c.n;
   }
 
   /* ---------- Voice recorder ---------- */
@@ -169,5 +200,5 @@
     });
   }
 
-  window.NApps = { render(id) { ({ aphone: phone, acontacts: contacts, anotes: notesList, arec: recorder })[id](); }, leave(id) { if (id === 'arec') { if (recOn) toggle(); T.stopPlay(); clearInterval(piv); pl = ''; } if (id === 'anotes' && cur) { /* notes autosave on input */ } if (id === 'acontacts') { const s = $('#acard'); if (s) s.remove(); } if (id === 'aphone') dial = ''; } };
+  window.NApps = { addNote, voiceNote, callName, render(id) { ({ aphone: phone, acontacts: contacts, anotes: notesList, arec: recorder })[id](); }, leave(id) { if (id === 'arec') { if (recOn) toggle(); T.stopPlay(); clearInterval(piv); pl = ''; } if (id === 'anotes') stopDict(); if (id === 'anotes' && cur) { /* notes autosave on input */ } if (id === 'acontacts') { const s = $('#acard'); if (s) s.remove(); } if (id === 'aphone') dial = ''; } };
 })();

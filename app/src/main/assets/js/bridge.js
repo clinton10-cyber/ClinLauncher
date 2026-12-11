@@ -17,6 +17,7 @@
       getBattery: () => J(B.getBattery(), { level: -1, charging: false }),
       getVersion: () => B.getVersion(),
       haptic: () => B.haptic(),
+      voiceInfo: () => J(B.voiceInfo(), { ok: false, offline: false }), voiceStart: (l, c) => B.voiceStart(String(l || ''), !!c), voiceStop: () => B.voiceStop(), voiceSettings: () => B.voiceSettings(),
       saveVideo: (b, n, m) => { try { return !!B.saveVideo(String(b), String(n), String(m)); } catch (e) { return false; } },
       saveImage: (b, n) => { try { return !!B.saveImage(String(b), String(n)); } catch (e) { return false; } },
       vibe: ms => { try { B.vibe(ms | 0); } catch (e) { try { B.haptic(); } catch (e2) {} } },

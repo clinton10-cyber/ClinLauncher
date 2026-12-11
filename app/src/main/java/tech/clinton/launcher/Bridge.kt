@@ -324,6 +324,17 @@ class Bridge(private val a: MainActivity) {
         } catch (_: Throwable) { false }
     }
 
+    // ---- Voice (offline speech-to-text) ----
+    private val voice by lazy { Voice(a) }
+    @JavascriptInterface
+    fun voiceInfo(): String = voice.info()
+    @JavascriptInterface
+    fun voiceStart(lang: String, continuous: Boolean) { voice.start(lang, continuous) }
+    @JavascriptInterface
+    fun voiceStop() { voice.stop() }
+    @JavascriptInterface
+    fun voiceSettings() { voice.openSettings() }
+
     @JavascriptInterface
     fun vibe(ms: Int) {
         ui {

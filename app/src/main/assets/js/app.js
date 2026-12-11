@@ -212,6 +212,44 @@
   let vaultOK = false;
   const hooks = { aphone: () => NApps.render('aphone'), acontacts: () => NApps.render('acontacts'), anotes: () => NApps.render('anotes'), arec: () => NApps.render('arec'), acam: () => NCam.render(), drawer: renderDrawer, panel: renderPanel, agenda: renderAgenda, recents: renderRecents, profile: renderProfile, spot: openSpot, chat: openChat, vault: renderVault, hidepick: renderHidePick, iconlist: renderIconList, iconed: renderEditor, aikeys: renderAIKeys, aiedit: renderAIEdit, clinset: renderClinSet, ink: () => { try { Ink.start(); } catch (e) {} }, browser: () => { try { Browser.start(); } catch (e) {} }, stickworld: () => { try { World.start(); } catch (e) {} } };
   const NAPP_IDS = ['aphone', 'acontacts', 'anotes', 'arec'];
+  setTimeout(() => { try { voiceInit(); } catch (e) { console.error(e); } }, 0);
+
+  /* ---- voice: connects the offline command parser to the launcher ---- */
+  function voiceInit() {
+    const V = window.NVoice; if (!V) return;
+    V.api = {
+      closeAll: () => closeAll(),
+      openApp: t => {
+        const q = t.replace(/^(my|the)\s+/, '');
+        const alias = { settings: SETTINGS_PKG, 'clin settings': SETTINGS_PKG, 'launcher settings': SETTINGS_PKG, browser: BROWSER_PKG, chrome: BROWSER_PKG, notes: 'clin:notes', note: 'clin:notes', contacts: 'clin:contacts', phone: 'clin:phone', dialer: 'clin:phone', recorder: 'clin:rec', 'voice recorder': 'clin:rec', camera: 'clin:camera', ink: INK_PKG, house: HOUSE_PKG, chat: BUMBLE_PKG, bumble: BUMBLE_PKG };
+        if (alias[q]) { const a = VIRTUAL[alias[q]]; launch(alias[q]); return 'Opening ' + (a ? a.l : q); }
+        const a = matchApps(q)[0]; if (a) { launch(a.p); return 'Opening ' + a.l; }
+        return null;
+      },
+      torch: on => { const nv = on === null ? !S.tg.torch : !!on; S.tg.torch = nv; N.setToggle('torch', nv); setTimeout(() => { try { S.tg = N.getToggles(); renderTiles(); } catch (e) {} }, 450); },
+      toggle: (k, on) => { S.tg[k] = on; N.setToggle(k, on); },
+      brightness: v => { let n = S.bright.pct; if (v === 'up') n += 20; else if (v === 'down') n -= 20; else if (v === 'max') n = 100; else if (v === 'min') n = 5; else n = +v; n = Math.max(1, Math.min(100, n)); if (!S.bright.canWrite) { toast('Allow “Modify system settings” to control brightness'); return 'Brightness needs permission'; } setBright(n); N.setBrightness(n); return 'Brightness ' + n + '%'; },
+      web: q => N.openUrl('https://www.google.com/search?q=' + encodeURIComponent(q)),
+      call: name => (window.NApps && NApps.callName) ? NApps.callName(name) : 'Calling is unavailable',
+      addNote: t => NApps.addNote(t),
+      voiceNote: () => { closeAll(); open('anotes'); setTimeout(() => NApps.voiceNote(), 60); },
+      ask: q => { if (!stack.includes('spot')) open('spot'); setTimeout(() => { $('#s-q').value = q; renderSpot(); submitSpot(); }, 120); }
+    };
+    const mic = $('#s-mic'); if (!mic) return; const inp = $('#s-q');
+    const stop = () => mic.classList.remove('on');
+    mic.addEventListener('click', () => {
+      if (V.isOn()) { V.stop(); return; }
+      mic.classList.add('on'); inp.value = ''; inp.placeholder = 'Listening…'; renderSpot();
+      V.listen({
+        cont: false,
+        partial: t => { inp.value = t; },
+        final: t => { inp.value = t; renderSpot(); const r = V.run(t); if (r && r !== 'Asking') toast(r); },
+        error: c => { toast(V.msg(c)); },
+        end: () => { stop(); inp.placeholder = 'Ask Clin-AI or search…'; }
+      });
+    });
+    addEventListener('clin:layer', () => { if (V.isOn() && !stack.includes('spot') && !stack.includes('anotes')) V.stop(); });
+  }
   function open(id) {
     hideSheet();
     if (stack.includes(id)) return;
