@@ -301,6 +301,29 @@ class Bridge(private val a: MainActivity) {
         } catch (_: Throwable) { false }
     }
 
+    /** Saves a recorded video (base64) from the launcher Camera into Movies/ClinCamera. */
+    @JavascriptInterface
+    fun saveVideo(b64: String, name: String, mime: String): Boolean {
+        return try {
+            val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+            val fn = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            if (Build.VERSION.SDK_INT >= 29) {
+                val cv = android.content.ContentValues()
+                cv.put(MediaStore.Video.Media.DISPLAY_NAME, fn)
+                cv.put(MediaStore.Video.Media.MIME_TYPE, mime)
+                cv.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/ClinCamera")
+                val uri = a.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cv) ?: return false
+                a.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                true
+            } else {
+                val dir = java.io.File(a.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES), "ClinCamera")
+                dir.mkdirs()
+                java.io.File(dir, fn).writeBytes(bytes)
+                true
+            }
+        } catch (_: Throwable) { false }
+    }
+
     @JavascriptInterface
     fun vibe(ms: Int) {
         ui {

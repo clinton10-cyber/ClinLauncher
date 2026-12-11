@@ -53,3 +53,14 @@
 .cam-perm button{padding:13px 26px;border-radius:26px;background:#fff;color:#000;font:700 .68rem var(--mono);letter-spacing:.2em;text-transform:uppercase}
 .cam-toast{position:absolute;left:50%;bottom:calc(var(--sb) + 210px);transform:translateX(-50%);padding:9px 16px;border-radius:20px;background:rgba(0,0,0,.7);font:600 .72rem var(--mono);letter-spacing:.08em;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
 .cam-toast.show{opacity:1}
+
+.cam-mode{display:flex;justify-content:center;gap:6px;padding:2px 0 6px}
+.cam-mode button{padding:6px 16px;border-radius:20px;font:700 .62rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.65)}
+.cam-mode button.on{background:rgba(255,255,255,.2);color:#fff}
+.cam-btn.vid i{background:#ff3b30}
+.recording .cam-btn i{border-radius:14px;transform:scale(.55);background:#ff3b30}
+.cam-rec{position:absolute;left:50%;top:calc(var(--safe-top,0px) + 96px);transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:6px 14px;border-radius:20px;background:rgba(0,0,0,.55);font:700 .8rem var(--mono)}
+.cam-rec i{width:10px;height:10px;border-radius:50%;background:#ff3b30;animation:camrec 1s infinite}
+.recording .cam-rec{display:flex}
+@keyframes camrec{50%{opacity:.25}}
+.recording .cam-mode,.recording .cam-groups,.recording .cam-amt{opacity:.35;pointer-events:none}

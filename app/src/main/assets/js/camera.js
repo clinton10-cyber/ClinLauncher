@@ -107,10 +107,10 @@ void main(){
 }`;
 
   /* ---------------- state ---------------- */
-  const S = { fx: 0, amt: 1, group: 'All', facing: 'environment', timer: 0, grid: false, zoom: 1, cmp: false, last: null };
-  try { Object.assign(S, JSON.parse(localStorage.getItem('clin.cam') || '{}'), { cmp: false, zoom: 1, last: null }); } catch (e) {}
+  const S = { fx: 0, amt: 1, group: 'All', facing: 'environment', timer: 0, grid: false, zoom: 1, cmp: false, last: null, mode: 'photo' };
+  try { Object.assign(S, JSON.parse(localStorage.getItem('clin.cam') || '{}'), { cmp: false, zoom: 1, last: null, mode: 'photo' }); } catch (e) {}
   const save = () => { try { localStorage.setItem('clin.cam', JSON.stringify({ fx: S.fx, amt: S.amt, group: S.group, facing: S.facing, timer: S.timer, grid: S.grid })); } catch (e) {} };
-  let built = false, gl = null, prog = null, tex = null, loc = {}, video = null, stream = null, raf = 0, t0 = 0, open = false, starting = false, cd = 0, cdT = null, polling = null, flat = null;
+  let rec = null, recChunks = [], recT = 0, recTick = null, micStream = null, built = false, gl = null, prog = null, tex = null, loc = {}, video = null, stream = null, raf = 0, t0 = 0, open = false, starting = false, cd = 0, cdT = null, polling = null, flat = null;
   const fxById = id => FX.find(x => x[0] === id) || FX[0];
   const toast = m => { const t = $('#cam-toast'); if (!t) return; t.textContent = m; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1500); };
   const buzz = () => { try { NT && NT.haptic && NT.haptic(); } catch (e) {} };
@@ -125,11 +125,11 @@ void main(){
       '<button class="cam-ic" data-cam="grid" id="cam-bg" aria-label="Grid">' + svg('grid') + '</button>' +
       '<button class="cam-ic" data-cam="timer" aria-label="Timer">' + svg('timer') + '<i id="cam-tm"></i></button>' +
       '<button class="cam-ic" data-cam="flip" aria-label="Flip camera">' + svg('flip') + '</button></div>' +
-      '<div class="cam-count" id="cam-count"></div><div class="cam-toast" id="cam-toast"></div><div class="cam-flash" id="cam-flash"></div>' +
+      '<div class="cam-rec" id="cam-rec"><i></i><b id="cam-rt">0:00</b></div><div class="cam-count" id="cam-count"></div><div class="cam-toast" id="cam-toast"></div><div class="cam-flash" id="cam-flash"></div>' +
       '<div class="cam-bot"><div class="cam-amt"><span>Intensity</span><input type="range" id="cam-amt" min="0" max="100"></div>' +
       '<div class="cam-groups" id="cam-groups"></div><div class="cam-fx" id="cam-fx"></div>' +
-      '<div class="cam-shut"><button class="cam-thumb" data-cam="gallery" id="cam-thumb" aria-label="Gallery">' + svg('img') + '</button>' +
-      '<button class="cam-btn" data-cam="shot" aria-label="Take photo"><i></i></button>' +
+      '<div class="cam-mode" id="cam-mode"><button data-cam="m-photo">Photo</button><button data-cam="m-video">Video</button></div><div class="cam-shut"><button class="cam-thumb" data-cam="gallery" id="cam-thumb" aria-label="Gallery">' + svg('img') + '</button>' +
+      '<button class="cam-btn" data-cam="shot" id="cam-shot" aria-label="Shutter"><i></i></button>' +
       '<button class="cam-cmp" id="cam-cmp" aria-label="Hold to compare">hold<br>orig</button></div></div>' +
       '<div class="cam-perm" id="cam-perm">' + svg('cam') + '<p id="cam-pm">Allow camera access to start.</p><button data-cam="perm">Allow camera</button></div>';
     L.addEventListener('click', e => { const b = e.target.closest('[data-cam]'); if (b) act(b.dataset.cam); });
@@ -150,6 +150,8 @@ void main(){
   function syncUI() {
     $('#cam-fxn').textContent = fxById(S.fx)[1]; $('#cam-amt').value = Math.round(S.amt * 100);
     $('#cam-tm').textContent = S.timer ? S.timer + 's' : ''; $('#cam-bg').classList.toggle('on', S.grid); $('#cam-grid').hidden = !S.grid;
+    const vid = S.mode === 'video'; $('#cam-shot').classList.toggle('vid', vid);
+    document.querySelectorAll('#cam-mode button').forEach(b => b.classList.toggle('on', b.dataset.cam === 'm-' + S.mode));
     document.querySelectorAll('#cam-fx button').forEach(b => b.classList.toggle('on', +b.dataset.fx === S.fx));
   }
   function pick(id) {
@@ -169,6 +171,7 @@ void main(){
     if (k === 'grid') { S.grid = !S.grid; save(); syncUI(); }
     else if (k === 'timer') { S.timer = S.timer === 0 ? 3 : S.timer === 3 ? 10 : 0; save(); syncUI(); toast(S.timer ? 'Timer ' + S.timer + ' s' : 'Timer off'); }
     else if (k === 'flip') { S.facing = S.facing === 'environment' ? 'user' : 'environment'; save(); S.zoom = 1; startCam(true); }
+    else if (k === 'm-photo' || k === 'm-video') { if (rec) return; S.mode = k.slice(2); save(); syncUI(); }
     else if (k === 'shot') shoot();
     else if (k === 'gallery') { try { const g = NT.getRoles().gallery; if (g) NT.launch(g); else toast('No gallery app found'); } catch (e) { toast('Saved photos are in Pictures/ClinCamera'); } }
     else if (k === 'perm') { askPerm(); }
@@ -198,7 +201,7 @@ void main(){
     starting = false;
   }
   function stopStream() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
-  function stopAll() { open = false; clearInterval(polling); clearInterval(cdT); cd = 0; $('#cam-count') && ($('#cam-count').textContent = ''); cancelAnimationFrame(raf); raf = 0; stopStream(); }
+  function stopAll() { if (rec) stopRec(); open = false; clearInterval(polling); clearInterval(cdT); cd = 0; $('#cam-count') && ($('#cam-count').textContent = ''); cancelAnimationFrame(raf); raf = 0; stopStream(); }
 
   /* ---------------- WebGL ---------------- */
   function initGL() {
@@ -236,11 +239,13 @@ void main(){
 
   /* ---------------- shutter ---------------- */
   function shoot() {
+    if (rec) { stopRec(); return; }
     if (cd) { clearInterval(cdT); cd = 0; $('#cam-count').textContent = ''; return; }
-    if (!S.timer) { snap(); return; }
+    if (!S.timer) { go(); return; }
     cd = S.timer; $('#cam-count').textContent = cd;
-    cdT = setInterval(() => { cd--; if (cd <= 0) { clearInterval(cdT); cd = 0; $('#cam-count').textContent = ''; snap(); } else { $('#cam-count').textContent = cd; buzz(); } }, 1000);
+    cdT = setInterval(() => { cd--; if (cd <= 0) { clearInterval(cdT); cd = 0; $('#cam-count').textContent = ''; go(); } else { $('#cam-count').textContent = cd; buzz(); } }, 1000);
   }
+  const go = () => S.mode === 'video' ? startRec() : snap();
   function snap() {
     if (!video || video.readyState < 2) { toast('Camera not ready'); return; }
     const cv = $('#cam-cv'); draw(performance.now() + 0); raf && 0;
@@ -254,8 +259,49 @@ void main(){
     toast(ok ? 'Saved · Pictures/ClinCamera' : 'Photo taken (could not save)');
   }
 
+  /* ---------------- video ---------------- */
+  const fmtT = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+  async function startRec() {
+    const cv = $('#cam-cv');
+    if (!video || video.readyState < 2) { toast('Camera not ready'); return; }
+    if (!window.MediaRecorder || !cv.captureStream) { toast('Video recording is not supported here'); return; }
+    let out;
+    try { out = cv.captureStream(30); } catch (e) { toast('Could not start recording'); return; }
+    try {
+      if (!P || P.has('mic')) { micStream = await navigator.mediaDevices.getUserMedia({ audio: true }); micStream.getAudioTracks().forEach(t => out.addTrack(t)); }
+      else { try { P.ask('mic'); } catch (e) {} toast('Recording without sound (allow mic for audio)'); }
+    } catch (e) { micStream = null; }
+    const types = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    const mime = types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '';
+    try { rec = new MediaRecorder(out, Object.assign({ videoBitsPerSecond: 6e6 }, mime ? { mimeType: mime } : {})); } catch (e) { rec = null; stopMic(); toast('Could not start recording'); return; }
+    recChunks = []; recT = 0;
+    rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+    rec.onstop = () => finishRec(rec && rec.mimeType || mime || 'video/webm');
+    rec.start(500);
+    buzz(); try { NT && NT.vibe && NT.vibe(40); } catch (e) {}
+    $('#acam').classList.add('recording'); $('#cam-rt').textContent = '0:00';
+    recTick = setInterval(() => { recT++; $('#cam-rt').textContent = fmtT(recT); if (recT >= 600) stopRec(); }, 1000);
+  }
+  function stopMic() { if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; } }
+  function stopRec() { clearInterval(recTick); if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch (e) { finishRec('video/webm'); } } }
+  function finishRec(mime) {
+    clearInterval(recTick); stopMic(); rec = null; const lay = $('#acam'); lay && lay.classList.remove('recording');
+    const blob = new Blob(recChunks, { type: mime }); recChunks = [];
+    if (!blob.size) { toast('Recording was empty'); return; }
+    const ext = /mp4/.test(mime) ? 'mp4' : 'webm', d = new Date(), p2 = n => String(n).padStart(2, '0');
+    const name = 'CLIN_' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '_' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + '.' + ext;
+    const fr = new FileReader();
+    fr.onload = () => {
+      let ok = false; const b64 = String(fr.result); const data = b64.slice(b64.indexOf(',') + 1);
+      try { ok = NT && NT.saveVideo ? NT.saveVideo(data, name, ext === 'mp4' ? 'video/mp4' : 'video/webm') : false; } catch (e) {}
+      const tb = $('#cam-thumb'); try { const th = document.createElement('canvas'); th.width = th.height = 120; const cv = $('#cam-cv'), m = Math.min(cv.width, cv.height); th.getContext('2d').drawImage(cv, (cv.width - m) / 2, (cv.height - m) / 2, m, m, 0, 0, 120, 120); tb.style.backgroundImage = 'url(' + th.toDataURL('image/jpeg', .8) + ')'; tb.classList.add('has'); } catch (e) {}
+      toast(ok ? 'Video saved · Movies/ClinCamera (' + fmtT(recT) + ')' : 'Video recorded (could not save)');
+    };
+    fr.readAsDataURL(blob);
+  }
+
   /* ---------------- lifecycle ---------------- */
-  document.addEventListener('visibilitychange', () => { if (!open) return; if (document.hidden) { cancelAnimationFrame(raf); raf = 0; stopStream(); } else startCam(true); });
+  document.addEventListener('visibilitychange', () => { if (!open) return; if (document.hidden) { if (rec) stopRec(); cancelAnimationFrame(raf); raf = 0; stopStream(); } else startCam(true); });
   window.NCam = {
     render() {
       if (!built) { built = true; build(); try { initGL(); } catch (e) { gl = null; flat = $('#cam-cv').getContext('2d'); } }

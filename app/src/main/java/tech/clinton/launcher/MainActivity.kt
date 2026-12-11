@@ -127,7 +127,11 @@ class MainActivity : Activity() {
             override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
                 runOnUiThread {
                     val cam = checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                    val ok = request.resources.filter { it == android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE && cam }.toTypedArray()
+                    val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    val ok = request.resources.filter {
+                        (it == android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE && cam) ||
+                            (it == android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE && mic)
+                    }.toTypedArray()
                     if (ok.isNotEmpty() && request.origin.host == origin) request.grant(ok) else request.deny()
                 }
             }
