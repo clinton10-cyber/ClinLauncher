@@ -33,6 +33,8 @@
   try { localStorage.removeItem('br.hist'); } catch (e) {}   // history is gone for good: never stored, no way to view it
   let st = { cur: -1, tabs: [], back: false, fwd: false };
   let built = false, onTop = false, sheet = '', kbOpen = false, homeMode = false, mode = 'n';
+  const consOn = {};   // tabs whose in-page console is open (keyed by tab index + address)
+  let cons = false, lastKey = '', lastCur = -1;
   let media = null, saves = {}, byId = {}, vaultOK = false, vItems = [], vIdx = -1, vMsg = '', delArm = false;
   const priv = () => mode === 'p';
   const curT = () => { const t = st.tabs[st.cur]; return t && !!t.i === priv() ? t : null; };
@@ -75,6 +77,9 @@
       '<button class="br-av" data-br="set" aria-label="Browser settings"><span id="br-fav">C</span></button>' +
       '<button class="br-ib br-count" data-br="tabs" aria-label="Tabs"><i id="br-tc">1</i></button>' +
       '<button class="br-ib" data-br="menu" aria-label="Menu">' + svg('vdots') + '<i class="bd" id="br-mc"></i></button></div>' +
+      '<div class="br-cons"><button class="br-cx" data-br="consoff" aria-label="Close console"><span class="ic-wrap">' + svg('x') + '</span><b>Close</b></button>' +
+      '<label class="br-jsf"><span class="br-jp">›</span><input id="br-js" data-kb="code" data-enter="run" inputmode="none" type="text" placeholder="JavaScript" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>' +
+      '<button class="br-run" data-br="jsrun" aria-label="Run">Run</button></div>' +
       '<div class="br-prog"><i id="br-bar"></i></div>' +
       '<div id="br-slot"><div id="br-start"></div></div></div><div id="br-sheet" hidden></div>';
     $('#browser').addEventListener('click', e => {
@@ -84,6 +89,10 @@
     u.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); u.blur(); go(u.value); } });
     u.addEventListener('focus', () => { kbOpen = true; u.select(); apply(); });
     u.addEventListener('blur', () => { kbOpen = false; apply(); });
+    const j = $('#br-js');
+    j.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runJs(); } });
+    j.addEventListener('focus', () => { kbOpen = true; apply(); });
+    j.addEventListener('blur', () => { kbOpen = false; apply(); });
     try { new ResizeObserver(place).observe($('#br-slot')); } catch (e) {}
     window.addEventListener('resize', place);
   }
@@ -91,8 +100,13 @@
   function apply() {
     if (!built) return;
     const start = showStart(), t = curT(), list = inMode();
+    const key = st.cur + '|' + (t && t.u || '');
+    // the page navigated (address changed, same tab) while its console was open: tidy up; a full page load already removed it
+    if (consOn[lastKey] && lastCur === st.cur && key !== lastKey) { try { N.brCmd('consoleoff', 0); } catch (e) {} delete consOn[lastKey]; }
+    lastKey = key; lastCur = st.cur; cons = !!consOn[key] && !start;
+    $('#browser').classList.toggle('cons-on', cons);
     $('#br-start').style.display = start ? 'block' : 'none';
-    try { N.brVisible(onTop && !sheet && !kbOpen && !start); } catch (e) {}
+    try { N.brVisible(onTop && !sheet && (!kbOpen || cons) && !start); } catch (e) {}
     const inp = $('#br-url'); if (document.activeElement !== inp) inp.value = (t && !homeMode) ? t.u : '';
     $('#br-sec').classList.toggle('warn', !!(t && !homeMode && t.u && t.u.indexOf('https') !== 0));
     $('#browser').classList.toggle('is-start', !!start);
@@ -102,6 +116,13 @@
     $('#br-bar').style.width = (t && t.p > 0 && t.p < 100 && !start ? t.p : 0) + '%';
     const dis = (k, off) => { const b = $('[data-br="' + k + '"]'); if (b) b.classList.toggle('dis', off); };
     dis('back', !((t && st.back && !homeMode) || (homeMode && t && t.u))); dis('fwd', !(t && st.fwd) || homeMode);
+  }
+
+  /* run a line of JavaScript in the page; the answer shows in the page's console log */
+  function runJs() {
+    const j = $('#br-js'), v = j.value.trim(); if (!v) return;
+    try { N.brEval(v); } catch (e) {}
+    j.value = '';
   }
 
   function renderStart() {
@@ -139,7 +160,7 @@
         '<button data-br="' + a + '"' + (on ? '' : ' class="dis"') + '><span class="ic-wrap">' + svg(ic) + '</span><b>' + l + '</b></button>').join('') + '</div>' +
         '<div class="br-tiles">' + [['＋', 'New tab', 'newtab'], ['◑', 'Private tab', 'private'],
         ['☰', 'Bookmarks', 'marks'], ['⇩', 'Grab media', 'grab'], ['▤', 'Vault', 'vault'], ['▶', 'Games', 'ink'],
-        ['›_', 'Console', 'cons'], ['↗', 'Open outside', 'ext'], ['⚙', 'Settings', 'set']].map(a => tile(a[0], a[1], a[2])).join('') + '</div>';
+        ['›_', cons ? 'Close console' : 'Console', 'cons'], ['↗', 'Open outside', 'ext'], ['⚙', 'Settings', 'set']].map(a => tile(a[0], a[1], a[2])).join('') + '</div>';
     } else if (sheet === 'tabs') {
       t = 'Tabs';
       h = '<div class="br-seg"><button data-br="mode" data-i="n" class="' + (!priv() ? 'on' : '') + '">Normal</button><button data-br="mode" data-i="p" class="' + (priv() ? 'on' : '') + '">Private</button></div>' +
@@ -217,7 +238,15 @@
       case 'wipe': marks = []; save(); renderSheet(); renderStart(); break;
       case 'tg': cfg[i] = !cfg[i]; save(); if (i === 'gray') N.brGray(cfg.gray); renderSheet(); break;
       case 'se': { const k = Object.keys(ENG); cfg.se = k[(k.indexOf(cfg.se) + 1) % k.length]; } save(); renderSheet(); break;
-      case 'cons': closeSheet(); setTimeout(() => N.brCmd('console', 0), 80); break;
+      case 'cons': {
+        closeSheet();
+        const k = st.cur + '|' + (t && t.u || '');
+        if (cons) { try { N.brCmd('consoleoff', 0); } catch (e) {} delete consOn[k]; apply(); }
+        else if (t && t.u && !showStart()) { consOn[k] = true; setTimeout(() => N.brCmd('console', 0), 80); apply(); }
+        break;
+      }
+      case 'consoff': { const k = st.cur + '|' + (t && t.u || ''); try { N.brCmd('consoleoff', 0); } catch (e) {} delete consOn[k]; try { Kb.hide(); } catch (e) {} kbOpen = false; apply(); break; }
+      case 'jsrun': runJs(); break;
       case 'ext': if (t && t.u) N.openUrl(t.u); break;
       case 'ink': if (window.__openLayer) window.__openLayer('ink'); break;
       case 'grab': if (!t || showStart()) media = []; else { media = null; N.brCmd('scan', 0); } openSheet('grab'); break;

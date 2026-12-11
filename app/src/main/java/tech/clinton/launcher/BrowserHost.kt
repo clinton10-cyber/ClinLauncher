@@ -262,6 +262,7 @@ return JSON.stringify(o.slice(0,80))})()"""
             "close" -> closeTab(arg)
             "closeinc" -> closeInc()
             "console" -> console()
+            "consoleoff" -> consoleOff()
             "scan" -> scan()
         }
     }
@@ -312,21 +313,42 @@ return JSON.stringify(o.slice(0,80))})()"""
         }
     }
 
-    /** Eruda devtools (Console, Elements, Network, Sources). Uses the bundled copy; falls back to the CDN. */
+    /** Eruda devtools (Console, Elements, Network, Sources), bundled with the app so it opens instantly and works on any site.
+     *  Its own text box is switched off: typing happens in the launcher's e-ink keyboard bar (see [eval]), because a text field
+     *  inside a page is exactly where Android keyboards stall. */
     private fun console() {
         val v = tabs.getOrNull(cur)?.web ?: return
         val src = try {
             act.assets.open("js/eruda.min.js").bufferedReader().use { it.readText() }
         } catch (_: Exception) { null }
+        val go = "var o={tool:['console','network','elements','resources','info'],autoScale:false,defaults:{displaySize:58,transparency:1,theme:'Light'}};" +
+            "function go(){try{if(!eruda._isInit)eruda.init(o);eruda.get('console').config.set('jsExecution',false);" +
+            "try{eruda._entryBtn._\$el.hide()}catch(e){}eruda.show();eruda.show('console')}catch(e){}}"
         val code = if (src != null) {
-            "(function(){if(window.eruda){eruda.show();return}try{" + src +
-                "\n;eruda.init();eruda.show()}catch(e){}})()"
+            // 'define/module/exports' are shadowed so pages that ship an AMD/CommonJS loader cannot swallow the library
+            "(function(){var define,module,exports;" + go + "if(window.eruda){go();return}try{" + src + "\n;go()}catch(e){}})()"
         } else {
-            "(function(){if(window.eruda){eruda.show();return}var s=document.createElement('script');" +
+            "(function(){" + go + "if(window.eruda){go();return}var s=document.createElement('script');" +
                 "s.src='https://cdn.jsdelivr.net/npm/eruda@3.0.1/eruda.min.js';" +
-                "s.onload=function(){eruda.init();eruda.show()};(document.body||document.documentElement).appendChild(s)})()"
+                "s.onload=go;(document.body||document.documentElement).appendChild(s)})()"
         }
         v.evaluateJavascript(code, null)
+    }
+
+    /** Close the in-page console completely (panel and floating button). */
+    private fun consoleOff() {
+        tabs.getOrNull(cur)?.web?.evaluateJavascript(
+            "(function(){try{if(window.eruda&&eruda._isInit){eruda.hide();eruda.destroy()}}catch(e){}})()", null)
+    }
+
+    /** Run a line typed in the launcher's console bar inside the current page; the result lands in the console log. */
+    fun eval(code: String) {
+        val v = tabs.getOrNull(cur)?.web ?: return
+        val q = org.json.JSONObject.quote(code)
+        v.evaluateJavascript(
+            "(function(){var c=" + q + ";console.log('\\u203a '+c);try{var r=(0,eval)(c);" +
+                "if(r&&typeof r.then==='function'){r.then(function(x){console.log(x)},function(e){console.error(e)})}else{console.log(r)}}" +
+                "catch(e){console.error(e)}})()", null)
     }
 
     /** Look for videos and images on the page (DOM + network sightings) and hand the list to the UI. */

@@ -239,6 +239,7 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun mvDelete(name: String): Boolean = MediaVault.delete(a, name)
     @JavascriptInterface fun mvExport(name: String): Boolean = MediaVault.export(a, name)
     @JavascriptInterface fun brCmd(cmd: String, arg: Int) = ui { a.browser.cmd(cmd, arg) }
+    @JavascriptInterface fun brEval(code: String) = ui { a.browser.eval(code) }
     @JavascriptInterface fun brGray(on: Boolean) = ui { a.browser.gray(on) }
 
     // ---- Device state ----------------------------------------------------------------------

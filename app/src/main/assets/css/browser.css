@@ -129,3 +129,19 @@
 .br-quick .ic-wrap .ic{width:26px;height:26px;stroke-width:2}
 .br-quick b{font:500 .72rem var(--sans)}
 .br-quick .dis{opacity:.3;pointer-events:none}
+
+/* ---- console bar: close button + JavaScript line typed with the launcher's own e-ink keyboard ---- */
+.br-cons{display:none;align-items:center;gap:8px;padding:2px 10px 8px}
+#browser.cons-on .br-cons{display:flex}
+.br-cx{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 14px 0 10px;border:var(--lw) solid var(--ink);border-radius:999px;background:var(--ink);color:var(--paper)}
+.br-cx .ic-wrap{display:block;width:20px;height:20px}
+.br-cx .ic-wrap .ic{width:20px;height:20px;stroke-width:2.4}
+.br-cx b{font:700 .9rem var(--sans)}
+.br-cx:active{background:var(--paper);color:var(--ink)}
+.br-jsf{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border:var(--lw) solid var(--ink);border-radius:999px;background:var(--paper2)}
+.br-jp{font:700 1.1rem var(--mono)}
+.br-jsf input{flex:1;min-width:0;font:500 .95rem var(--mono);background:none;border:0;outline:0;color:var(--ink)}
+.br-run{flex:none;height:44px;padding:0 16px;border:var(--lw) solid var(--ink);border-radius:999px;font:700 .9rem var(--sans)}
+.br-run:active{background:var(--ink);color:var(--paper)}
+/* while typing in the console, the page shrinks to the area above the keyboard so the log stays visible */
+body.kb #browser.cons-on #br-slot{margin-bottom:var(--kbh,0px)}
