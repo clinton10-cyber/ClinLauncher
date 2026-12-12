@@ -72,7 +72,15 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle --no-daemon --stacktrace assembleRelease
+        run: |
+          set +e
+          gradle --no-daemon --stacktrace assembleRelease 2>&1 | tee /tmp/build.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            # surface the real compiler / Gradle errors as annotations so they show on the run summary
+            grep -E '^e: |What went wrong|Could not resolve|Execution failed|^> ' /tmp/build.log | head -25 | while IFS= read -r l; do echo "::error::${l:0:480}"; done
+          fi
+          exit $rc
 
       - name: Name the APK
         run: |
