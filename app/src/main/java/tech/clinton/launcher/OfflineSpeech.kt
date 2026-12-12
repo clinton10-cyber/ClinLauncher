@@ -73,8 +73,10 @@ class OfflineSpeech(private val ctx: Context) {
         Thread { try { ensureModel() } catch (_: Throwable) {} }.start()
     }
 
-    private fun pick(h: String?, key: String): String? =
-        try { JSONObject(h ?: return null).optString(key).trim().ifEmpty { null } } catch (_: Exception) { null }
+    private fun pick(h: String?, key: String): String? {
+        if (h == null) return null
+        return try { JSONObject(h).optString(key).trim().ifEmpty { null } } catch (_: Exception) { null }
+    }
 
     fun start(cont: Boolean, cb: Callback) {
         if (starting || svc != null) return
