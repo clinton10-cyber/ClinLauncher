@@ -61,6 +61,7 @@
       brLoad: u => B.brLoad(String(u)), brCmd: (c, a) => B.brCmd(String(c), a | 0), brEval: c => B.brEval(String(c)), brNewTab: (u, i) => B.brNewTab(String(u || ''), !!i), brGray: o => B.brGray(!!o),
       brSave: (id, u, t, d) => B.brSave(String(id), String(u), String(t || ''), String(d || 'vault')),
       mvList: () => J(B.mvList(), []), mvDelete: n => B.mvDelete(String(n)), mvExport: n => B.mvExport(String(n)),
+      mvPlay: n => { try { return !!B.mvPlay(String(n)); } catch (e) { return false; } },
     };
     return;
   }
@@ -120,7 +121,7 @@
   };
   window.Native = {
     brBounds() {}, brVisible() {}, brCmd() {}, brEval(c) { try { console.log((0, eval)(c)); } catch (e) { console.error(e); } }, brGray() {}, brNewTab(u) { if (u) window.open(u, '_blank'); }, brLoad(u) { window.open(u, '_blank'); },
-    brSave() {}, mvList: () => [], mvDelete: () => false, mvExport: () => false,
+    brSave() {}, mvList: () => [], mvDelete: () => false, mvExport: () => false, mvPlay: () => false,
     real: false,
     getApps: () => names.map(n => ({ p: pk[n], l: n })).sort((a, b) => a.l.localeCompare(b.l)),
     getRoles: () => roles,

@@ -149,6 +149,13 @@
   const xb = att => '<button class="br-x" ' + att + ' aria-label="Remove">✕</button>';
   const tile = (g, l, a) => '<button class="br-tile" data-br="' + a + '"><i>' + g + '</i><b>' + l + '</b></button>';
   const vsrc = m => '/vault/' + encodeURIComponent(m.n);
+  const vthumb = m => m.k === 'video' ? '/vaultthumb/' + encodeURIComponent(m.n) : vsrc(m);
+  function playVault(m) {
+    let ok = false;
+    try { ok = !!(N.mvPlay && N.mvPlay(m.n)); } catch (e) {}
+    if (!ok) vMsg = 'This video needs the latest launcher app before it can play.';
+    return ok;
+  }
 
   function renderSheet() {
     let t = '', h = '';
@@ -188,13 +195,14 @@
     } else if (sheet === 'vault') {
       t = 'Vault';
       h = vItems.length ? '<p class="br-sub">' + vItems.length + ' item' + (vItems.length > 1 ? 's' : '') + ' · private to this launcher</p><div class="br-grid">' +
-        vItems.map((m, i) => '<button class="br-th" data-br="vopen" data-i="' + i + '">' + (m.k === 'video' ? '<video src="' + vsrc(m) + '#t=0.1" preload="metadata" muted playsinline></video><span class="br-tag">VIDEO</span>' : '<img src="' + vsrc(m) + '" alt="">') + '<small>' + sz(m.s) + '</small></button>').join('') + '</div>'
+        vItems.map((m, i) => '<button class="br-th" data-br="vopen" data-i="' + i + '">' + (m.k === 'video' ? '<img src="' + vthumb(m) + '" alt=""><span class="br-tag">VIDEO</span>' : '<img src="' + vsrc(m) + '" alt="">') + '<small>' + sz(m.s) + '</small></button>').join('') + '</div>'
         : '<p class="br-sub">Nothing saved yet</p><p class="br-note" style="text-align:left">Open a page with a video or photo, tap Grab, then save it here.</p>';
     } else if (sheet === 'view') {
       const m = vItems[vIdx]; if (!m) { openVault(); return; }
       t = m.k === 'video' ? 'Video' : 'Image';
-      h = '<div class="br-media">' + (m.k === 'video' ? '<video src="' + vsrc(m) + '" controls playsinline autoplay></video>' : '<img src="' + vsrc(m) + '" alt="">') + '</div>' +
+      h = '<div class="br-media">' + (m.k === 'video' ? '<img src="' + vthumb(m) + '" alt="">' : '<img src="' + vsrc(m) + '" alt="">') + '</div>' +
         '<p class="br-sub">' + esc(m.n.replace(/^\d+_/, '')) + ' · ' + sz(m.s) + '</p>' + (vMsg ? '<p class="br-note" style="text-align:left">' + esc(vMsg) + '</p>' : '') +
+        (m.k === 'video' ? '<button class="br-btn" data-br="vplay">Play</button>' : '') +
         '<button class="br-btn" data-br="vexp">Export to gallery</button><button class="br-btn" data-br="vdel">' + (delArm ? 'Tap again to delete' : 'Delete') + '</button><button class="br-btn" data-br="vback">Back to vault</button>';
     } else if (sheet === 'set') {
       t = 'Settings';
@@ -256,7 +264,14 @@
         N.brSave(id, m.u, (t && t.t) || fname(m.u), d || 'vault'); renderSheet(); break;
       }
       case 'vault': gate(openVault); break;
-      case 'vopen': vIdx = +i; delArm = false; vMsg = ''; openSheet('view'); break;
+      case 'vopen': {
+        vIdx = +i; delArm = false; vMsg = '';
+        const m = vItems[vIdx];
+        openSheet('view');
+        if (m && m.k === 'video' && !playVault(m)) renderSheet();
+        break;
+      }
+      case 'vplay': { const m = vItems[vIdx]; if (m && m.k === 'video' && !playVault(m)) renderSheet(); break; }
       case 'vback': openVault(); break;
       case 'vdel': { const m = vItems[vIdx]; if (!m) break; if (!delArm) { delArm = true; renderSheet(); } else { N.mvDelete(m.n); openVault(); } break; }
       case 'vexp': { const m = vItems[vIdx]; if (!m) break; vMsg = N.mvExport(m.n) ? 'Copied to the gallery (Movies or Pictures / ClinVault).' : 'Export needs Android 10 or newer.'; renderSheet(); break; }

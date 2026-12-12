@@ -65,7 +65,15 @@ object MediaVault {
         return out
     }
 
-    fun delete(c: Context, name: String): Boolean = file(c, name)?.delete() ?: false
+    fun delete(c: Context, name: String): Boolean {
+        val f = file(c, name) ?: return false
+        val ok = f.delete()
+        File(thumbDir(c), name + ".jpg").delete()
+        return ok
+    }
+
+    /** A real file the player can open. Rejects names that could escape the vault folder. */
+    fun resolve(c: Context, name: String): File? = file(c, name)
 
     /** Copy a vault file out to the gallery (Movies/ClinVault or Pictures/ClinVault). Needs Android 10+. */
     fun export(c: Context, name: String, folder: String = "ClinVault"): Boolean {
@@ -214,5 +222,35 @@ object MediaVault {
         }
         h["Content-Length"] = len.toString()
         return WebResourceResponse(mime, null, 200, "OK", h, FileInputStream(f))
+    }
+
+    private fun thumbDir(c: Context) = File(c.cacheDir, "vaultthumbs").also { it.mkdirs() }
+
+    /** One JPEG frame so the vault grid can show the video. Images already load; video tags do not. */
+    fun serveThumb(c: Context, name: String): WebResourceResponse {
+        val f = file(c, name) ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        if (kindOf(name) != "video") return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        val jpg = poster(c, f) ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        val h = HashMap<String, String>()
+        h["Cache-Control"] = "no-cache"
+        h["Content-Length"] = jpg.length().toString()
+        return WebResourceResponse("image/jpeg", null, 200, "OK", h, FileInputStream(jpg))
+    }
+
+    private fun poster(c: Context, f: File): File? {
+        val out = File(thumbDir(c), f.name + ".jpg")
+        if (out.isFile && out.length() > 0L && out.lastModified() >= f.lastModified()) return out
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(f.absolutePath)
+            val bmp = r.getFrameAtTime(400_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: r.getFrameAtTime() ?: return null
+            FileOutputStream(out).use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, it) }
+            bmp.recycle()
+        } catch (_: Exception) {
+            return null
+        } finally {
+            try { r.release() } catch (_: Exception) {}
+        }
+        return if (out.isFile && out.length() > 0L) out else null
     }
 }

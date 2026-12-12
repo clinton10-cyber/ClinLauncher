@@ -8,18 +8,24 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.LruCache
+import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.MediaController
+import android.widget.TextView
+import android.widget.Toast
+import android.widget.VideoView
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -38,6 +44,9 @@ class MainActivity : Activity() {
 
     lateinit var web: WebView
     lateinit var browser: BrowserHost
+    private lateinit var stage: FrameLayout
+    private var vaultPlayer: FrameLayout? = null
+    private var vaultVideo: VideoView? = null
     private var night = false
     private var lastTop = 0
     var csbH = 16
@@ -107,6 +116,7 @@ class MainActivity : Activity() {
                 val u = request?.url ?: return null
                 if (u.host != origin) return null
                 val p = u.path ?: "/"
+                if (p.startsWith("/vaultthumb/")) return MediaVault.serveThumb(this@MainActivity, p.removePrefix("/vaultthumb/"))
                 // Private media vault files (Clinton Browser), with Range support so video can seek.
                 if (p.startsWith("/vault/")) return MediaVault.serve(this@MainActivity, p.removePrefix("/vault/"), request.requestHeaders?.get("Range"))
                 return serve(u)
@@ -139,6 +149,7 @@ class MainActivity : Activity() {
 
         // Root frame: the launcher UI, with Clinton Browser's page WebViews laid over it on demand.
         val root = FrameLayout(this)
+        stage = root
         root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         browser = BrowserHost(this, root)
         setContentView(root)
@@ -366,6 +377,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        try { vaultVideo?.pause() } catch (_: Exception) {}
         super.onPause()
     }
 
@@ -377,6 +389,7 @@ class MainActivity : Activity() {
             return
         }
         if (intent?.hasCategory(Intent.CATEGORY_HOME) == true) {
+            closeVaultPlayer()
             if (GlanceHook.consume()) js("window.__screenOff&&window.__screenOff()")
             else if (RecentsHook.consume()) js("window.__openRecents&&window.__openRecents()")
             else js("window.__home&&window.__home()")
@@ -385,6 +398,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (closeVaultPlayer()) return
         // The launcher never closes; the web UI decides what "back" means.
         js("window.__back&&window.__back()")
     }
@@ -404,6 +418,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        closeVaultPlayer()
         ClinNotificationListener.onChange = null
         ClinNotificationListener.onPosted = null
         try { unregisterReceiver(systemReceiver) } catch (_: Exception) {}
@@ -414,6 +429,73 @@ class MainActivity : Activity() {
     }
 
     // ---- Local content server (assets + app icons) -------------------------------------
+
+    /** Play a vault video with the system player. The page's video tag cannot open these files. */
+    fun playVault(name: String): Boolean {
+        val f = MediaVault.resolve(this, name) ?: return false
+        runOnUiThread { showVault(f) }
+        return true
+    }
+
+    fun closeVaultPlayer(): Boolean {
+        if (vaultPlayer == null) return false
+        val go = {
+            try { vaultVideo?.stopPlayback() } catch (_: Exception) {}
+            vaultPlayer?.let { if (::stage.isInitialized) stage.removeView(it) }
+            vaultPlayer = null
+            vaultVideo = null
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) go() else runOnUiThread { go() }
+        return true
+    }
+
+    private fun showVault(f: File) {
+        closeVaultPlayer()
+        val frame = FrameLayout(this)
+        frame.setBackgroundColor(Color.BLACK)
+        frame.elevation = 80f
+        val vv = VideoView(this)
+        vv.keepScreenOn = true
+        frame.addView(vv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+        val close = TextView(this)
+        close.text = "Close"
+        close.setTextColor(Color.WHITE)
+        close.textSize = 16f
+        close.setPadding(48, lastTop + 36, 48, 36)
+        close.setOnClickListener { closeVaultPlayer() }
+        frame.addView(close, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
+        stage.addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        frame.bringToFront()
+        vaultPlayer = frame
+        vaultVideo = vv
+        val mc = MediaController(this)
+        try {
+            vv.setMediaController(mc)
+            mc.setAnchorView(vv)
+        } catch (_: Exception) {}
+        vv.setOnPreparedListener { mp ->
+            val vw = mp.videoWidth
+            val vh = mp.videoHeight
+            val sw = frame.width
+            val sh = frame.height
+            if (vw > 0 && vh > 0 && sw > 0 && sh > 0) {
+                val scale = minOf(sw.toFloat() / vw, sh.toFloat() / vh)
+                val lp = vv.layoutParams as FrameLayout.LayoutParams
+                lp.width = (vw * scale).toInt().coerceAtLeast(1)
+                lp.height = (vh * scale).toInt().coerceAtLeast(1)
+                lp.gravity = Gravity.CENTER
+                vv.layoutParams = lp
+            }
+            mp.start()
+        }
+        vv.setOnErrorListener { _, _, _ ->
+            Toast.makeText(this, "This video cannot play on this phone", Toast.LENGTH_LONG).show()
+            closeVaultPlayer()
+            true
+        }
+        vv.setVideoPath(f.absolutePath)
+        vv.start()
+    }
 
     private fun serve(u: Uri): WebResourceResponse {
         val path = u.path ?: "/"
