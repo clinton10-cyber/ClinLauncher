@@ -77,8 +77,9 @@ jobs:
           gradle --no-daemon --stacktrace assembleRelease 2>&1 | tee /tmp/build.log
           rc=${PIPESTATUS[0]}
           if [ "$rc" -ne 0 ]; then
-            # surface the real compiler / Gradle errors as annotations so they show on the run summary
-            grep -E '^e: |What went wrong|Could not resolve|Execution failed|^> ' /tmp/build.log | head -25 | while IFS= read -r l; do echo "::error::${l:0:480}"; done
+            # surface the real compiler / Gradle errors as ONE annotation (GitHub shows only 10 per step)
+            msg=$({ grep -E '^e: ' /tmp/build.log | head -20; grep -A6 'What went wrong' /tmp/build.log | head -14; } | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print substr($0,1,300)}')
+            echo "::error title=Build errors::${msg:0:3800}"
           fi
           exit $rc
 
