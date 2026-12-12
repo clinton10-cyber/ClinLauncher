@@ -15,6 +15,8 @@ android {
         targetSdk = 34
         versionCode = runNumber
         versionName = "1.0.$runNumber"
+        // Vosk ships native code per CPU; phones are arm, so skip x86 to keep the APK smaller.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Optional stable signing so updates install over the previous version.
@@ -52,4 +54,10 @@ android {
         abortOnError = false
         checkReleaseBuilds = false
     }
+}
+
+dependencies {
+    // Built-in offline speech recognition (Vosk). The English model itself is fetched into assets/vosk-model by the build workflow.
+    implementation("com.alphacephei:vosk-android:0.3.47")
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
 }

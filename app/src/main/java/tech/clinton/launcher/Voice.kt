@@ -22,6 +22,9 @@ class Voice(private val a: MainActivity) {
     private var lang = ""
     private var gotAny = false
     private var onDevice = false
+    private val offlineEngine by lazy { OfflineSpeech(a) }
+    private var builtin = false   // true while the bundled offline engine (Vosk) is listening
+    private var heard = false
     private var stage = 0        // 0 = on-device offline, 1 = system recogniser preferring offline, 2 = system recogniser, online allowed
 
     private fun onDeviceOk(): Boolean =
@@ -29,7 +32,9 @@ class Voice(private val a: MainActivity) {
 
     fun info(): String {
         val ok = try { SpeechRecognizer.isRecognitionAvailable(a) } catch (_: Throwable) { false }
-        return JSONObject().put("ok", ok || onDeviceOk()).put("offline", onDeviceOk()).toString()
+        val bundled = OfflineSpeech.bundled(a)
+        if (bundled) offlineEngine.warm()
+        return JSONObject().put("ok", ok || onDeviceOk() || bundled).put("offline", onDeviceOk() || bundled).put("builtin", bundled).toString()
     }
 
     private fun emit(type: String, text: String) {
@@ -40,8 +45,9 @@ class Voice(private val a: MainActivity) {
         a.runOnUiThread {
             try {
                 teardown()
-                active = true; continuous = cont; lang = language; gotAny = false
+                active = true; continuous = cont; lang = language; gotAny = false; heard = false
                 if (a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { active = false; emit("error", "perm"); return@runOnUiThread }
+                if (OfflineSpeech.bundled(a) && OfflineSpeech.supports(lang)) { startBuiltin(); return@runOnUiThread }
                 stage = if (onDeviceOk()) 0 else 1
                 create()
                 listen()
@@ -51,6 +57,36 @@ class Voice(private val a: MainActivity) {
                 emit("error", "unavailable")
             }
         }
+    }
+
+    /** Built-in engine: a Vosk model shipped inside the APK. No network and no Google speech service needed. */
+    private fun startBuiltin() {
+        builtin = true
+        emit("start", "offline")
+        offlineEngine.start(continuous, object : OfflineSpeech.Callback {
+            override fun ready() { emit("ready", "") }
+            override fun partial(t: String) { if (builtin) { heard = true; emit("partial", t) } }
+            override fun result(t: String) {
+                if (!builtin) return
+                heard = true
+                emit("final", t)
+                if (!continuous && active) stop()
+            }
+            override fun end() {
+                if (!builtin) return
+                if (!heard && !continuous) emit("error", "nospeech")
+                finish()
+            }
+            override fun error(m: String) {
+                if (!builtin) return
+                builtin = false
+                offlineEngine.release()
+                if (!active) { emit("end", ""); return }
+                // the bundled model failed to load: quietly fall back to the system recogniser
+                stage = if (onDeviceOk()) 0 else 1
+                try { create(); listen(); emit("start", "system") } catch (_: Throwable) { emit("error", "unavailable"); finish() }
+            }
+        })
     }
 
     private fun create() {
@@ -88,6 +124,12 @@ class Voice(private val a: MainActivity) {
 
     fun stop() {
         a.runOnUiThread {
+            if (builtin) {
+                active = false
+                offlineEngine.stop()
+                a.web.postDelayed({ if (builtin) finish() }, 1500)   // in case the final result never arrives
+                return@runOnUiThread
+            }
             val wasActive = active
             active = false
             try { sr?.stopListening() } catch (_: Throwable) {}
@@ -96,6 +138,7 @@ class Voice(private val a: MainActivity) {
     }
 
     private fun teardown() {
+        if (builtin) { builtin = false; try { offlineEngine.release() } catch (_: Throwable) {} }
         try { sr?.cancel() } catch (_: Throwable) {}
         try { sr?.destroy() } catch (_: Throwable) {}
         sr = null
