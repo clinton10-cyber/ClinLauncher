@@ -7,5 +7,3 @@ local.properties
 .idea/
 *.iml
 .DS_Store
-# offline speech model is downloaded by the build workflow
-app/src/main/assets/vosk-model/

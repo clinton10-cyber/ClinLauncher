@@ -12,8 +12,8 @@ import kotlin.math.tanh
 /**
  * Microphone capture with a "hearing range" boost, so quiet or distant voices reach the speech
  * engine louder. Android's speech recogniser has no gain control of its own, so the launcher
- * records the audio itself and raises it before handing it over (Vosk directly, Google through
- * RecognizerIntent.EXTRA_AUDIO_SOURCE on Android 13+).
+ * records the audio itself and raises it before handing it over (Google through
+ * RecognizerIntent.EXTRA_AUDIO_SOURCE on Android 13+, and voice clips in Notes).
  *
  * The boost is a soft curve (tanh), not a plain multiply: quiet sound is raised almost linearly
  * and loud sound is squeezed smoothly, so a raised voice near the phone does not clip.

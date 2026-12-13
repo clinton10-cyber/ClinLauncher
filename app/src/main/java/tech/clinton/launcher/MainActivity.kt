@@ -111,6 +111,7 @@ class MainActivity : Activity() {
         this.bridgeRef = bridge
         web.addJavascriptInterface(bridge, "ClinBridge")
         web.addJavascriptInterface(PhoneTools(this), "ClinPhone")
+        web.addJavascriptInterface(NoteAudio(this), "ClinNoteAudio")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val u = request?.url ?: return null

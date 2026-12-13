@@ -18,12 +18,12 @@ import java.nio.ByteOrder
  * Speech-to-text for voice commands and voice notes.
  *
  * NOTE: Google's online speech recognition is the default (Profile -> Voice -> Speech recognition).
- * It is the most accurate. The bundled offline engine (Vosk) is used when the person picks Offline,
- * and automatically when Google fails because there is no internet.
+ * It is the most accurate. The phone's own on-device recogniser is used when the person picks Offline.
+ * Voice notes in Notes do not use this class: they record audio and convert it later (see NoteAudio).
  *
  * Hearing range (Profile -> Voice -> Hearing range, 1 Near .. 5 Max): the launcher records the mic
- * itself and boosts quiet / distant voices (see HearingMic). Vosk gets the boosted audio directly.
- * Google gets it through RecognizerIntent.EXTRA_AUDIO_SOURCE (Android 13+). If the Google service
+ * itself and boosts quiet / distant voices (see HearingMic).
+ * Google gets the boosted audio through RecognizerIntent.EXTRA_AUDIO_SOURCE (Android 13+). If the Google service
  * ignores that extra, one retry runs without it and the launcher remembers not to use it again.
  *
  * Results are pushed to the web UI through window.NVoice._ev(type, text).
@@ -35,9 +35,6 @@ class Voice(private val a: MainActivity) {
     private var lang = ""
     private var gotAny = false
     private var onDevice = false
-    private val offlineEngine by lazy { OfflineSpeech(a) }
-    private var builtin = false   // true while the bundled offline engine (Vosk) is listening
-    private var heard = false
     private var stage = 0        // 0 = on-device offline, 1 = system recogniser preferring offline, 2 = system recogniser (Google), online allowed
 
     // Hearing range plumbing for the Google recogniser (Android 13+)
@@ -47,7 +44,6 @@ class Voice(private val a: MainActivity) {
     private var usePipe = false
     private var pipeTried = false
     private var wasLoud = false
-    private var offlineTried = false
 
     private val prefs get() = a.getSharedPreferences("clin", android.content.Context.MODE_PRIVATE)
     /** "google" (online, default) or "offline". */
@@ -60,9 +56,7 @@ class Voice(private val a: MainActivity) {
 
     fun info(): String {
         val ok = try { SpeechRecognizer.isRecognitionAvailable(a) } catch (_: Throwable) { false }
-        val bundled = OfflineSpeech.bundled(a)
-        if (bundled) offlineEngine.warm()
-        return JSONObject().put("ok", ok || onDeviceOk() || bundled).put("offline", onDeviceOk() || bundled).put("builtin", bundled)
+        return JSONObject().put("ok", ok || onDeviceOk()).put("offline", onDeviceOk())
             .put("engine", engine()).put("range", range()).toString()
     }
 
@@ -74,11 +68,10 @@ class Voice(private val a: MainActivity) {
         a.runOnUiThread {
             try {
                 teardown()
-                active = true; continuous = cont; lang = language; gotAny = false; heard = false
-                pipeTried = false; offlineTried = false; wasLoud = false
+                active = true; continuous = cont; lang = language; gotAny = false
+                pipeTried = false; wasLoud = false
                 if (a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { active = false; emit("error", "perm"); return@runOnUiThread }
                 val google = engine() == "google"
-                if (!google && OfflineSpeech.bundled(a) && OfflineSpeech.supports(lang)) { startBuiltin(); return@runOnUiThread }
                 stage = if (google) 2 else if (onDeviceOk()) 0 else 1
                 create()
                 listen()
@@ -88,36 +81,6 @@ class Voice(private val a: MainActivity) {
                 emit("error", "unavailable")
             }
         }
-    }
-
-    /** Built-in engine: a Vosk model shipped inside the APK. No network and no Google speech service needed. */
-    private fun startBuiltin() {
-        builtin = true
-        emit("start", "offline")
-        offlineEngine.start(continuous, range(), object : OfflineSpeech.Callback {
-            override fun ready() { emit("ready", "") }
-            override fun partial(t: String) { if (builtin) { heard = true; emit("partial", t) } }
-            override fun result(t: String) {
-                if (!builtin) return
-                heard = true
-                emit("final", t)
-                if (!continuous && active) stop()
-            }
-            override fun end() {
-                if (!builtin) return
-                if (!heard && !continuous) emit("error", "nospeech")
-                finish()
-            }
-            override fun error(m: String) {
-                if (!builtin) return
-                builtin = false
-                offlineEngine.release()
-                if (!active) { emit("end", ""); return }
-                // the bundled model failed to load: quietly fall back to the system recogniser
-                stage = if (engine() == "google") 2 else if (onDeviceOk()) 0 else 1
-                try { create(); listen(); emit("start", "system") } catch (_: Throwable) { emit("error", "unavailable"); finish() }
-            }
-        })
     }
 
     /** Google's own recognition service, so "online" really means Google even if another vendor's recogniser is the phone default. */
@@ -219,16 +182,6 @@ class Voice(private val a: MainActivity) {
         return true
     }
 
-    /** Google failed (usually no internet): switch to the bundled offline engine for this session. */
-    private fun toOffline(): Boolean {
-        if (!active || engine() != "google" || offlineTried) return false
-        if (!OfflineSpeech.bundled(a) || !OfflineSpeech.supports(lang)) return false
-        offlineTried = true
-        teardown()
-        startBuiltin()
-        return true
-    }
-
     private fun listen() {
         stopPipe()
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -246,12 +199,6 @@ class Voice(private val a: MainActivity) {
 
     fun stop() {
         a.runOnUiThread {
-            if (builtin) {
-                active = false
-                offlineEngine.stop()
-                a.web.postDelayed({ if (builtin) finish() }, 1500)   // in case the final result never arrives
-                return@runOnUiThread
-            }
             val wasActive = active
             active = false
             try { sr?.stopListening() } catch (_: Throwable) {}
@@ -261,7 +208,6 @@ class Voice(private val a: MainActivity) {
     }
 
     private fun teardown() {
-        if (builtin) { builtin = false; try { offlineEngine.release() } catch (_: Throwable) {} }
         stopPipe()
         try { sr?.cancel() } catch (_: Throwable) {}
         try { sr?.destroy() } catch (_: Throwable) {}
@@ -319,8 +265,8 @@ class Voice(private val a: MainActivity) {
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> { if (continuous && active) again() else { emit("error", "busy"); finish() } }
                 12, 13 -> { if (!fallback()) { emit("error", "nolang"); finish() } }   // language not supported / unavailable offline
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { emit("error", "perm"); finish() }
-                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> { if (!fallback() && !toOffline()) { emit("error", "offline"); finish() } }
-                else -> { if (!fallback() && !toOffline()) { emit("error", "fail"); finish() } }
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> { if (!fallback()) { emit("error", "offline"); finish() } }
+                else -> { if (!fallback()) { emit("error", "fail"); finish() } }
             }
         }
     }

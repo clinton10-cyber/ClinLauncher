@@ -57,16 +57,6 @@ jobs:
       - name: Fetch Eruda (console for Clinton Browser)
         run: curl -fsSL -o app/src/main/assets/js/eruda.min.js https://cdn.jsdelivr.net/npm/eruda@3.0.1/eruda.min.js || echo "Eruda not fetched; the console will load from the CDN instead"
 
-      - name: Fetch offline speech model (Vosk, small English)
-        run: |
-          if curl -fsSL -o /tmp/vosk-model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip && unzip -q /tmp/vosk-model.zip -d /tmp/vosk; then
-            rm -rf app/src/main/assets/vosk-model
-            mv /tmp/vosk/vosk-model-small-en-us-0.15 app/src/main/assets/vosk-model
-            du -sh app/src/main/assets/vosk-model
-          else
-            echo "Vosk model not fetched; the app will use the system speech recogniser instead"
-          fi
-
       - name: Build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

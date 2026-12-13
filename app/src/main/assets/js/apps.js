@@ -107,49 +107,132 @@
   }
 
   /* ---------- Notes ---------- */
+  /* A note is text plus optional voice clips (n.a). A clip is recorded as audio on the phone; once there is a
+     network connection it is converted to text and added to the note. Clip status: q waiting, w converting,
+     d added to the note, e no speech found, f failed, u converting not supported on this Android version. */
   let notes = LS.get('clin.notes', []), cur = null;
+  notes.forEach(n => (n.a || []).forEach(c => { if (c.s === 'w') c.s = 'q'; }));
   const saveN = () => LS.set('clin.notes', notes);
-  const title = n => (n.t.split('\n')[0] || '').trim() || 'New note';
+  const title = n => (n.t.split('\n')[0] || '').trim() || (n.a && n.a.length ? 'Voice note' : 'New note');
+  const keep = n => !!(n.t.trim() || (n.a && n.a.length));
+  const waiting = n => (n.a || []).filter(c => c.s === 'q' || c.s === 'w').length;
+  const online = () => { try { const x = window.Native, s = x && x.real && x.getNet ? x.getNet() : ''; return s ? s !== 'none' : navigator.onLine; } catch (e) { return navigator.onLine; } };
+  const fmt = t => { const s = String(t || '').trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; };
+
+  const NAu = window.ClinNoteAudio || null, mockN = { t: 0, busy: false };
+  const NA = {
+    can: () => NAu ? NAu.canTranscribe() : true,
+    start: id => NAu ? NAu.start(id) : (mockN.t = Date.now(), true),
+    stop: () => NAu ? NAu.stop() : Math.max(1000, Date.now() - mockN.t),
+    play: id => NAu ? NAu.play(id) : false, playing: () => NAu ? NAu.playing() : '', stopPlay: () => { if (NAu) NAu.stopPlayback(); },
+    del: id => { if (NAu) NAu.remove(id); }, busy: () => NAu ? NAu.busy() : mockN.busy,
+    run: (id, from) => {
+      if (NAu) return NAu.transcribe(id, '', from | 0);
+      mockN.busy = true; setTimeout(() => { mockN.busy = false; tx(id, 'part', JSON.stringify({ i: 0, t: 'preview text from a voice clip' })); tx(id, 'done', ''); }, 1500); return true;
+    }
+  };
+
   function notesList() {
     cur = null;
     const L = $('#anotes'), ns = notes.slice().sort((a, b) => (b.pin | 0) - (a.pin | 0) || b.u - a.u);
-    L.innerHTML = head('anotes', 'Notes', `<button class="xbtn" id="nvoice" aria-label="Voice note">${svg('mic')}</button><button class="xbtn" id="nadd" aria-label="New note">${svg('plus')}</button>`) + `<div class="scroll"><div class="ab">${ns.length ? '<div class="alist">' + ns.map(n => `<div class="arow" data-id="${n.id}"><div class="ab1"><b>${n.pin ? '• ' : ''}${esc(title(n))}</b><small>${when(n.u)} · ${esc((n.t.split('\n').slice(1).join(' ').trim() || 'No more text').slice(0, 60))}</small></div></div>`).join('') + '</div>' : '<div class="empty">No notes yet.<br>Tap + to write one.</div>'}</div></div>`;
+    const sub = n => waiting(n) ? (online() ? 'Converting voice to text' : 'Waiting for network') : (n.t.split('\n').slice(1).join(' ').trim() || 'No more text');
+    L.innerHTML = head('anotes', 'Notes', `<button class="xbtn" id="nvoice" aria-label="Voice note">${svg('mic')}</button><button class="xbtn" id="nadd" aria-label="New note">${svg('plus')}</button>`) + `<div class="scroll"><div class="ab">${ns.length ? '<div class="alist">' + ns.map(n => `<div class="arow" data-id="${n.id}"><div class="ab1"><b>${n.pin ? '• ' : ''}${esc(title(n))}</b><small>${when(n.u)} · ${esc(sub(n).slice(0, 60))}</small></div></div>`).join('') + '</div>' : '<div class="empty">No notes yet.<br>Tap + to write one.</div>'}</div></div>`;
     $('#nadd').onclick = () => edit({ id: Date.now().toString(36), t: '', u: Date.now(), pin: 0 }, true);
     $('#nvoice').onclick = () => edit({ id: Date.now().toString(36), t: '', u: Date.now(), pin: 0 }, false, true);
     L.querySelectorAll('.arow').forEach(r => r.onclick = () => edit(notes.find(n => n.id === r.dataset.id)));
+    pump();
   }
-  function edit(n, isNew, dictate) {
-    stopDict();
+  function edit(n, isNew, rec) {
+    stopRec();
     cur = n; const L = $('#anotes');
-    L.innerHTML = `<div class="bar" style="justify-content:space-between"><button class="xbtn" id="nback" aria-label="Back">${svg('x')}</button><span class="abtns"><button class="xbtn" id="nmic" aria-label="Dictate">${svg('mic')}</button><button class="abtn" id="npin">${n.pin ? 'Unpin' : 'Pin'}</button><button class="xbtn" id="ndel" aria-label="Delete">${svg('trash')}</button></span></div><div class="scroll"><div class="ab"><textarea id="nt" class="ntxt" data-kb="note" data-cap="1" inputmode="none" placeholder="Write something…" spellcheck="true">${esc(n.t)}</textarea><div class="nlive" id="nlive"></div><div class="nmeta" id="nm"></div></div></div>`;
+    L.innerHTML = `<div class="bar" style="justify-content:space-between"><button class="xbtn" id="nback" aria-label="Back">${svg('x')}</button><span class="abtns"><button class="xbtn" id="nmic" aria-label="Record voice">${svg('mic')}</button><button class="abtn" id="npin">${n.pin ? 'Unpin' : 'Pin'}</button><button class="xbtn" id="ndel" aria-label="Delete">${svg('trash')}</button></span></div><div class="scroll"><div class="ab"><textarea id="nt" class="ntxt" data-kb="note" data-cap="1" inputmode="none" placeholder="Write something…" spellcheck="true">${esc(n.t)}</textarea><div class="nlive" id="nlive"></div><div class="nclips" id="nclips"></div><div class="nmeta" id="nm"></div></div></div>`;
     const ta = $('#nt'), meta = () => { $('#nm').textContent = ta.value.trim().split(/\s+/).filter(Boolean).length + ' words · ' + when(n.u); };
-    let dirty = !!isNew; meta();
-    const commit = () => { if (!ta.value.trim()) { notes = notes.filter(x => x.id !== n.id); } else { n.t = ta.value; n.u = Date.now(); if (!notes.includes(n)) notes.push(n); } saveN(); };
-    ta.oninput = () => { n.t = ta.value; n.u = Date.now(); if (!notes.includes(n) && ta.value.trim()) notes.push(n); saveN(); meta(); };
-    $('#nback').onclick = () => { stopDict(); commit(); notesList(); };
-    const mic = $('#nmic'), live = $('#nlive');
-    const setLive = t => { live.textContent = t ? '🎙 ' + t : ''; };
-    const addText = t => {
-      const f = V().fmt(t); if (!f) return; const v = ta.value;
-      ta.value = v + (v && !/\s$/.test(v) ? (/^\n/.test(f) ? '' : ' ') : '') + f; ta.dispatchEvent(new Event('input')); ta.scrollTop = ta.scrollHeight;
-    };
-    const startDict = () => {
-      if (!V().available().ok) { toast('Speech recognition is not available'); return; }
-      ta.blur(); mic.classList.add('on'); setLive('Listening…'); dictOn = true;
-      V().listen({ cont: true, partial: t => setLive(t), final: t => { setLive('Listening…'); addText(t); },
-        error: c => { toast(V().msg(c)); }, end: () => { dictOn = false; if (mic.isConnected) { mic.classList.remove('on'); setLive(''); } } });
-    };
-    mic.onclick = () => { if (dictOn) V().stop(); else startDict(); };
-    if (dictate) setTimeout(startDict, 250);
+    meta(); renderClips(n);
+    const commit = () => { n.t = ta.value; if (!keep(n)) { notes = notes.filter(x => x.id !== n.id); } else { n.u = Date.now(); if (!notes.includes(n)) notes.push(n); } saveN(); };
+    ta.oninput = () => { n.t = ta.value; n.u = Date.now(); if (!notes.includes(n) && keep(n)) notes.push(n); saveN(); meta(); };
+    $('#nback').onclick = () => { stopRec(); NA.stopPlay(); commit(); notesList(); };
+    $('#nmic').onclick = () => { if (nrOn) stopRec(); else startRec(n); };
     $('#npin').onclick = () => { n.pin = n.pin ? 0 : 1; commit(); edit(n); };
-    $('#ndel').onclick = () => { notes = notes.filter(x => x.id !== n.id); saveN(); notesList(); toast('Note deleted'); };
-    if (isNew && !dictate) setTimeout(() => ta.focus(), 120);
+    $('#ndel').onclick = () => { stopRec(); NA.stopPlay(); (n.a || []).forEach(c => NA.del(c.id)); notes = notes.filter(x => x.id !== n.id); saveN(); notesList(); toast('Note deleted'); };
+    if (rec) setTimeout(() => startRec(n), 250);
+    else if (isNew) setTimeout(() => ta.focus(), 120);
   }
 
-  /* ---- voice notes: live offline dictation ---- */
-  let dictOn = false;
-  const V = () => window.NVoice || { available: () => ({ ok: false }), listen() {}, stop() {}, fmt: t => t, msg: () => '' };
-  function stopDict() { if (dictOn) V().stop(); }
+  /* ---- voice clips: record now, convert to text when there is a network ---- */
+  let nrOn = false, nrNote = null, nrId = '', nrT0 = 0, nrIv = 0, npiv = 0, txCur = null;
+  function startRec(n) {
+    if (nrOn) return;
+    if (!T.has('mic')) return waitPerm('mic', () => startRec(n));
+    NA.stopPlay();
+    const id = n.id + '-' + Date.now().toString(36);
+    if (!NA.start(id)) { toast('Could not start recording'); return; }
+    nrOn = true; nrNote = n; nrId = id; nrT0 = Date.now();
+    const m = $('#nmic'); if (m) m.classList.add('on');
+    const ta = $('#nt'); if (ta) ta.blur();
+    nrIv = setInterval(() => { const l = $('#nlive'); if (l) l.textContent = 'Recording ' + dur(Date.now() - nrT0); }, 250);
+  }
+  function stopRec() {
+    if (!nrOn) return;
+    clearInterval(nrIv); nrOn = false;
+    const n = nrNote, id = nrId; nrNote = null;
+    const ms = NA.stop();
+    const m = $('#nmic'); if (m) m.classList.remove('on');
+    const l = $('#nlive'); if (l) l.textContent = '';
+    if (!ms) { toast('Recording too short'); return; }
+    (n.a || (n.a = [])).push({ id, d: ms, s: NA.can() ? 'q' : 'u', p: 0, x: '', k: 0 });
+    n.u = Date.now(); if (!notes.includes(n)) notes.push(n); saveN();
+    refresh(); pump();
+  }
+  const STAT = { q: () => online() ? 'Converting soon' : 'Waiting for network', w: () => 'Converting to text', d: () => 'Added to note', e: () => 'No speech found', f: () => 'Could not convert. Tap to retry', u: () => 'Converting needs Android 13 or newer' };
+  const refresh = () => { if (cur && $('#nclips')) renderClips(cur); };
+  function renderClips(n) {
+    const el = $('#nclips'); if (!el) return; const cs = n.a || [];
+    el.innerHTML = cs.length ? '<div class="alist">' + cs.map(c => `<div class="arow rrow" data-c="${esc(c.id)}"><button class="ibtn pl" aria-label="Play">${svg(NA.playing() === c.id ? 'stop' : 'play')}</button><div class="ab1"><b>Voice clip</b><small>${dur(c.d)} · ${esc(STAT[c.s] ? STAT[c.s]() : '')}</small></div><button class="ibtn dl" aria-label="Delete clip">${svg('trash')}</button></div>`).join('') + '</div>' : '';
+    el.querySelectorAll('.rrow').forEach(r => {
+      const c = cs.find(x => x.id === r.dataset.c); if (!c) return;
+      r.querySelector('.pl').onclick = () => { const on = NA.play(c.id); clearInterval(npiv); if (on) npiv = setInterval(() => { if (NA.playing() !== c.id) { clearInterval(npiv); renderClips(n); } }, 500); renderClips(n); };
+      r.querySelector('.ab1').onclick = () => { if (c.s === 'f') { c.s = 'q'; c.k = 0; c.r = 0; saveN(); renderClips(n); pump(); } };
+      r.querySelector('.dl').onclick = () => {
+        if (r.dataset.x) { NA.del(c.id); n.a = cs.filter(x => x !== c); if (!keep(n) && cur !== n) notes = notes.filter(x => x !== n); saveN(); renderClips(n); toast('Clip deleted'); }
+        else { r.dataset.x = 1; r.querySelector('.dl').innerHTML = '<small style="font-size:.7rem">Sure?</small>'; setTimeout(() => { if (r.isConnected) renderClips(n); }, 2500); }
+      };
+    });
+  }
+  function appendText(n, raw) {
+    const f = fmt(raw); if (!f) return;
+    const ta = cur === n ? $('#nt') : null;
+    if (ta) { const v = ta.value; ta.value = v + (v && !/\s$/.test(v) ? '\n' : '') + f; ta.dispatchEvent(new Event('input')); ta.scrollTop = ta.scrollHeight; }
+    else { const v = n.t; n.t = v + (v && !/\s$/.test(v) ? '\n' : '') + f; n.u = Date.now(); saveN(); }
+  }
+  const allClips = () => { const o = []; notes.forEach(n => (n.a || []).forEach(c => o.push({ n, c }))); return o; };
+  /* starts the next waiting clip when there is a network connection and the converter is free */
+  function pump() {
+    if (txCur || !online() || NA.busy()) return;
+    const j = allClips().find(x => (x.c.s === 'q') && !(x.c.r > Date.now())); if (!j) return;
+    j.c.s = 'w'; txCur = j.c.id; saveN(); refresh();
+    if (!NA.run(j.c.id, j.c.p | 0)) { j.c.s = 'q'; j.c.r = Date.now() + 15000; txCur = null; saveN(); refresh(); }
+  }
+  function tx(id, type, text) {
+    const j = allClips().find(x => x.c.id === id);
+    if (type === 'part') {
+      if (j) { try { const o = JSON.parse(text); j.c.x = ((j.c.x || '') + ' ' + (o.t || '')).trim(); j.c.p = o.i + 1; saveN(); } catch (e) {} }
+      return;
+    }
+    if (txCur === id) txCur = null;
+    if (j) {
+      const c = j.c;
+      if (type === 'done') { const t = (c.x || '').trim(); c.x = ''; c.s = t ? 'd' : 'e'; if (t) { appendText(j.n, t); toast('Voice clip added to note'); } }
+      else if (text === 'network') { c.s = 'q'; c.r = Date.now() + 20000; }
+      else if (text === 'unsupported') c.s = 'u';
+      else { c.k = (c.k | 0) + 1; if (c.k >= 3) c.s = 'f'; else { c.s = 'q'; c.r = Date.now() + 30000; } }
+      saveN(); refresh();
+    }
+    pump();
+  }
+  setInterval(pump, 15000); setTimeout(pump, 3000);
+  window.addEventListener('online', pump);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pump(); });
+
   function addNote(t) { const n = { id: Date.now().toString(36), t, u: Date.now(), pin: 0 }; notes.push(n); saveN(); toast('Note saved'); }
   function voiceNote() { edit({ id: Date.now().toString(36), t: '', u: Date.now(), pin: 0 }, false, true); }
   function callName(q) {
@@ -200,5 +283,5 @@
     });
   }
 
-  window.NApps = { addNote, voiceNote, callName, render(id) { ({ aphone: phone, acontacts: contacts, anotes: notesList, arec: recorder })[id](); }, leave(id) { if (id === 'arec') { if (recOn) toggle(); T.stopPlay(); clearInterval(piv); pl = ''; } if (id === 'anotes') stopDict(); if (id === 'anotes' && cur) { /* notes autosave on input */ } if (id === 'acontacts') { const s = $('#acard'); if (s) s.remove(); } if (id === 'aphone') dial = ''; } };
+  window.NApps = { addNote, voiceNote, callName, _tx: tx, render(id) { ({ aphone: phone, acontacts: contacts, anotes: notesList, arec: recorder })[id](); }, leave(id) { if (id === 'arec') { if (recOn) toggle(); T.stopPlay(); clearInterval(piv); pl = ''; } if (id === 'anotes') { stopRec(); NA.stopPlay(); clearInterval(npiv); } if (id === 'anotes' && cur) { /* notes autosave on input */ } if (id === 'acontacts') { const s = $('#acard'); if (s) s.remove(); } if (id === 'aphone') dial = ''; } };
 })();

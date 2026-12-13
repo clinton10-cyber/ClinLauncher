@@ -70,3 +70,4 @@
 
 .nlive{min-height:1.2em;margin:6px 0 0;font:500 .82rem var(--mono);opacity:.7;white-space:pre-wrap}
 #anotes .xbtn.on{background:var(--ink);color:var(--paper);animation:micp 1.1s ease-in-out infinite}
+.nclips{margin-top:12px}
