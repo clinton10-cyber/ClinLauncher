@@ -145,19 +145,33 @@
   function edit(n, isNew, rec) {
     stopRec();
     cur = n; const L = $('#anotes');
-    L.innerHTML = `<div class="bar" style="justify-content:space-between"><button class="xbtn" id="nback" aria-label="Back">${svg('x')}</button><span class="abtns"><button class="xbtn" id="nmic" aria-label="Record voice">${svg('mic')}</button><button class="abtn" id="npin">${n.pin ? 'Unpin' : 'Pin'}</button><button class="xbtn" id="ndel" aria-label="Delete">${svg('trash')}</button></span></div><div class="scroll"><div class="ab"><textarea id="nt" class="ntxt" data-kb="note" data-cap="1" inputmode="none" placeholder="Write something…" spellcheck="true">${esc(n.t)}</textarea><div class="nlive" id="nlive"></div><div class="nclips" id="nclips"></div><div class="nmeta" id="nm"></div></div></div>`;
+    L.innerHTML = `<div class="bar" style="justify-content:space-between"><button class="xbtn" id="nback" aria-label="Back">${svg('x')}</button><span class="abtns"><button class="xbtn" id="nmic" aria-label="Record voice">${svg('mic')}</button><button class="abtn" id="nai">Scenes</button><button class="abtn" id="nundo" ${n.bak ? '' : 'hidden'}>Undo</button><button class="abtn" id="npin">${n.pin ? 'Unpin' : 'Pin'}</button><button class="xbtn" id="ndel" aria-label="Delete">${svg('trash')}</button></span></div><div class="scroll"><div class="ab"><textarea id="nt" class="ntxt" data-kb="note" data-cap="1" inputmode="none" placeholder="Write something…" spellcheck="true">${esc(n.t)}</textarea><div class="nlive" id="nlive"></div><div class="nclips" id="nclips"></div><div class="nmeta" id="nm"></div></div></div>`;
     const ta = $('#nt'), meta = () => { $('#nm').textContent = ta.value.trim().split(/\s+/).filter(Boolean).length + ' words · ' + when(n.u); };
     meta(); renderClips(n);
     const commit = () => { n.t = ta.value; if (!keep(n)) { notes = notes.filter(x => x.id !== n.id); } else { n.u = Date.now(); if (!notes.includes(n)) notes.push(n); } saveN(); };
     ta.oninput = () => { n.t = ta.value; n.u = Date.now(); if (!notes.includes(n) && keep(n)) notes.push(n); saveN(); meta(); };
     $('#nback').onclick = () => { stopRec(); NA.stopPlay(); commit(); notesList(); };
     $('#nmic').onclick = () => { if (nrOn) stopRec(); else startRec(n); };
+    $('#nai').onclick = async () => {
+      const txt = ta.value.trim();
+      if (!txt) { toast('Write or record something first'); return; }
+      if (!window.aiRaw || !(window.Native && Native.hasAI && Native.hasAI())) { toast('Add an AI key in Profile › AI providers first'); return; }
+      const b = $('#nai'); b.disabled = true; b.textContent = 'Working';
+      const r = await window.aiRaw(AI_SCENES, txt.slice(0, 12000), 3000);
+      b.disabled = false; b.textContent = 'Scenes';
+      if (!$('#nt') || cur !== n) return;
+      if (!r || !r.ok || !String(r.text || '').trim()) { toast((r && r.error) || 'The AI did not answer'); return; }
+      n.bak = ta.value; ta.value = String(r.text).trim(); ta.dispatchEvent(new Event('input'));
+      const u = $('#nundo'); if (u) u.hidden = false;
+    };
+    $('#nundo').onclick = () => { if (n.bak == null) return; ta.value = n.bak; n.bak = null; ta.dispatchEvent(new Event('input')); $('#nundo').hidden = true; };
     $('#npin').onclick = () => { n.pin = n.pin ? 0 : 1; commit(); edit(n); };
     $('#ndel').onclick = () => { stopRec(); NA.stopPlay(); (n.a || []).forEach(c => NA.del(c.id)); notes = notes.filter(x => x.id !== n.id); saveN(); notesList(); toast('Note deleted'); };
     if (rec) setTimeout(() => startRec(n), 250);
     else if (isNew) setTimeout(() => ta.focus(), 120);
   }
 
+  const AI_SCENES = 'You clean up spoken notes. Fix spelling, grammar, punctuation and misheard words, and keep the meaning, the wording style and the language. Do not add new ideas or events. Then split the text into scenes. Start each scene with a line in the form "Scene 1: short title", then the corrected text of that scene underneath. Separate scenes with a blank line. If the text is very short, use a single scene. Reply with the result only, no commentary.';
   /* ---- voice clips: record now, convert to text when there is a network ---- */
   let nrOn = false, nrNote = null, nrId = '', nrT0 = 0, nrIv = 0, npiv = 0, txCur = null;
   function startRec(n) {
