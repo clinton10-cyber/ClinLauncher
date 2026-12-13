@@ -1381,7 +1381,7 @@
       <div class="set">
         <label class="it col"><span class="lab">Name</span><input type="text" id="ae-name" data-kb="name" data-cap="1" data-enter="done" inputmode="none" value="${esc(d.name)}" placeholder="${esc(provOf(d.provider)[1])}" maxlength="40" autocomplete="off"></label>
         <div class="it col"><span class="lab">Provider</span><div class="chips" id="ae-prov">${PROVS.map(p => `<button class="chip ${p[0] === d.provider ? 'on' : ''}" data-ae="prov" data-v="${p[0]}">${esc(p[0] === 'custom' ? 'Custom' : p[1])}</button>`).join('')}</div><small class="lab" style="margin:2px 0 0;letter-spacing:.1em;text-transform:none" id="ae-pnote">${d.provider === 'custom' ? 'Any OpenAI-compatible server (/v1/chat/completions).' : ''}</small></div>
-        <label class="it col"><span class="lab-row"><span class="lab">API key${d.id ? ' · empty keeps it' : ''}</span><button type="button" class="mini" data-ae="show" id="ae-show">Show</button></span><input type="password" class="mono" id="ae-key" data-kb="key" data-enter="done" inputmode="none" placeholder="${esc(d.id ? 'Saved ' + d.masked : provOf(d.provider)[3])}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label class="it col"><span class="lab-row"><span class="lab">API key${d.id ? ' · empty keeps it' : ''}</span><span><button type="button" class="mini" data-ae="paste">Paste</button> ${d.id ? '<button type="button" class="mini" data-ae="copy">Copy saved</button> ' : ''}<button type="button" class="mini" data-ae="show" id="ae-show">Show</button></span></span><input type="password" class="mono" id="ae-key" data-kb="key" data-enter="done" inputmode="none" placeholder="${esc(d.id ? 'Saved ' + d.masked : provOf(d.provider)[3])}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <label class="it col"><span class="lab">Model</span><input type="text" id="ae-model" data-kb="model" data-enter="done" inputmode="none" value="${esc(d.model)}" placeholder="model name" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <label class="it col" id="ae-urlrow" style="${d.provider === 'custom' ? '' : 'display:none'}"><span class="lab">Base URL</span><input type="text" id="ae-url" data-kb="url" data-enter="done" inputmode="none" value="${esc(d.baseUrl)}" placeholder="https://api.example.com/v1" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <button class="it ${d.enabled ? 'on' : ''}" data-ae="enabled"><span class="lt">Enabled<small>Turn off to keep the key but skip it</small></span><span class="sw"></span></button>
@@ -1418,6 +1418,8 @@
         if (!d.id) $('#ae-key').placeholder = pv[3]; break;
       }
       case 'show': { const k = $('#ae-key'), on = k.type === 'password'; k.type = on ? 'text' : 'password'; b.textContent = on ? 'Hide' : 'Show'; break; }
+      case 'paste': { let t = ''; try { t = (N.getClipboard() || '').trim(); } catch (e) {} if (!t) { toast('Clipboard is empty'); break; } const k = $('#ae-key'); k.value = t; toast('Key pasted. Tap Save'); break; }
+      case 'copy': { toast(d.id && N.copyAIKey(d.id) ? 'Key copied' : 'Nothing to copy'); break; }
       case 'enabled': d.enabled = !d.enabled; b.classList.toggle('on', d.enabled); break;
       case 'save': { const id = aeSave(); if (id) { toast('Saved'); close('aiedit'); } break; }
       case 'test': {

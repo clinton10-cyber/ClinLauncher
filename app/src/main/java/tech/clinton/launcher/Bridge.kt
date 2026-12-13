@@ -849,6 +849,19 @@ class Bridge(private val a: MainActivity) {
         return aiOk(p.id)
     }
 
+    /** Copies a saved key straight to the clipboard; the full key never goes through the web layer. */
+    @JavascriptInterface
+    @Synchronized
+    fun copyAIKey(id: String): Boolean {
+        val k = loadAI().firstOrNull { it.id == id }?.key ?: return false
+        if (k.isBlank()) return false
+        return try {
+            val cm = a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("API key", k))
+            true
+        } catch (_: Throwable) { false }
+    }
+
     @JavascriptInterface
     @Synchronized
     fun deleteAIProfile(id: String): String {

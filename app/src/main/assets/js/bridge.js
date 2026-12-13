@@ -52,6 +52,7 @@
       hasAI: () => !!B.hasAI(),
       listAIProfiles: () => J(B.listAIProfiles(), []),
       saveAIProfile: o => J(B.saveAIProfile(JSON.stringify(o)), { ok: false, error: 'Could not save' }),
+      copyAIKey: id => { try { return !!B.copyAIKey(id); } catch (e) { return false; } },
       deleteAIProfile: id => J(B.deleteAIProfile(id), { ok: false }),
       setActiveAIProfile: id => J(B.setActiveAIProfile(id), { ok: false }),
       moveAIProfile: (id, dir) => J(B.moveAIProfile(id, dir < 0 ? -1 : 1), { ok: false }),
@@ -175,6 +176,7 @@
       if (!aiList.some(x => x.id === aiActive)) aiActive = p.id;
       return { ok: true, id: p.id };
     },
+    copyAIKey: id => { const p = aiList.find(x => x.id === id); if (!p || !p.key) return false; window.__clip = p.key; return true; },
     deleteAIProfile: id => { const n = aiList.length; aiList = aiList.filter(p => p.id !== id); if (aiList.length === n) return { ok: false, error: 'That key no longer exists' }; aiActive = activeId(); return { ok: true }; },
     setActiveAIProfile: id => { const p = aiList.find(x => x.id === id); if (!p) return { ok: false, error: 'That key no longer exists' }; p.enabled = true; aiActive = id; return { ok: true, id }; },
     moveAIProfile: (id, dir) => { const i = aiList.findIndex(p => p.id === id); if (i < 0) return { ok: false }; const j = Math.max(0, Math.min(aiList.length - 1, i + (dir < 0 ? -1 : 1))); if (j !== i) { const t = aiList[i]; aiList[i] = aiList[j]; aiList[j] = t; } return { ok: true, id }; },
