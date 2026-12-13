@@ -933,6 +933,9 @@
   const speakOut = t => { if (cfg.voice) { try { N.speak(t); } catch (e) {} } };
   const applyVoice = () => { try { N.setVoiceEngine(cfg.voiceEng || 'auto'); } catch (e) {} };
   const VENG = ['auto', 'vox', 'system'];
+  const VRL = ['Near', 'Room', 'Far', 'Very far', 'Max'];
+  const vstt = () => { try { return N.getPref('vstt') === 'offline' ? 'offline' : 'google'; } catch (e) { return 'google'; } };
+  const vrange = () => { try { const n = parseInt(N.getPref('vrange'), 10); return n >= 1 && n <= 5 ? n : 3; } catch (e) { return 3; } };
   function say(t, err, meta) {
     if (!err) speakOut(t);
     const via = meta && meta.via ? `<div class="via">via ${esc(meta.via)}${meta.fallback ? ' · fallback' : ''}</div>` : '';
@@ -1087,6 +1090,8 @@
       ${real ? (() => { let ti = { vox: false, engine: 'System voice' }; try { ti = N.ttsInfo(); } catch (e) {} const eng = VENG.includes(cfg.voiceEng) ? cfg.voiceEng : 'auto';
         return `<div class="hd"><h3 style="font-size:.74rem">Voice</h3></div><div class="set"><button class="it ${cfg.voice ? 'on' : ''}" data-set="voice"><span class="lt">AI speaks answers<small>Reads Clin-AI and Bumble replies aloud, fully on-device</small></span><span class="sw"></span></button>
         <button class="it" data-act="voiceeng"><span class="lt">Voice engine<small>${ti.vox ? 'VoxSherpa found: Kokoro / Piper offline voices' : 'VoxSherpa not installed: using the system voice'}</small></span><span class="val">${eng.toUpperCase()} ›</span></button>
+        <button class="it" data-act="vstt"><span class="lt">Speech recognition<small>${vstt() === 'google' ? 'Google online: most accurate. Falls back to the offline model if there is no internet' : 'Offline: the model inside the app. Works with no internet, less accurate'}</small></span><span class="val">${vstt() === 'google' ? 'GOOGLE ONLINE' : 'OFFLINE'} ›</span></button>
+        <button class="it" data-act="vrange"><span class="lt">Hearing range<small>How far away it can hear you: ${VRL.map((n, i) => i + 1 === vrange() ? '<b>' + n + '</b>' : n).join(' · ')}. Tap to raise it. Higher also picks up more room noise</small></span><span class="val">${VRL[vrange() - 1].toUpperCase()} ›</span></button>
         <button class="it" data-act="ttsset"><span class="lt">Voice settings<small>${ti.vox ? 'Pick the voice and language inside VoxSherpa or Android' : 'Choose the system voice, or set VoxSherpa as the default engine'}</small></span><span class="val">OPEN ›</span></button>
         <button class="it" data-act="assistset"><span class="lt">Assistant gesture → voice note<small>Pick “ClinLauncher” as your digital assistant. Then holding the power button (or the corner swipe) opens a new voice note</small></span><span class="val">${(() => { try { return N.assistIsDefault && N.assistIsDefault() ? 'ON' : 'SET ›'; } catch (e) { return 'SET ›'; } })()}</span></button>
         ${ti.vox ? '' : '<button class="it" data-act="voxget"><span class="lt">Get VoxSherpa TTS<small>Free, open source, offline. Install it, then set it as your default TTS engine</small></span><span class="val">GITHUB ›</span></button>'}</div>`; })() : ''}
@@ -1624,6 +1629,8 @@
       case 'notif-access': N.openSystem('notif_access'); break;
       case 'cal-perm': N.requestPerm('calendar'); break;
       case 'voiceeng': cfg.voiceEng = VENG[(VENG.indexOf(cfg.voiceEng) + 1) % VENG.length]; save(); applyVoice(); renderProfile(); if (cfg.voice) speakOut('This is my voice.'); break;
+      case 'vstt': try { N.setPref('vstt', vstt() === 'google' ? 'offline' : 'google'); N.setPref('vpipe', ''); } catch (e) {} renderProfile(); break;
+      case 'vrange': try { N.setPref('vrange', String(vrange() % 5 + 1)); N.setPref('vpipe', ''); } catch (e) {} renderProfile(); toast('Hearing range: ' + VRL[vrange() - 1]); break;
       case 'ttsset': try { N.openTtsSettings(); } catch (e) {} break;
       case 'assistset': try { N.openAssistSettings(); } catch (e) {} break;
       case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;

@@ -6,11 +6,9 @@ import android.os.Looper
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
-import org.vosk.android.SpeechService
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import org.vosk.android.RecognitionListener as VoskListener
 
 /**
  * Built-in offline speech recognition (Vosk). The English model is put into assets/vosk-model by the
@@ -41,9 +39,6 @@ class OfflineSpeech(private val ctx: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val dir: File get() = File(ctx.filesDir, "vosk-model")
     @Volatile private var model: Model? = null
-    private var rec: Recognizer? = null
-    private var svc: SpeechService? = null
-    @Volatile private var starting = false
     private val idleClose = Runnable { closeModel() }
 
     @Synchronized
@@ -78,59 +73,84 @@ class OfflineSpeech(private val ctx: Context) {
         return try { JSONObject(h).optString(key).trim().ifEmpty { null } } catch (_: Exception) { null }
     }
 
-    fun start(cont: Boolean, cb: Callback) {
-        if (starting || svc != null) return
-        starting = true
-        main.removeCallbacks(idleClose)
-        Thread {
-            try {
-                val m = model ?: Model(ensureModel().absolutePath).also { model = it }
-                val r = Recognizer(m, RATE)
-                val s = SpeechService(r, RATE)
-                main.post {
-                    rec = r
-                    svc = s
-                    starting = false
-                    cb.ready()
-                    val l = object : VoskListener {
-                        override fun onPartialResult(hypothesis: String?) { pick(hypothesis, "partial")?.let { cb.partial(it) } }
-                        override fun onResult(hypothesis: String?) { pick(hypothesis, "text")?.let { cb.result(it) } }
-                        override fun onFinalResult(hypothesis: String?) {
-                            pick(hypothesis, "text")?.let { cb.result(it) }
-                            cb.end()
-                        }
-                        override fun onError(exception: Exception?) { cb.error(exception?.message ?: "fail") }
-                        override fun onTimeout() { cb.end() }
-                    }
-                    // one-shot commands stop after 8 s of listening; dictation runs until stop()
-                    if (cont) s.startListening(l) else s.startListening(l, 8000)
-                }
-            } catch (e: Throwable) {
-                starting = false
-                main.post { cb.error(e.message ?: "model") }
-            }
-        }.start()
+    /** One listening run. [stop] asks for the last words, [cancel] drops everything quietly. */
+    private class Session {
+        @Volatile var stop = false
+        @Volatile var cancel = false
     }
 
-    /** Ask for the last words; onFinalResult follows. */
+    @Volatile private var session: Session? = null
+    private var worker: Thread? = null
+
+    /**
+     * Listens through [HearingMic] (so the hearing range boost applies) and feeds the audio to Vosk.
+     * [level] is the hearing range, 1 (near) to 5 (max).
+     */
+    fun start(cont: Boolean, level: Int, cb: Callback) {
+        if (session != null) return
+        val s = Session()
+        session = s
+        main.removeCallbacks(idleClose)
+        val prev = worker
+        val t = Thread {
+            var mic: HearingMic? = null
+            var r: Recognizer? = null
+            try {
+                try { prev?.join(2000) } catch (_: InterruptedException) {}
+                val m = model ?: Model(ensureModel().absolutePath).also { model = it }
+                if (s.cancel) return@Thread
+                r = Recognizer(m, RATE)
+                val hm = HearingMic(level)
+                mic = hm
+                if (!hm.open()) { if (!s.cancel) main.post { cb.error("mic") }; return@Thread }
+                if (!s.cancel) main.post { cb.ready() }
+                val buf = ShortArray(1600) // 100 ms
+                val deadline = if (cont) Long.MAX_VALUE else android.os.SystemClock.elapsedRealtime() + 8000
+                var lastPartial = ""
+                while (!s.stop && !s.cancel) {
+                    if (android.os.SystemClock.elapsedRealtime() > deadline) break
+                    val n = hm.read(buf)
+                    if (n < 0) break
+                    if (n == 0) continue
+                    if (r.acceptWaveForm(buf, n)) {
+                        pick(r.result, "text")?.let { t2 -> if (!s.cancel) main.post { cb.result(t2) } }
+                        lastPartial = ""
+                    } else {
+                        val p = pick(r.partialResult, "partial")
+                        if (p != null && p != lastPartial) { lastPartial = p; if (!s.cancel) main.post { cb.partial(p) } }
+                    }
+                }
+                if (!s.cancel) {
+                    pick(r.finalResult, "text")?.let { t2 -> main.post { cb.result(t2) } }
+                    main.post { cb.end() }
+                }
+            } catch (e: Throwable) {
+                if (!s.cancel) main.post { cb.error(e.message ?: "model") }
+            } finally {
+                try { mic?.release() } catch (_: Throwable) {}
+                try { r?.close() } catch (_: Throwable) {}
+                main.post { if (session === s) session = null }
+            }
+        }
+        worker = t
+        t.start()
+    }
+
+    /** Ask for the last words; the final result follows. */
     fun stop() {
-        try { svc?.stop() } catch (_: Throwable) {}
+        session?.stop = true
     }
 
     fun release() {
-        try { svc?.cancel() } catch (_: Throwable) {}
-        try { svc?.shutdown() } catch (_: Throwable) {}
-        try { rec?.close() } catch (_: Throwable) {}
-        svc = null
-        rec = null
-        starting = false
+        session?.let { it.cancel = true; it.stop = true }
+        session = null
         // free the model's memory a little after the last use
         main.removeCallbacks(idleClose)
         main.postDelayed(idleClose, 45_000L)
     }
 
     private fun closeModel() {
-        if (svc != null || starting) return
+        if (session != null) return
         try { model?.close() } catch (_: Throwable) {}
         model = null
     }
