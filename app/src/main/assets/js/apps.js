@@ -171,7 +171,7 @@
     else if (isNew) setTimeout(() => ta.focus(), 120);
   }
 
-  const AI_SCENES = 'You clean up spoken notes. Fix spelling, grammar, punctuation and misheard words, and keep the meaning, the wording style and the language. Do not add new ideas or events. Then split the text into scenes. Start each scene with a line in the form "Scene 1: short title", then the corrected text of that scene underneath. Separate scenes with a blank line. If the text is very short, use a single scene. Reply with the result only, no commentary.';
+  const AI_SCENES = 'You turn rough spoken notes into well-written scenes. Correct any mistakes and misheard words, then improve the writing: make it clear, vivid and well organised, fill in natural detail, smooth the flow and strengthen weak lines. Keep the original idea, characters, order of events and language, and do not drop or contradict anything the person said. Split the result into scenes. Start each scene with a line in the form "Scene 1: short title", then the scene underneath, and separate scenes with a blank line. If the note is very short, write a single scene. Write plainly and naturally, without buzzwords or filler. Reply with the result only, no commentary.';
   /* ---- voice clips: record now, convert to text when there is a network ---- */
   let nrOn = false, nrNote = null, nrId = '', nrT0 = 0, nrIv = 0, npiv = 0, txCur = null;
   function startRec(n) {
