@@ -2,6 +2,7 @@ package tech.clinton.launcher
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -201,11 +202,87 @@ object AiClient {
         return sb.toString().trim().ifEmpty { "(no answer)" }
     }
 
+
+    // ---- Speech to text: used by voice clips in Notes ---------------------------------------
+    /** Providers that can turn audio into text. Anthropic has no audio input. */
+    fun supportsAudio(p: AiProfile): Boolean = p.provider in setOf("gemini", "openai", "groq", "openrouter", "custom")
+
+    private const val STT_PROMPT = "Transcribe this audio exactly as spoken, in the language spoken. Reply with only the transcript text, no commentary. If there is no speech, reply with nothing."
+
+    fun transcribe(p: AiProfile, wav: ByteArray, readMs: Int): String = when (p.provider) {
+        "gemini" -> geminiAudio(p, wav, readMs)
+        "openrouter" -> chatAudio(p, wav, readMs)
+        else -> whisper(p, wav, readMs)
+    }
+
+    private fun geminiAudio(p: AiProfile, wav: ByteArray, readMs: Int): String {
+        val model = p.model.removePrefix("models/")
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/" + URLEncoder.encode(model, "UTF-8") + ":generateContent"
+        val parts = JSONArray()
+            .put(JSONObject().put("text", STT_PROMPT))
+            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav")
+                .put("data", android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP))))
+        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+        val txt = post(url, mapOf("x-goog-api-key" to p.key), body, readMs, p.key)
+        val root = parse { JSONObject(txt) }
+        val cands = root.optJSONArray("candidates")
+        val sb = StringBuilder()
+        if (cands != null && cands.length() > 0) {
+            val ps = cands.getJSONObject(0).optJSONObject("content")?.optJSONArray("parts")
+            if (ps != null) for (i in 0 until ps.length()) sb.append(ps.getJSONObject(i).optString("text"))
+        }
+        return sb.toString().trim()
+    }
+
+    /** OpenRouter: chat completions with an audio part. The chosen model has to accept audio input. */
+    private fun chatAudio(p: AiProfile, wav: ByteArray, readMs: Int): String {
+        val content = JSONArray()
+            .put(JSONObject().put("type", "text").put("text", STT_PROMPT))
+            .put(JSONObject().put("type", "input_audio").put("input_audio", JSONObject()
+                .put("data", android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP)).put("format", "wav")))
+        val body = JSONObject().put("model", p.model)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+        val headers = HashMap<String, String>()
+        headers["Authorization"] = "Bearer " + p.key
+        headers["X-Title"] = "ClinLauncher"
+        val txt = post(chatUrl(p), headers, body, readMs, p.key)
+        val msg = parse { JSONObject(txt).getJSONArray("choices").getJSONObject(0).getJSONObject("message") }
+        return msg.optString("content").trim()
+    }
+
+    /** OpenAI, Groq and custom servers: POST /audio/transcriptions (Whisper). */
+    private fun whisper(p: AiProfile, wav: ByteArray, readMs: Int): String {
+        val url: String
+        val model: String
+        when (p.provider) {
+            "openai" -> { url = "https://api.openai.com/v1/audio/transcriptions"; model = "whisper-1" }
+            "groq" -> { url = "https://api.groq.com/openai/v1/audio/transcriptions"; model = "whisper-large-v3-turbo" }
+            else -> { url = customUrl(p.baseUrl).removeSuffix("/chat/completions") + "/audio/transcriptions"; model = "whisper-1" }
+        }
+        val boundary = "----clin" + System.currentTimeMillis()
+        val out = ByteArrayOutputStream()
+        fun field(name: String, value: String) {
+            out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n").toByteArray())
+        }
+        field("model", model)
+        field("response_format", "json")
+        out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.wav\"\r\nContent-Type: audio/wav\r\n\r\n").toByteArray())
+        out.write(wav)
+        out.write("\r\n--$boundary--\r\n".toByteArray())
+        val headers = HashMap<String, String>()
+        if (p.key.isNotBlank()) headers["Authorization"] = "Bearer " + p.key
+        val txt = send(url, headers, "multipart/form-data; boundary=$boundary", out.toByteArray(), readMs, p.key)
+        return parse { JSONObject(txt).optString("text") }.trim()
+    }
+
     // ---- shared plumbing --------------------------------------------------------------------
     private fun <T> parse(block: () -> T): T =
         try { block() } catch (_: Exception) { throw AiException(-1, "The provider's reply could not be read") }
 
-    private fun post(url: String, headers: Map<String, String>, body: JSONObject, readMs: Int, key: String): String {
+    private fun post(url: String, headers: Map<String, String>, body: JSONObject, readMs: Int, key: String): String =
+        send(url, headers, "application/json", body.toString().toByteArray(Charsets.UTF_8), readMs, key)
+
+    private fun send(url: String, headers: Map<String, String>, contentType: String, payload: ByteArray, readMs: Int, key: String): String {
         val conn = try {
             URL(url).openConnection() as HttpURLConnection
         } catch (_: Exception) {
@@ -216,9 +293,10 @@ object AiClient {
             conn.connectTimeout = 15000
             conn.readTimeout = readMs
             conn.doOutput = true
-            conn.setRequestProperty("content-type", "application/json")
+            conn.setRequestProperty("content-type", contentType)
             for ((k, v) in headers) conn.setRequestProperty(k, v)
-            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            conn.setFixedLengthStreamingMode(payload.size)
+            conn.outputStream.use { it.write(payload) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val txt = stream?.bufferedReader()?.use { it.readText() } ?: ""

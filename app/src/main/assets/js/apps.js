@@ -183,7 +183,7 @@
     n.u = Date.now(); if (!notes.includes(n)) notes.push(n); saveN();
     refresh(); pump();
   }
-  const STAT = { q: () => online() ? 'Converting soon' : 'Waiting for network', w: () => 'Converting to text', d: () => 'Added to note', e: () => 'No speech found', f: () => 'Could not convert. Tap to retry', u: () => 'Converting needs Android 13 or newer' };
+  const STAT = { q: () => online() ? 'Converting soon' : 'Waiting for network', w: () => 'Converting to text', d: () => 'Added to note', e: () => 'No speech found', f: () => 'Could not convert. Tap to retry', u: () => 'Add an AI key in Profile to convert this' };
   const refresh = () => { if (cur && $('#nclips')) renderClips(cur); };
   function renderClips(n) {
     const el = $('#nclips'); if (!el) return; const cs = n.a || [];
@@ -208,7 +208,7 @@
   /* starts the next waiting clip when there is a network connection and the converter is free */
   function pump() {
     if (txCur || !online() || NA.busy()) return;
-    const j = allClips().find(x => (x.c.s === 'q') && !(x.c.r > Date.now())); if (!j) return;
+    const j = allClips().find(x => (x.c.s === 'q' || (x.c.s === 'u' && NA.can())) && !(x.c.r > Date.now())); if (!j) return;
     j.c.s = 'w'; txCur = j.c.id; saveN(); refresh();
     if (!NA.run(j.c.id, j.c.p | 0)) { j.c.s = 'q'; j.c.r = Date.now() + 15000; txCur = null; saveN(); refresh(); }
   }

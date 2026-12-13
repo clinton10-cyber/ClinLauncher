@@ -12,6 +12,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.webkit.JavascriptInterface
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.RandomAccessFile
@@ -26,7 +27,8 @@ import kotlin.math.sqrt
  * Voice clips for Notes. A clip is recorded to a 16 kHz mono WAV in app storage (no speech engine
  * runs while recording). When there is a network connection the web UI asks for it to be converted:
  * the clip is cut at pauses and each piece is fed to Google's recogniser as its audio source
- * (RecognizerIntent.EXTRA_AUDIO_SOURCE, Android 13+). Text comes back piece by piece through
+ * (RecognizerIntent.EXTRA_AUDIO_SOURCE, Android 13+). If an AI key that can take audio is saved
+ * (Profile > AI providers), that is used instead and works on any Android version. Text comes back piece by piece through
  * window.NApps._tx(id, type, text) with type "part", "done" or "error".
  */
 class NoteAudio(private val a: MainActivity) {
@@ -134,13 +136,24 @@ class NoteAudio(private val a: MainActivity) {
     // ---- speech to text --------------------------------------------------------------------------
     @Volatile private var txBusy = false
 
-    @JavascriptInterface fun canTranscribe(): Boolean = Build.VERSION.SDK_INT >= 33
+    @JavascriptInterface fun canTranscribe(): Boolean = Build.VERSION.SDK_INT >= 33 || aiProfile() != null
+
+    /** The saved AI key to transcribe with: the active profile if it can take audio, else the first one that can. */
+    private fun aiProfile(): AiProfile? {
+        val list = try {
+            val arr = JSONArray(prefs.getString("ai_profiles", "[]") ?: "[]")
+            (0 until arr.length()).map { AiProfile.fromStore(arr.getJSONObject(it)) }
+        } catch (_: Throwable) { emptyList() }
+        val ok = list.filter { it.enabled && it.usable() && AiClient.supportsAudio(it) }
+        if (ok.isEmpty()) return null
+        val act = prefs.getString("ai_active", "") ?: ""
+        return ok.firstOrNull { it.id == act } ?: ok.first()
+    }
     @JavascriptInterface fun busy(): Boolean = txBusy
 
     /** Converts the clip to text, starting at piece [from] (so work done before a dropped connection is kept). */
     @JavascriptInterface fun transcribe(id: String, lang: String, from: Int): Boolean {
         if (txBusy) return false
-        if (Build.VERSION.SDK_INT < 33) { emit(id, "error", "unsupported"); return true }
         if (!file(id).exists()) { emit(id, "error", "missing"); return true }
         txBusy = true
         Thread { work(id, from, lang) }.start()
@@ -151,27 +164,83 @@ class NoteAudio(private val a: MainActivity) {
         a.js("try{window.NApps&&NApps._tx(" + JSONObject.quote(id) + "," + JSONObject.quote(type) + "," + JSONObject.quote(text) + ")}catch(e){}")
     }
 
+    @Volatile private var emitted = 0
+
     private fun work(id: String, from: Int, lang: String) {
-        var outcome = "done"
+        var outcome: String
+        emitted = 0
         try {
             val f = file(id)
-            val segs = plan(f)
-            var i = from
-            while (i < segs.size) {
-                var res = Res()
-                var tries = 0
-                while (true) {
-                    res = recognize(f, segs[i][0], segs[i][1], lang)
-                    if ((res.err == "busy" || res.err == "fail") && tries < 2) { tries++; Thread.sleep(1500); continue }
-                    break
-                }
-                if (res.err.isNotEmpty()) { outcome = res.err; break }
-                emit(id, "part", JSONObject().put("i", i).put("t", res.text).toString())
-                i++
+            val ai = aiProfile()
+            if (ai != null) {
+                outcome = workAi(id, f, from, ai)
+                // nothing sent yet and the key failed (not a network problem): try Google's recogniser instead
+                if (outcome != "done" && outcome != "network" && emitted == 0 && Build.VERSION.SDK_INT >= 33) outcome = workGoogle(id, f, from, lang)
+            } else if (Build.VERSION.SDK_INT >= 33) {
+                outcome = workGoogle(id, f, from, lang)
+            } else {
+                outcome = "unsupported"
             }
         } catch (_: Throwable) { outcome = "fail" }
         txBusy = false
         if (outcome == "done") emit(id, "done", "") else emit(id, "error", outcome)
+    }
+
+    /** Sends the clip to the saved AI key in pieces of up to 90 s each. */
+    private fun workAi(id: String, f: File, from: Int, p: AiProfile): String {
+        val groups = ArrayList<LongArray>()
+        for (s in plan(f)) {
+            val last = groups.lastOrNull()
+            if (last != null && s[1] - last[0] <= 90L * 32000) last[1] = s[1] else groups.add(longArrayOf(s[0], s[1]))
+        }
+        var i = from
+        while (i < groups.size) {
+            val text = try {
+                AiClient.transcribe(p, wavOf(f, groups[i][0], groups[i][1]), 120000)
+            } catch (e: AiException) {
+                return when {
+                    e.code == 0 || e.code == 429 || e.code >= 500 -> "network"
+                    e.code == 401 || e.code == 403 -> "key"
+                    else -> "fail"
+                }
+            } catch (_: Throwable) { return "fail" }
+            emit(id, "part", JSONObject().put("i", i).put("t", text).toString())
+            emitted++
+            i++
+        }
+        return "done"
+    }
+
+    private fun wavOf(f: File, from: Long, to: Long): ByteArray {
+        val n = (to - from).toInt()
+        val h = ByteBuffer.allocate(HDR).order(ByteOrder.LITTLE_ENDIAN)
+        h.put("RIFF".toByteArray()); h.putInt(36 + n); h.put("WAVE".toByteArray())
+        h.put("fmt ".toByteArray()); h.putInt(16); h.putShort(1); h.putShort(1); h.putInt(RATE); h.putInt(RATE * 2); h.putShort(2); h.putShort(16)
+        h.put("data".toByteArray()); h.putInt(n)
+        val out = ByteArray(HDR + n)
+        System.arraycopy(h.array(), 0, out, 0, HDR)
+        RandomAccessFile(f, "r").use { r -> r.seek(HDR + from); r.readFully(out, HDR, n) }
+        return out
+    }
+
+    /** Google's recogniser, one spoken piece at a time (Android 13+). */
+    private fun workGoogle(id: String, f: File, from: Int, lang: String): String {
+        val segs = plan(f)
+        var i = from
+        while (i < segs.size) {
+            var res = Res()
+            var tries = 0
+            while (true) {
+                res = recognize(f, segs[i][0], segs[i][1], lang)
+                if ((res.err == "busy" || res.err == "fail") && tries < 2) { tries++; Thread.sleep(1500); continue }
+                break
+            }
+            if (res.err.isNotEmpty()) return res.err
+            emit(id, "part", JSONObject().put("i", i).put("t", res.text).toString())
+            emitted++
+            i++
+        }
+        return "done"
     }
 
     /** Finds the spoken parts of a clip: pieces separated by pauses of 0.8 s or more, at most 25 s each. Returns byte ranges. */
