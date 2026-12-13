@@ -43,6 +43,24 @@ class NoteAudio(private val a: MainActivity) {
     private fun file(id: String) = File(dir, id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(80) + ".wav")
     private fun range(): Int = (prefs.getString("p_vrange", "") ?: "").toIntOrNull()?.coerceIn(1, 5) ?: 3
 
+    // ---- picture export --------------------------------------------------------------------------
+    /** Saves a PNG page (base64) of a note into Pictures/ClinLauncher Notes. */
+    @JavascriptInterface fun savePng(b64: String, name: String): Boolean = try {
+        val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+        val fn = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        if (Build.VERSION.SDK_INT >= 29) {
+            val cv = android.content.ContentValues()
+            cv.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, fn)
+            cv.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+            cv.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ClinLauncher Notes")
+            val uri = a.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)
+            if (uri == null) false else { a.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }; true }
+        } else {
+            val d = File(a.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "ClinLauncher Notes")
+            d.mkdirs(); File(d, fn).writeBytes(bytes); true
+        }
+    } catch (_: Throwable) { false }
+
     // ---- recording -------------------------------------------------------------------------------
     @Volatile private var mic: HearingMic? = null
     @Volatile private var worker: Thread? = null

@@ -145,24 +145,35 @@
   function edit(n, isNew, rec) {
     stopRec();
     cur = n; const L = $('#anotes');
-    L.innerHTML = `<div class="bar" style="justify-content:space-between"><button class="xbtn" id="nback" aria-label="Back">${svg('x')}</button><span class="abtns"><button class="xbtn" id="nmic" aria-label="Record voice">${svg('mic')}</button><button class="abtn" id="nai">Scenes</button><button class="abtn" id="nundo" ${n.bak ? '' : 'hidden'}>Undo</button><button class="abtn" id="npin">${n.pin ? 'Unpin' : 'Pin'}</button><button class="xbtn" id="ndel" aria-label="Delete">${svg('trash')}</button></span></div><div class="scroll"><div class="ab"><textarea id="nt" class="ntxt" data-kb="note" data-cap="1" inputmode="none" placeholder="Write something…" spellcheck="true">${esc(n.t)}</textarea><div class="nlive" id="nlive"></div><div class="nclips" id="nclips"></div><div class="nmeta" id="nm"></div></div></div>`;
+    L.innerHTML = `<div class="bar" style="justify-content:space-between"><button class="xbtn" id="nback" aria-label="Back">${svg('x')}</button><span class="abtns"><button class="xbtn" id="nmic" aria-label="Record voice">${svg('mic')}</button><button class="abtn" id="nundo" ${n.bak ? '' : 'hidden'}>Undo</button><button class="abtn" id="npin">${n.pin ? 'Unpin' : 'Pin'}</button><button class="xbtn" id="ndel" aria-label="Delete">${svg('trash')}</button></span></div><div class="scroll"><div class="ab"><div class="nmodes" id="nmodes"><button data-m="note">Note</button><button data-m="speaker">Speaker</button><button data-m="points">Points</button></div><div class="nacts"><button class="abtn" id="nai">Make sense</button><button class="abtn" id="npng">PNG</button></div><textarea id="nt" class="ntxt" data-kb="note" data-cap="1" inputmode="none" placeholder="Write something…" spellcheck="true">${esc(n.t)}</textarea><div class="nlive" id="nlive"></div><div class="nclips" id="nclips"></div><div class="nmeta" id="nm"></div></div></div>`;
     const ta = $('#nt'), meta = () => { $('#nm').textContent = ta.value.trim().split(/\s+/).filter(Boolean).length + ' words · ' + when(n.u); };
     meta(); renderClips(n);
     const commit = () => { n.t = ta.value; if (!keep(n)) { notes = notes.filter(x => x.id !== n.id); } else { n.u = Date.now(); if (!notes.includes(n)) notes.push(n); } saveN(); };
     ta.oninput = () => { n.t = ta.value; n.u = Date.now(); if (!notes.includes(n) && keep(n)) notes.push(n); saveN(); meta(); };
     $('#nback').onclick = () => { stopRec(); NA.stopPlay(); commit(); notesList(); };
     $('#nmic').onclick = () => { if (nrOn) stopRec(); else startRec(n); };
+    const paintModes = () => document.querySelectorAll('#nmodes button').forEach(b => b.classList.toggle('on', b.dataset.m === nmode));
+    document.querySelectorAll('#nmodes button').forEach(b => b.onclick = () => { nmode = b.dataset.m; LS.set('clin.nmode', nmode); paintModes(); });
+    paintModes();
     $('#nai').onclick = async () => {
       const txt = ta.value.trim();
       if (!txt) { toast('Write or record something first'); return; }
+      if (txt.length > 24000) { toast('Too long for one pass. Split the note first'); return; }
       if (!window.aiRaw || !(window.Native && Native.hasAI && Native.hasAI())) { toast('Add an AI key in Profile › AI providers first'); return; }
       const b = $('#nai'); b.disabled = true; b.textContent = 'Working';
-      const r = await window.aiRaw(AI_SCENES, txt.slice(0, 12000), 3000);
-      b.disabled = false; b.textContent = 'Scenes';
+      const r = await window.aiRaw(AI_MODES[nmode] + AI_COMMON, txt, 6000);
+      b.disabled = false; b.textContent = 'Make sense';
       if (!$('#nt') || cur !== n) return;
       if (!r || !r.ok || !String(r.text || '').trim()) { toast((r && r.error) || 'The AI did not answer'); return; }
       n.bak = ta.value; ta.value = String(r.text).trim(); ta.dispatchEvent(new Event('input'));
       const u = $('#nundo'); if (u) u.hidden = false;
+    };
+    $('#npng').onclick = async () => {
+      const txt = ta.value.trim(); if (!txt) { toast('Nothing to export yet'); return; }
+      const b = $('#npng'); b.disabled = true;
+      try { const k = await exportPng(n.id, txt, p => { b.textContent = 'Page ' + p; }); toast(k ? 'Saved ' + k + (k > 1 ? ' pages' : ' page') + ' to Pictures' : 'Could not save the image'); }
+      catch (e) { toast('Could not make the image'); }
+      b.disabled = false; b.textContent = 'PNG';
     };
     $('#nundo').onclick = () => { if (n.bak == null) return; ta.value = n.bak; n.bak = null; ta.dispatchEvent(new Event('input')); $('#nundo').hidden = true; };
     $('#npin').onclick = () => { n.pin = n.pin ? 0 : 1; commit(); edit(n); };
@@ -171,7 +182,106 @@
     else if (isNew) setTimeout(() => ta.focus(), 120);
   }
 
-  const AI_SCENES = 'You turn rough spoken notes into well-written scenes. Correct any mistakes and misheard words, then improve the writing: make it clear, vivid and well organised, fill in natural detail, smooth the flow and strengthen weak lines. Keep the original idea, characters, order of events and language, and do not drop or contradict anything the person said. Split the result into scenes. Start each scene with a line in the form "Scene 1: short title", then the scene underneath, and separate scenes with a blank line. If the note is very short, write a single scene. Write plainly and naturally, without buzzwords or filler. Reply with the result only, no commentary.';
+  /* AI modes for a rough recording: note, speaker, points. Every result ends with a summary. */
+  const AI_COMMON = ' Keep the language of the text. Write plain text only: no markdown, no asterisks, no hash signs. The text is a rough speech-to-text recording, so expect mistakes, misheard words, filler, repeats and broken sentences, and work out what was meant. Never invent facts, names, numbers or dates. Finish with a blank line, then a line "Summary:" and then 2 to 4 short sentences that sum up the whole text. Reply with the result only, no commentary.';
+  const AI_MODES = {
+    note: 'Turn the text into clear, well-organised notes. Correct errors, join broken sentences and drop filler and repeats, but keep every fact, name, number and date. Group related things under short headings that end with a colon, and put details on short lines that start with "- ".',
+    speaker: 'The recording may include a crowd or background voices such as chatter, side conversations, audience noise and people talking over the speaker. Keep only what the speaker or speakers said and leave out the crowd and background talk. If two or more speakers can be told apart, start their lines with "Speaker 1:", "Speaker 2:" and so on. If there is one speaker, write the speech as plain paragraphs with no labels. Correct mistakes so it reads clearly and keep the speaker\'s meaning and wording. If you cannot tell whether a line belongs to the speaker or the crowd, keep it.',
+    points: 'Pull out what matters. Write a line "Topic: " followed by the topic in a few words. Then a line "Key points:" followed by short lines that start with "- ". Then a line "Assignments:" followed by short lines that start with "- " for every assignment, homework, task, deadline, reading or thing someone has to do, with who and when if it was said. If there are several topics, repeat that block for each one. Leave out the Assignments part if there are none.'
+  };
+  let nmode = LS.get('clin.nmode', 'note'); if (!AI_MODES[nmode]) nmode = 'note';
+  /* ---- PNG export: the note written by hand on A4 notebook paper, one image per page ---- */
+  const PW = 1654, PH = 2339, GY = 62, TX = 250, RX = PW - 96, Y0 = 124, INK = '24,36,96', HFONT = "'Caveat Note','Segoe Print','Bradley Hand',cursive";
+  const hashS = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const rng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const lastRule = Math.floor((PH - 90 - Y0) / GY);
+
+  function layoutHand(ctx, text) {
+    const out = [];
+    const pushBlank = () => { if (out.length && !out[out.length - 1].blank) out.push({ blank: true }); };
+    for (const raw of text.replace(/\r/g, '').split('\n')) {
+      const line = raw.trim();
+      if (!line) { pushBlank(); continue; }
+      const bullet = /^[-•*]\s+/.test(line), body = bullet ? line.replace(/^[-•*]\s+/, '') : line;
+      const head = !bullet && ((/:$/.test(line) && line.length <= 70) || (/^topic:/i.test(line) && line.length <= 90));
+      if (head) pushBlank();
+      const size = head ? 54 : 46; ctx.font = (head ? '600 ' : '400 ') + size + 'px ' + HFONT;
+      const sp = size * 0.3, x0 = TX + (bullet ? 46 : 0), max = RX - x0;
+      const ws = body.split(/\s+/).map(t => ({ t, w: ctx.measureText(t).width }));
+      let cur = [], w = 0, first = true;
+      const flush = () => { out.push({ head, size, x0, words: cur, bullet: bullet && first, sp }); cur = []; w = 0; first = false; };
+      for (const wd of ws) {
+        if (cur.length && w + sp + wd.w > max) flush();
+        cur.push(wd); w += (cur.length > 1 ? sp : 0) + wd.w;
+      }
+      if (cur.length) flush();
+    }
+    while (out.length && out[out.length - 1].blank) out.pop();
+    return out;
+  }
+  function paperBg(ctx, r) {
+    const g = ctx.createRadialGradient(PW / 2, PH / 2, PH * 0.2, PW / 2, PH / 2, PH * 0.75);
+    g.addColorStop(0, '#fcfaf2'); g.addColorStop(1, '#f1ecdc'); ctx.fillStyle = g; ctx.fillRect(0, 0, PW, PH);
+    for (let i = 0; i < 7000; i++) { ctx.fillStyle = 'rgba(' + (110 + r() * 40 | 0) + ',' + (95 + r() * 30 | 0) + ',70,' + (0.025 + r() * 0.04).toFixed(3) + ')'; ctx.fillRect(r() * PW, r() * PH, 1 + r() * 1.6, 1 + r() * 1.2); }
+    const sh = ctx.createLinearGradient(0, 0, 46, 0); sh.addColorStop(0, 'rgba(0,0,0,0.07)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = sh; ctx.fillRect(0, 0, 46, PH);
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i <= lastRule; i++) { const y = Y0 + i * GY; ctx.strokeStyle = 'rgba(92,136,196,' + (0.46 + r() * 0.08).toFixed(2) + ')'; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(PW, y); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(206,64,64,0.78)'; ctx.lineWidth = 2.6;
+    [210, 217].forEach(x => { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, PH); ctx.stroke(); });
+    ctx.strokeStyle = 'rgba(206,64,64,0.45)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(PW - 66, 0); ctx.lineTo(PW - 66, PH); ctx.stroke();
+    [0.17, 0.5, 0.83].forEach(f => {
+      const hg = ctx.createRadialGradient(86, PH * f, 4, 86, PH * f, 27); hg.addColorStop(0, '#9a968a'); hg.addColorStop(0.8, '#b9b5a8'); hg.addColorStop(1, '#d6d1c2');
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(86, PH * f, 26, 0, 7); ctx.fill();
+    });
+  }
+  function inkWord(ctx, s, x, y, size, weight, r) {
+    ctx.save(); ctx.translate(x, y + (r() - 0.5) * 3.4); ctx.rotate((r() - 0.5) * 0.04);
+    ctx.font = weight + ' ' + (size * (0.965 + r() * 0.07)).toFixed(1) + 'px ' + HFONT;
+    ctx.fillStyle = 'rgba(' + INK + ',' + (0.82 + r() * 0.15).toFixed(2) + ')'; ctx.shadowColor = 'rgba(' + INK + ',0.35)'; ctx.shadowBlur = 1.3;
+    ctx.fillText(s, 0, 0); ctx.restore();
+  }
+  function wobble(ctx, x1, x2, y, r, wdt) {
+    ctx.save(); ctx.strokeStyle = 'rgba(' + INK + ',0.7)'; ctx.lineWidth = wdt; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x1, y + (r() - 0.5) * 3);
+    for (let x = x1; x < x2; x += 50) ctx.quadraticCurveTo(x + 25, y + (r() - 0.5) * 5, Math.min(x + 50, x2), y + (r() - 0.5) * 3);
+    ctx.stroke(); ctx.restore();
+  }
+  function drawHandPage(cv, lines, pg, total, dateStr, seed) {
+    const ctx = cv.getContext('2d'), r = rng(seed + pg * 7919);
+    paperBg(ctx, r);
+    const date = total > 1 ? dateStr + '    ' + pg + '/' + total : dateStr;
+    ctx.font = '400 40px ' + HFONT; const dw = ctx.measureText(date).width;
+    inkWord(ctx, date, RX - dw, Y0 - 11, 40, 400, r);
+    lines.forEach((ln, k) => {
+      if (ln.blank) return;
+      const base = Y0 + (k + 1) * GY - 11 + Math.sin(k * 0.55 + seed % 7) * 1.6;
+      let x = ln.x0 + (r() - 0.5) * 6, x00 = x;
+      ln.words.forEach((w, i) => { if (i) x += ln.sp * (0.85 + r() * 0.5); inkWord(ctx, w.t, x, base, ln.size, ln.head ? 600 : 400, r); x += w.w; });
+      if (ln.head) wobble(ctx, x00, x, base + 9, r, 2.6);
+      if (ln.bullet) wobble(ctx, ln.x0 - 34, ln.x0 - 14, base - 16, r, 3.4);
+    });
+  }
+  /* Saves the note as one or more A4 PNG pages. Returns the number of pages saved. */
+  async function exportPng(id, text, progress) {
+    try { await Promise.all([document.fonts.load("400 46px 'Caveat Note'", text), document.fonts.load("600 54px 'Caveat Note'", text)]); } catch (e) {}
+    const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH;
+    const all = layoutHand(cv.getContext('2d'), text), per = lastRule, pages = [];
+    for (let i = 0; i < all.length; i += per) pages.push(all.slice(i, i + per));
+    pages.forEach(p => { while (p.length && p[0].blank) p.shift(); });
+    const d = new Date(), dateStr = d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getFullYear();
+    const stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
+    let ok = 0;
+    for (let k = 0; k < pages.length; k++) {
+      if (progress) progress((k + 1) + '/' + pages.length);
+      await new Promise(r => setTimeout(r, 30));
+      cv.getContext('2d').clearRect(0, 0, PW, PH);
+      drawHandPage(cv, pages[k], k + 1, pages.length, dateStr, hashS(id));
+      const url = cv.toDataURL('image/png'), name = 'note_' + stamp + '_p' + (k + 1) + '.png';
+      if (NAu && NAu.savePng) { if (NAu.savePng(url.slice(url.indexOf(',') + 1), name)) ok++; }
+      else { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); ok++; }
+    }
+    return ok;
+  }
+
   /* ---- voice clips: record now, convert to text when there is a network ---- */
   let nrOn = false, nrNote = null, nrId = '', nrT0 = 0, nrIv = 0, npiv = 0, txCur = null;
   function startRec(n) {
