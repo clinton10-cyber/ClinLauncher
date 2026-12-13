@@ -174,7 +174,8 @@ class NoteAudio(private val a: MainActivity) {
         if (txBusy) return false
         if (!file(id).exists()) { emit(id, "error", "missing"); return true }
         txBusy = true
-        Thread { work(id, from, lang) }.start()
+        val l = if (lang.isEmpty()) "en-NG" else lang
+        Thread { work(id, from, l) }.start()
         return true
     }
 

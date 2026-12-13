@@ -207,7 +207,8 @@ object AiClient {
     /** Providers that can turn audio into text. Anthropic has no audio input. */
     fun supportsAudio(p: AiProfile): Boolean = p.provider in setOf("gemini", "openai", "groq", "openrouter", "custom")
 
-    private const val STT_PROMPT = "Transcribe this audio exactly as spoken, in the language spoken. Reply with only the transcript text, no commentary. If there is no speech, reply with nothing."
+    private const val STT_PROMPT = "Transcribe this audio exactly as spoken. The speech is Nigerian English, Nigerian Pidgin, or a mix of both. Type Pidgin as Pidgin in normal Nigerian Pidgin spelling (for example wetin, dey, abeg, no be, wahala, sabi, na) and do not translate it or turn it into standard English. Type English as English. Reply with only the transcript text, no commentary. If there is no speech, reply with nothing."
+    private const val WHISPER_HINT = "Nigerian Pidgin and English. Wetin dey happen? I dey come, abeg make you wait small. No be so, na wetin you talk."
 
     fun transcribe(p: AiProfile, wav: ByteArray, readMs: Int): String = when (p.provider) {
         "gemini" -> geminiAudio(p, wav, readMs)
@@ -266,6 +267,8 @@ object AiClient {
         }
         field("model", model)
         field("response_format", "json")
+        field("language", "en")
+        field("prompt", WHISPER_HINT)
         out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.wav\"\r\nContent-Type: audio/wav\r\n\r\n").toByteArray())
         out.write(wav)
         out.write("\r\n--$boundary--\r\n".toByteArray())
