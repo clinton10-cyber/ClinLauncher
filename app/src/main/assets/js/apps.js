@@ -359,13 +359,55 @@
 
   function addNote(t) { const n = { id: Date.now().toString(36), t, u: Date.now(), pin: 0 }; notes.push(n); saveN(); toast('Note saved'); }
   function voiceNote() { edit({ id: Date.now().toString(36), t: '', u: Date.now(), pin: 0 }, false, true); }
-  function callName(q) {
-    if (/^[\d\s+*#()-]{3,}$/.test(q)) { const d = num(q); if (real && !T.has('call')) { waitPerm('call', () => T.call(d)); return 'Calling ' + d; } T.call(d); return 'Calling ' + d; }
-    if (!T.has('contacts')) { waitPerm('contacts', () => callName(q)); return 'Allow contacts first'; }
-    const list = T.contacts() || [], w = q.toLowerCase().replace(/^(my|the)\s+/, '');
-    const c = list.find(x => (x.n || '').toLowerCase() === w) || list.find(x => (x.n || '').toLowerCase().startsWith(w)) || list.find(x => (x.n || '').toLowerCase().split(/\s+/).some(p => p === w)) || list.find(x => (x.n || '').toLowerCase().includes(w));
-    if (!c || !c.p || !c.p.length) { toast('No contact called “' + q + '”'); return 'No contact “' + q + '”'; }
-    const d = num(c.p[0]); if (real && !T.has('call')) { waitPerm('call', () => T.call(d)); return 'Calling ' + c.n; } T.call(d); return 'Calling ' + c.n;
+  /* ---------- calling / texting by name (typo + sound tolerant) ---------- */
+  const sayOut = t => { try { const A = window.NVoice && NVoice.api; if (A && A.say) A.say(t); } catch (e) {} };
+  function reach(c, how, number) {
+    const d = num(number || (c.p && c.p[0]) || '');
+    if (!d) { toast('No number for ' + c.n); return 'No number for ' + c.n; }
+    if (how === 'text') { T.sms(d); return 'Texting ' + c.n; }
+    if (real && !T.has('call')) waitPerm('call', () => T.call(d)); else T.call(d);
+    return 'Calling ' + c.n;
+  }
+  function findAndReach(q, how) {
+    q = String(q || '').trim().replace(/^(?:the\s+)?(?:phone\s+|mobile\s+)?(?:number|no\.?)\s+(?=[\d+(])/i, '');
+    if (/^[\d\s+*#()-]{3,}$/.test(q)) { const d = num(q); if (how === 'text') { T.sms(d); return 'Texting ' + d; } if (real && !T.has('call')) { waitPerm('call', () => T.call(d)); return 'Calling ' + d; } T.call(d); return 'Calling ' + d; }
+    if (!T.has('contacts')) { waitPerm('contacts', () => findAndReach(q, how)); return 'Allow contacts first'; }
+    const list = (T.contacts() || []).filter(c => c.p && c.p.length), F = window.NFuzzy;
+    const d = F ? F.decide(q, list) : { act: 'none', list: [] };
+    if (d.act === 'call') return reach(d.list[0].c, how);
+    if (d.act === 'ask') { choose(d.list.map(x => x.c), how); return 'Which one?'; }
+    toast('No contact like “' + q + '”'); sayOut('I could not find ' + q); return 'No contact like “' + q + '”';
+  }
+  const callName = q => findAndReach(q, 'call'), textName = q => findAndReach(q, 'text');
+
+  let pickEl = null;
+  function closePick() { if (pickEl) { pickEl.remove(); pickEl = null; } try { if (V().isOn()) V().stop(); } catch (e) {} }
+  function choose(cands, how) {
+    closePick(); const verb = how === 'text' ? 'Message' : 'Call';
+    const el = pickEl = document.createElement('div'); el.className = 'vpick';
+    el.innerHTML = `<div class="vp-card"><div class="eyebrow">${verb} · did you mean…</div><div class="vp-list">${cands.map((c, i) => `<button class="vp-row" data-i="${i}"><span class="vp-n">${i + 1}</span><span class="vp-t">${esc(c.n)}<small>${esc(c.p[0])}${c.p.length > 1 ? ' +' + (c.p.length - 1) : ''}</small></span></button>`).join('')}</div><div class="vp-hint">Say “yes”, “first”, “second” or “cancel”</div><button class="abtn" id="vp-x">Cancel</button></div>`;
+    document.body.appendChild(el);
+    el.onclick = e => { const b = e.target.closest('.vp-row'); if (b) { const c = cands[+b.dataset.i]; closePick(); toast(reach(c, how)); } else if (e.target === el || e.target.id === 'vp-x') closePick(); };
+    const q = cands.length === 1 ? `Did you mean ${cands[0].n}?` : `Did you mean ${cands[0].n}, or ${cands[1].n}?`;
+    sayOut(q);
+    setTimeout(() => listenPick(cands, how), 900 + q.length * 60);
+  }
+  function listenPick(cands, how) {
+    if (!pickEl || !V().available().ok) return;
+    const take = i => { const c = cands[i]; closePick(); if (c) { const r = reach(c, how); toast(r); sayOut(r); } };
+    V().listen({
+      cont: false,
+      final: t => {
+        const s = String(t || '').toLowerCase();
+        if (/\b(cancel|stop|never ?mind|forget it|none|no one)\b/.test(s)) { closePick(); sayOut('Okay'); return; }
+        if (/\b(no|nope|nah)\b/.test(s) && cands.length === 1) { closePick(); sayOut('Okay'); return; }
+        if (/\b(2|two|second|2nd)\b/.test(s)) return take(1); if (/\b(3|three|third|3rd)\b/.test(s)) return take(2); if (/\b(4|four|fourth|4th)\b/.test(s)) return take(3);
+        if (/\b(1|one|first|1st|yes|yeah|yep|yup|correct|right|sure|ok|okay|that one|call|him|her)\b/.test(s)) return take(0);
+        const F = window.NFuzzy; if (F) { const d = F.decide(s, cands); if (d.act === 'call') return take(cands.indexOf(d.list[0].c)); }
+        setTimeout(() => { if (pickEl) listenPick(cands, how); }, 400);                      // didn't understand: listen once more
+      },
+      error: () => {}, end: () => {}
+    });
   }
 
   /* ---------- Voice recorder ---------- */
@@ -407,5 +449,5 @@
     });
   }
 
-  window.NApps = { addNote, voiceNote, callName, _tx: tx, render(id) { ({ aphone: phone, acontacts: contacts, anotes: notesList, arec: recorder })[id](); }, leave(id) { if (id === 'arec') { if (recOn) toggle(); T.stopPlay(); clearInterval(piv); pl = ''; } if (id === 'anotes') { stopRec(); NA.stopPlay(); clearInterval(npiv); } if (id === 'anotes' && cur) { /* notes autosave on input */ } if (id === 'acontacts') { const s = $('#acard'); if (s) s.remove(); } if (id === 'aphone') dial = ''; } };
+  window.NApps = { addNote, voiceNote, callName, textName, _tx: tx, render(id) { ({ aphone: phone, acontacts: contacts, anotes: notesList, arec: recorder })[id](); }, leave(id) { if (id === 'arec') { if (recOn) toggle(); T.stopPlay(); clearInterval(piv); pl = ''; } if (id === 'anotes') { stopRec(); NA.stopPlay(); clearInterval(npiv); } if (id === 'anotes' && cur) { /* notes autosave on input */ } if (id === 'acontacts') { const s = $('#acard'); if (s) s.remove(); } if (id === 'aphone') dial = ''; } };
 })();

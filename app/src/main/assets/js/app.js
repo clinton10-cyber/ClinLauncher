@@ -9,7 +9,7 @@
   const body = document.body;
 
   /* ================= state ================= */
-  const DEF = { name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, stick: true, kb: true, kvol: 60, csb: true, grec: true, shade: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto', rcGone: {}, season: 'auto', seasonLast: 'auto', sfx: true, ninjaai: true };
+  const DEF = { assist: 'command', name: 'Clinton', theme: 'paper', flash: true, anim: true, glance: true, ctx: true, f: false, pinned: null, hidden: [], seen: false, stick: true, kb: true, kvol: 60, csb: true, grec: true, shade: true, voice: true, sbg: 'auto', sbh: 16, wpm: true, fx: 'twinkle', voiceEng: 'auto', rcGone: {}, season: 'auto', seasonLast: 'auto', sfx: true, ninjaai: true };
   /* Layout / text / notch settings (no secrets here: AI keys live only in Kotlin). */
   const UI_DEF = { smart: false, cols: 4, rows: 4, ico: 46, lbl: 100, rgap: 0, igap: 9, labels: true, text: 100, isl: 'island', islSize: 'm', islDur: 5, islAnim: 'pop', islY: 0, islGreet: true, islRest: false, glance: 100 };
   let cfg = Object.assign({}, DEF);
@@ -233,15 +233,22 @@
       call: name => (window.NApps && NApps.callName) ? NApps.callName(name) : 'Calling is unavailable',
       addNote: t => NApps.addNote(t),
       voiceNote: () => { closeAll(); open('anotes'); setTimeout(() => NApps.voiceNote(), 60); },
+      say: t => speakOut(t),
+      text: name => (window.NApps && NApps.textName) ? NApps.textName(name) : 'Texting is unavailable',
       ask: q => { if (!stack.includes('spot')) open('spot'); setTimeout(() => { $('#s-q').value = q; renderSpot(); submitSpot(); }, 120); }
     };
-    /* Android's assistant gesture (power-button hold / corner swipe) lands here: open a new voice note. */
+    /* Android's assistant gesture (power-button hold / corner swipe) lands here. */
     window.__assist = () => {
       try {
         if (body.classList.contains('cover')) { hideGlance(); if (body.classList.contains('cover')) return; } // locked: unlock prompt shown instead
-        V.api.voiceNote();
+        if ((cfg.assist || 'command') === 'note') V.api.voiceNote(); else assistListen();
       } catch (e) { console.error(e); }
     };
+    /* command mode: open the search card and start listening straight away ("call mum", "note buy milk", "open camera"…) */
+    function assistListen() {
+      closeAll(); open('spot');
+      setTimeout(() => { try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (window.Kb && Kb.hide) Kb.hide(); } catch (e) {} const m = $('#s-mic'); if (m && !m.classList.contains('on')) m.click(); }, 520);
+    }
     try { if (N.consumeAssist && N.consumeAssist()) setTimeout(window.__assist, 900); } catch (e) {}
     const mic = $('#s-mic'); if (!mic) return; const inp = $('#s-q');
     const stop = () => mic.classList.remove('on');
@@ -1093,7 +1100,8 @@
         <button class="it" data-act="vstt"><span class="lt">Speech recognition<small>${vstt() === 'google' ? 'Google online: most accurate. Needs internet' : 'Offline: the phone’s own on-device recogniser. Needs its language pack installed'}</small></span><span class="val">${vstt() === 'google' ? 'GOOGLE ONLINE' : 'OFFLINE'} ›</span></button>
         <button class="it" data-act="vrange"><span class="lt">Hearing range<small>How far away it can hear you: ${VRL.map((n, i) => i + 1 === vrange() ? '<b>' + n + '</b>' : n).join(' · ')}. Tap to raise it. Higher also picks up more room noise</small></span><span class="val">${VRL[vrange() - 1].toUpperCase()} ›</span></button>
         <button class="it" data-act="ttsset"><span class="lt">Voice settings<small>${ti.vox ? 'Pick the voice and language inside VoxSherpa or Android' : 'Choose the system voice, or set VoxSherpa as the default engine'}</small></span><span class="val">OPEN ›</span></button>
-        <button class="it" data-act="assistset"><span class="lt">Assistant gesture → voice note<small>Pick “ClinLauncher” as your digital assistant. Then holding the power button (or the corner swipe) opens a new voice note</small></span><span class="val">${(() => { try { return N.assistIsDefault && N.assistIsDefault() ? 'ON' : 'SET ›'; } catch (e) { return 'SET ›'; } })()}</span></button>
+        <button class="it" data-act="assistset"><span class="lt">Set Clin as digital assistant<small>Pick “ClinLauncher” in Android’s assistant list. Then holding the power button (or the corner swipe) wakes Clin</small></span><span class="val">${(() => { try { return N.assistIsDefault && N.assistIsDefault() ? 'ON' : 'SET ›'; } catch (e) { return 'SET ›'; } })()}</span></button>
+        <button class="it" data-act="assistmode"><span class="lt">Assistant gesture opens<small>Command: listens for “call mum”, “text Ada”, “note…”, “open camera”. Note: starts a voice note</small></span><span class="val">${(cfg.assist || 'command') === 'command' ? 'COMMAND' : 'NOTE'} ›</span></button>
         ${ti.vox ? '' : '<button class="it" data-act="voxget"><span class="lt">Get VoxSherpa TTS<small>Free, open source, offline. Install it, then set it as your default TTS engine</small></span><span class="val">GITHUB ›</span></button>'}</div>`; })() : ''}
       ${real ? `<div class="set">${N.hasA11y() ? `<button class="it ${cfg.grec ? 'on' : ''}" data-set="grec"><span class="lt">Gesture for recent apps<small>Swipe up &amp; hold (or the recents button) opens Clin’s Recents instead of Android’s</small></span><span class="sw"></span></button>
         <button class="it ${cfg.shade ? 'on' : ''}" data-set="shade"><span class="lt">Close notification shade<small>When the system notification panel opens, dismiss it and return to Clin (needs Accessibility)</small></span><span class="sw"></span></button>` : `<button class="it" data-act="a11y"><span class="lt">Gesture for recent apps &amp; shade block<small>Needs Accessibility: notices system Recents and the notification shade, reads no screen content</small></span><span class="val">GRANT ›</span></button>`}</div>` : ''}
@@ -1635,6 +1643,7 @@
       case 'vrange': try { N.setPref('vrange', String(vrange() % 5 + 1)); N.setPref('vpipe', ''); } catch (e) {} renderProfile(); toast('Hearing range: ' + VRL[vrange() - 1]); break;
       case 'ttsset': try { N.openTtsSettings(); } catch (e) {} break;
       case 'assistset': try { N.openAssistSettings(); } catch (e) {} break;
+      case 'assistmode': cfg.assist = (cfg.assist || 'command') === 'command' ? 'note' : 'command'; save(); renderProfile(); break;
       case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;
       case 'kvol': { const i = KV.findIndex(x => x[0] === cfg.kvol); cfg.kvol = KV[(i + 1) % KV.length][0]; save(); kvolApply(); try { N.keyClick(0); } catch (e) {} renderProfile(); break; }
       case 'ime': { if (IME.enabled) N.imePick(); else N.imeEnable(); break; }
