@@ -360,6 +360,7 @@
   function addNote(t) { const n = { id: Date.now().toString(36), t, u: Date.now(), pin: 0 }; notes.push(n); saveN(); toast('Note saved'); }
   function voiceNote() { edit({ id: Date.now().toString(36), t: '', u: Date.now(), pin: 0 }, false, true); }
   /* ---------- calling / texting by name (typo + sound tolerant) ---------- */
+  const VX = () => window.NVoice || { available: () => ({ ok: false }), listen() {}, stop() {}, isOn: () => false };
   const sayOut = t => { try { const A = window.NVoice && NVoice.api; if (A && A.say) A.say(t); } catch (e) {} };
   function reach(c, how, number) {
     const d = num(number || (c.p && c.p[0]) || '');
@@ -381,7 +382,7 @@
   const callName = q => findAndReach(q, 'call'), textName = q => findAndReach(q, 'text');
 
   let pickEl = null;
-  function closePick() { if (pickEl) { pickEl.remove(); pickEl = null; } try { if (V().isOn()) V().stop(); } catch (e) {} }
+  function closePick() { if (pickEl) { pickEl.remove(); pickEl = null; } try { if (VX().isOn && VX().isOn()) VX().stop(); } catch (e) {} }
   function choose(cands, how) {
     closePick(); const verb = how === 'text' ? 'Message' : 'Call';
     const el = pickEl = document.createElement('div'); el.className = 'vpick';
@@ -393,9 +394,9 @@
     setTimeout(() => listenPick(cands, how), 900 + q.length * 60);
   }
   function listenPick(cands, how) {
-    if (!pickEl || !V().available().ok) return;
+    if (!pickEl || !VX().available().ok) return;
     const take = i => { const c = cands[i]; closePick(); if (c) { const r = reach(c, how); toast(r); sayOut(r); } };
-    V().listen({
+    VX().listen({
       cont: false,
       final: t => {
         const s = String(t || '').toLowerCase();
