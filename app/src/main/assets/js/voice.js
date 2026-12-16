@@ -72,7 +72,13 @@
     },
 
     /* ---------------- commands (all local, no network) ---------------- */
+    /* runs a command and speaks the result (call/ask prompts speak for themselves) */
     run(raw) {
+      const r = V._run(raw);
+      try { if (r && r !== 'Asking' && !/^(Which|Allow|No contact)/.test(r) && V.api.say) V.api.say(r); } catch (e) {}
+      return r;
+    },
+    _run(raw) {
       const A = V.api; let s = String(raw || '').toLowerCase().replace(/[.,!?]+$/g, '').trim();
       s = s.replace(/^(hey|ok|okay)\s+(clin|clinton|launcher)[,\s]*/, '').replace(/^(please|can you|could you|will you)\s+/, '').replace(/\s+please$/, '').trim();
       if (!s) return null; let m;
@@ -86,7 +92,8 @@
       if (/^(?:torch|flash ?light)$/.test(s)) { A.torch(null); return 'Torch'; }
       if ((m = s.match(/^(?:turn |switch )?(on|off) do not disturb$/) || s.match(/^(?:turn |switch )?do not disturb (on|off)$/) || s.match(/^(?:turn |switch )(?:on|off)? ?(?:dnd|silent mode)$/))) { if (m[1]) { A.toggle('dnd', m[1] === 'on'); return 'Do not disturb ' + m[1]; } }
       if ((m = s.match(/^brightness\s+(up|down|max|min|\d{1,3})(?:\s*(?:%|percent))?$/) || s.match(/^(?:set )?brightness to\s+(\d{1,3})/))) { return A.brightness(m[1]); }
-      if ((m = s.match(/^(?:call|dial|phone|ring)\s+(.+)$/))) return A.call(m[1].trim());
+      if ((m = s.match(/^(?:(?:i )?(?:want|need|wanna) to |let'?s |go ahead and )?(?:call|dial|phone|ring|buzz|video call)\s+(?:to\s+)?(.+)$/) || s.match(/^give\s+(.+?)\s+a\s+(?:call|ring|buzz)$/) || s.match(/^(?:make a )?(?:phone )?call to (.+)$/))) return A.call(m[1].trim());
+      if ((m = s.match(/^(?:text|sms|message|msg|send (?:a )?(?:text|message|sms) to|write to)\s+(.+?)(?:\s+(?:saying|that|to say|and say|with)\s+.+)?$/))) return A.text ? A.text(m[1].trim()) : 'Texting is unavailable';
       if ((m = s.match(/^(?:search|google|look up|search for|search the web for|web search)\s+(.+)$/))) { A.web(m[1].trim()); return 'Searching'; }
       if ((m = s.match(/^(?:open|launch|start|run|show(?: me)?|go to)\s+(?:the\s+)?(.+?)(?:\s+app)?$/))) {
         const t = m[1].trim(); const r = A.openApp(t); if (r) return r;

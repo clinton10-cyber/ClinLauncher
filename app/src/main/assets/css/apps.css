@@ -80,3 +80,15 @@
 .nmodes button.on{background:var(--ink);color:var(--paper)}
 .nacts{display:flex;gap:10px;margin:0 0 10px}.nacts .abtn{height:40px;padding:0 16px;flex:1}
 .nacts .abtn:disabled{opacity:.5}
+
+
+/* ---- "did you mean" contact chooser (voice calls) ---- */
+.vpick{position:fixed;inset:0;z-index:75;background:color-mix(in srgb,var(--ink) 38%,transparent);display:flex;align-items:flex-end}
+.vp-card{width:100%;background:var(--paper);border-top:2.2px solid var(--ink);border-radius:26px 26px 0 0;padding:22px 20px calc(var(--sb) + 18px)}
+.vp-list{margin:14px 0 8px}
+.vp-row{display:flex;gap:14px;align-items:center;width:100%;padding:12px 4px;border-bottom:1px solid var(--ink3);text-align:left}
+.vp-n{width:30px;height:30px;border:var(--lw) solid var(--ink);border-radius:50%;display:grid;place-items:center;font:700 .85rem var(--mono);flex:none}
+.vp-t{flex:1;font-size:1.1rem;font-weight:600}
+.vp-t small{display:block;font:400 .8rem var(--mono);color:var(--ink2);margin-top:2px}
+.vp-row:active{background:var(--paper2)}
+.vp-hint{font:400 .74rem var(--mono);color:var(--ink2);margin:10px 0 14px;letter-spacing:.06em}

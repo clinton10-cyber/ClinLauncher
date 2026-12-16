@@ -370,6 +370,12 @@ class MainActivity : Activity() {
         if (hasFocus) applySystemUi()
     }
 
+    /** Distress gesture also works while Clin itself is in front (the accessibility service covers every other case). */
+    override fun dispatchKeyEvent(ev: android.view.KeyEvent): Boolean {
+        try { Distress.onKey(this, ev) } catch (_: Throwable) {}
+        return super.dispatchKeyEvent(ev)
+    }
+
     override fun onResume() {
         super.onResume()
         applySystemUi()
