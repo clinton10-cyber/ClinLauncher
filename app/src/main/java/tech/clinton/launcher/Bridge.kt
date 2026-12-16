@@ -642,6 +642,22 @@ class Bridge(private val a: MainActivity) {
         try { ClinNotificationListener.inst?.cancelAllNotifications() } catch (_: Throwable) {}
     }
 
+    // ---- Distress gesture ---------------------------------------------------------------------
+    /** Start or stop the background shake listener to match the saved setting (asks for the notification permission once). */
+    @JavascriptInterface
+    fun distressApply() = ui {
+        if (Distress.enabled(a) && Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("asked_notif", false) &&
+            a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean("asked_notif", true).apply()
+            a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 12)
+        }
+        Distress.sync(a)
+    }
+
+    /** Which contact would be called for this name? JSON {ok, perm, name, number, alts[]}. Typos are tolerated. */
+    @JavascriptInterface
+    fun distressFind(q: String): String = Distress.find(a, q).json()
+
     // ---- Calendar & location ------------------------------------------------------------------
 
     private fun permFor(n: String) =

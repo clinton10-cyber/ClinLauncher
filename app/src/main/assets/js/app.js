@@ -1064,6 +1064,26 @@
   const val = k => k === 'theme' ? cfg.theme === 'night' : k === 'stick' ? cfg.stick !== false : !!cfg[k];
   const CP = window.ClinPhone || null;
   function accessRow(act, title, sub, on) { return `<button class="it" data-act="${act}"><span class="lt">${title}<small>${sub}</small></span><span class="val">${on ? 'ON' : 'GRANT ›'}</span></button>`; }
+  /* ---- Safety: distress gesture. A hard shake (screen on or off) calls a chosen contact; typos in the name are forgiven. ---- */
+  const DSENS = ['Firm', 'Medium', 'Light'];
+  const disOn = () => N.getPref('dis_on') === '1';
+  const disName = () => N.getPref('dis_name') || 'army man';
+  const disSens = () => { const n = parseInt(N.getPref('dis_sens'), 10); return n >= 1 && n <= 3 ? n : 2; };
+  const disMask = n => '••• ' + String(n || '').replace(/\D/g, '').slice(-3);
+  function safetyHTML() {
+    const cOk = !!(CP && CP.has('contacts')), pOk = !!(CP && CP.has('call'));
+    let m = {}; try { if (cOk) m = N.distressFind(disName()) || {}; } catch (e) {}
+    const who = !cOk ? 'Allow Contacts to find them' : m.ok ? `Matched <b>${esc(m.name)}</b> · ${esc(disMask(m.number))}${m.alts && m.alts.length ? ' · also close: ' + m.alts.map(esc).join(', ') : ''}` : `No contact looks like “${esc(disName())}”`;
+    return `<div class="hd"><h3 style="font-size:.74rem">Safety</h3></div><div class="set">
+        <button class="it ${disOn() ? 'on' : ''}" data-act="dis-toggle"><span class="lt">Distress gesture<small>Shake the phone hard, screen on or off, and it calls your contact. Vibrates when it starts</small></span><span class="sw"></span></button>
+        <label class="it col"><span class="lab">Who to call (typos are fine)</span><input type="text" id="dis-name" data-kb="name" data-enter="done" inputmode="none" value="${esc(disName())}" maxlength="40" autocomplete="off"></label>
+        <div class="hint" style="margin:0 4px 10px">${who}</div>
+        ${accessRow('dis-perm', 'Contacts &amp; Phone access', 'Needed to find and call them', cOk && pOk)}
+        <button class="it" data-act="dis-sens"><span class="lt">Sensitivity<small>${DSENS.map((n, i) => i + 1 === disSens() ? '<b>' + n + '</b>' : n).join(' · ')}. Tap to change. Light needs a gentler shake but may trigger by accident</small></span><span class="val">${DSENS[disSens() - 1].toUpperCase()} ›</span></button>
+        <button class="it ${N.getPref('dis_spk') === '1' ? 'on' : ''}" data-act="dis-spk"><span class="lt">Speakerphone<small>Put the call on speaker when it connects</small></span><span class="sw"></span></button>
+        <button class="it" data-act="dis-test"><span class="lt">Check the match<small>Shows who would be called. Does not call</small></span><span class="val">CHECK ›</span></button></div>
+      <div class="hint" style="margin:-8px 4px 18px">Runs in the background and uses a little battery. Keep it exempt from battery saving on phones that close background apps. It never replaces your local emergency number.</div>`;
+  }
   function renderProfile() {
     const hid = cfg.hidden.filter(p => S.byPkg[p]);
     const real = N.real;
@@ -1103,6 +1123,7 @@
         <button class="it ${val('ctx') ? 'on' : ''}" data-set="ctx"><span class="lt">${TG[6][1]}<small>${TG[6][2]}</small></span><span class="sw"></span></button>
       </div>
       <div class="hint" style="margin:-8px 4px 18px">Keys stay on this phone and are only sent to the provider you pick.</div>
+      ${real ? safetyHTML() : ''}
       <div class="hd"><h3 style="font-size:.74rem">Access</h3></div>
       <div class="set">
         <button class="it" data-act="home"><span class="lt">Make Clin the default home app<small>Opens Android’s “Home app” setting</small></span><span class="val">OPEN ›</span></button>
@@ -1124,6 +1145,7 @@
       <div class="about"><span class="bm-wrap lg" data-brand></span><div class="brand">Clinton Tech</div><div class="eyebrow">Personal Launcher</div><p>Designed &amp; built by Clinton Tech<br>v${esc(N.getVersion())}</p></div>`;
     hydrateIcons($('#pf-body'));
     $('#pf-name').addEventListener('change', e => { cfg.name = e.target.value.trim() || 'Clinton'; save(); renderGreeting(); });
+    const dn = $('#dis-name'); if (dn) dn.addEventListener('change', e => { N.setPref('dis_name', e.target.value.trim()); renderProfile(); });
   }
   $('#pf-body').addEventListener('click', e => {
     const s = e.target.closest('[data-set]');
@@ -1632,6 +1654,18 @@
       case 'cal-perm': N.requestPerm('calendar'); break;
       case 'voiceeng': cfg.voiceEng = VENG[(VENG.indexOf(cfg.voiceEng) + 1) % VENG.length]; save(); applyVoice(); renderProfile(); if (cfg.voice) speakOut('This is my voice.'); break;
       case 'vstt': try { N.setPref('vstt', vstt() === 'google' ? 'offline' : 'google'); N.setPref('vpipe', ''); } catch (e) {} renderProfile(); break;
+      case 'dis-toggle':
+        if (!disOn()) {
+          if (!CP || !CP.has('contacts')) { if (CP) CP.ask('contacts'); toast('Allow Contacts, then switch it on again'); break; }
+          if (!CP.has('call')) { CP.ask('call'); toast('Allow Phone calls, then switch it on again'); break; }
+          N.setPref('dis_on', '1'); let m = null; try { m = N.distressFind(disName()); } catch (e) {}
+          toast(m && m.ok ? 'On: shake hard to call ' + m.name : 'On, but no contact looks like “' + disName() + '”');
+        } else { N.setPref('dis_on', ''); toast('Distress gesture off'); }
+        try { N.distressApply(); } catch (e) {} renderProfile(); break;
+      case 'dis-perm': if (CP) { if (!CP.has('contacts')) CP.ask('contacts'); else if (!CP.has('call')) CP.ask('call'); } break;
+      case 'dis-sens': N.setPref('dis_sens', String(disSens() % 3 + 1)); renderProfile(); toast('Sensitivity: ' + DSENS[disSens() - 1]); break;
+      case 'dis-spk': N.setPref('dis_spk', N.getPref('dis_spk') === '1' ? '' : '1'); renderProfile(); break;
+      case 'dis-test': { let m = null; try { m = N.distressFind(disName()); } catch (e) {} renderProfile(); toast(!m || !m.perm ? 'Allow Contacts first' : m.ok ? 'Would call ' + m.name : 'No contact looks like “' + disName() + '”'); break; }
       case 'vrange': try { N.setPref('vrange', String(vrange() % 5 + 1)); N.setPref('vpipe', ''); } catch (e) {} renderProfile(); toast('Hearing range: ' + VRL[vrange() - 1]); break;
       case 'ttsset': try { N.openTtsSettings(); } catch (e) {} break;
       case 'assistset': try { N.openAssistSettings(); } catch (e) {} break;

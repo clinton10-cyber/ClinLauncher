@@ -154,6 +154,7 @@ class MainActivity : Activity() {
         root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         browser = BrowserHost(this, root)
         setContentView(root)
+        try { Distress.sync(this) } catch (_: Throwable) {}   // keep the distress-gesture listener running if it is switched on
         applySystemUi()
 
         window.decorView.setOnApplyWindowInsetsListener { v, ins ->
