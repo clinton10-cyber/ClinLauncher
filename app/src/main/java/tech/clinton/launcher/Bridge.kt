@@ -367,6 +367,36 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface
     fun setPaper(c: String) { ui { a.setPaperColor(c) } }
 
+    // ---- Distress gesture ----
+    @JavascriptInterface fun distressGet(): String = JSONObject()
+        .put("on", Distress.enabled(a)).put("name", Distress.name(a)).put("gesture", Distress.gesture(a)).put("grace", Distress.grace(a))
+        .put("svc", hasA11y())
+        .put("call", a.checkSelfPermission(android.Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED)
+        .put("contacts", a.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
+        .put("last", prefs.getString("dis_res_name", "") ?: "").toString()
+
+    @JavascriptInterface fun distressSet(json: String) {
+        try {
+            val o = JSONObject(json); val e = prefs.edit()
+            if (o.has("on")) e.putBoolean("dis_on", o.getBoolean("on"))
+            if (o.has("name")) e.putString("dis_name", o.getString("name").trim().take(40).ifEmpty { "army man" })
+            if (o.has("gesture")) e.putString("dis_gesture", if (o.getString("gesture") == "chord") "chord" else "vol4")
+            if (o.has("grace")) e.putInt("dis_grace", o.getInt("grace").coerceIn(0, 10))
+            e.apply()
+        } catch (_: Throwable) {}
+    }
+
+    /** Who would be called for this name? No call is made. */
+    @JavascriptInterface fun distressTest(q: String): String = Distress.preview(a, q.trim().ifEmpty { Distress.name(a) }).toString()
+
+    /** Real call, used by the "test the call" button. The result comes back through window.__disRes. */
+    @JavascriptInterface fun distressCall() {
+        Thread {
+            val r = try { Distress.fire(a) } catch (_: Throwable) { "Could not place the call" }
+            a.js("window.__disRes&&window.__disRes(${JSONObject.quote(r)})")
+        }.start()
+    }
+
     @JavascriptInterface
     fun hasA11y(): Boolean = try {
         (Settings.Secure.getString(a.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")

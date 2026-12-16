@@ -23,7 +23,8 @@
       saveImage: (b, n) => { try { return !!B.saveImage(String(b), String(n)); } catch (e) { return false; } },
       vibe: ms => { try { B.vibe(ms | 0); } catch (e) { try { B.haptic(); } catch (e2) {} } },
       setNight: n => B.setNight(!!n), setPaper: c => B.setPaper(c || ''), setStatusBg: m => B.setStatusBg(String(m)), setStatusH: h => B.setStatusH(h | 0), setWallpaperMatch: o => B.setWallpaperMatch(!!o), setWallpaperImage: (b, n) => B.setWallpaperImage(String(b), !!n),
-      setStatusHidden: h => B.setStatusHidden(!!h), hasOverlayPerm: () => B.hasOverlayPerm(), hasA11y: () => B.hasA11y(), setGestureRecents: o => B.setGestureRecents(!!o), setOverlayBar: (o, b) => B.setOverlayBar(!!o, !!b), getNet: () => B.getNet(),
+      setStatusHidden: h => B.setStatusHidden(!!h), hasOverlayPerm: () => B.hasOverlayPerm(), hasA11y: () => B.hasA11y(),
+      distressGet: () => J(B.distressGet(), {}), distressSet: o => B.distressSet(JSON.stringify(o)), distressTest: q => J(B.distressTest(q || ''), { ok: false, list: [] }), distressCall: () => B.distressCall(), setGestureRecents: o => B.setGestureRecents(!!o), setOverlayBar: (o, b) => B.setOverlayBar(!!o, !!b), getNet: () => B.getNet(),
       getToggles: () => J(B.getToggles(), {}),
       setToggle: (n, on) => B.setToggle(n, !!on),
       getBrightness: () => J(B.getBrightness(), { pct: 50, canWrite: false }),
@@ -120,6 +121,7 @@
     }
     aiDone(id, { ok: false, error: tried > 1 ? last + ' (tried ' + tried + ' keys)' : last }, ms);
   };
+  const mockDis = { on: true, name: 'army man', gesture: 'vol4', grace: 2, svc: true, call: true, contacts: true, last: 'Army Man' };
   window.Native = {
     brBounds() {}, brVisible() {}, brCmd() {}, brEval(c) { try { console.log((0, eval)(c)); } catch (e) { console.error(e); } }, brGray() {}, brNewTab(u) { if (u) window.open(u, '_blank'); }, brLoad(u) { window.open(u, '_blank'); },
     brSave() {}, mvList: () => [], mvDelete: () => false, mvExport: () => false, mvPlay: () => false,
@@ -133,6 +135,9 @@
     speak: t => { try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(String(t))); } catch (e) {} }, stopSpeak() { try { speechSynthesis.cancel(); } catch (e) {} }, setVoiceEngine() {}, openTtsSettings() {}, ttsInfo: () => ({ vox: false, engine: 'Browser voice', ready: true }),
     saveVideo(b, n, m) { try { const a = document.createElement('a'); a.href = 'data:' + m + ';base64,' + b; a.download = n; a.click(); } catch (e) {} return true; },
     saveImage(b, n) { try { const a = document.createElement('a'); a.href = 'data:image/jpeg;base64,' + b; a.download = n; a.click(); } catch (e) {} return true; },
+    distressGet: () => ({ ...mockDis }), distressSet: o => { Object.assign(mockDis, o); },
+    distressTest: q => { const n = String(q || mockDis.name).toLowerCase(); const hit = /ar?m[iy]?\s*m[ae]n|army/.test(n); return hit ? { ok: true, list: [{ n: 'Army Man', p: '0803 555 0199', s: 98 }, { n: 'Armyman Joe', p: '0701 111 0000', s: 81 }] } : { ok: false, list: [] }; },
+    distressCall: () => setTimeout(() => window.__disRes && window.__disRes('Calling Army Man'), 500),
     haptic() {}, vibe(ms) { try { navigator.vibrate && navigator.vibrate(ms | 0); } catch (e) {} }, setNight() {}, setStatusBg() {}, setStatusH() {}, setWallpaperMatch() {}, setWallpaperImage() {}, setStatusHidden() {}, hasOverlayPerm: () => true, hasA11y: () => true, setGestureRecents() {}, setShadeBlock() {}, setOverlayBar() {}, getNet: () => 'cell',
     getToggles: () => ({ ...st }), setToggle: (n, on) => { st[n] = on; },
     getBrightness: () => ({ pct: bright, canWrite: true }), setBrightness: p => { bright = p; },

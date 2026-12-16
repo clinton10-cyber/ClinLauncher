@@ -1045,6 +1045,7 @@
     ansHTML = `<div class="ans"><span class="tag">Clin-AI</span><span class="think"><i></i><i></i><i></i></span></div>`; renderSpot();
     N.askAI(id, q, JSON.stringify(aiContext()));
   }
+  window.__disRes = t => toast(t);
   window.__ai = function (id, json) {
     const cb = aiCb[id]; delete aiCb[id]; if (!cb) return;
     let r = {}; try { r = JSON.parse(json); } catch (e) {} cb(r);
@@ -1122,6 +1123,17 @@
       </div>
       <div class="hd"><h3 style="font-size:.74rem">Icons</h3></div>
       <div class="set"><button class="it" data-act="iconlist"><span class="lt">Icon studio<small>Paste SVG, pick a glyph, or let Claude draw your icons</small></span><span class="val">${Object.keys(ICONSET).length} CUSTOM ›</span></button></div>
+      ${real && N.distressGet ? (() => { const d = N.distressGet() || {}; const ok = d.svc && d.call && d.contacts; return `<div class="hd"><h3 style="font-size:.74rem">Distress gesture</h3></div>
+      <div class="set">
+        <button class="it ${d.on ? 'on' : ''}" data-act="dison"><span class="lt">Distress call<small>${d.gesture === 'chord' ? 'Hold Volume Up + Volume Down for 2.5 s' : 'Press Volume Down 4 times quickly'}, screen on or off. The phone buzzes 3 times, then calls your contact. Press Volume Up to cancel</small></span><span class="sw"></span></button>
+        <label class="it col"><span class="lab">Who to call (spelling slips are fixed)</span><input type="text" id="dis-name" data-kb="dis" data-enter="done" inputmode="none" value="${esc(d.name || 'army man')}" autocomplete="off"></label>
+        <button class="it" data-act="disgesture"><span class="lt">Gesture<small>Tap to switch</small></span><span class="val">${d.gesture === 'chord' ? 'HOLD BOTH' : 'VOL ▼ ×4'} ›</span></button>
+        <button class="it" data-act="disgrace"><span class="lt">Cancel window<small>Time to press Volume Up after the 3 buzzes</small></span><span class="val">${d.grace > 0 ? d.grace + ' S' : 'OFF'} ›</span></button>
+        <button class="it" data-act="distest"><span class="lt">Who would I call?<small id="dis-res">${d.last ? 'Last match: ' + esc(d.last) : 'Checks the saved contacts. Nothing is dialled'}</small></span><span class="val">CHECK ›</span></button>
+        <button class="it" data-act="disa11y"><span class="lt">Works with the screen off<small>Needs Clin’s Accessibility service. It only watches the volume keys for this gesture</small></span><span class="val">${d.svc ? 'ON' : 'SET ›'}</span></button>
+        <button class="it" data-act="disperm"><span class="lt">Phone &amp; Contacts permission<small>To find the contact and place the call</small></span><span class="val">${d.call && d.contacts ? 'ON' : 'ALLOW ›'}</span></button>
+        <button class="it" data-act="discall" id="dis-call"><span class="lt">Test the call now<small>Places a real call to the matched contact. This is not an emergency-services call</small></span><span class="val">CALL ›</span></button>
+      </div>`; })() : ''}
       <div class="hd"><h3 style="font-size:.74rem">Privacy</h3></div>
       <div class="set">
         <button class="it" data-act="hidepick"><span class="lt">Hide apps<small>Keep chosen apps out of home, drawer, search &amp; notifications</small></span><span class="val">${N.getPref('pin') ? '›' : hid.length + ' ›'}</span></button>
@@ -1131,6 +1143,7 @@
       </div>
       <div class="about"><span class="bm-wrap lg" data-brand></span><div class="brand">Clinton Tech</div><div class="eyebrow">Personal Launcher</div><p>Designed &amp; built by Clinton Tech<br>v${esc(N.getVersion())}</p></div>`;
     hydrateIcons($('#pf-body'));
+    const dn = $('#dis-name'); if (dn) dn.addEventListener('change', e => { try { N.distressSet({ name: e.target.value }); toast('Saved'); } catch (x) {} });
     $('#pf-name').addEventListener('change', e => { cfg.name = e.target.value.trim() || 'Clinton'; save(); renderGreeting(); });
   }
   $('#pf-body').addEventListener('click', e => {
@@ -1643,6 +1656,16 @@
       case 'vrange': try { N.setPref('vrange', String(vrange() % 5 + 1)); N.setPref('vpipe', ''); } catch (e) {} renderProfile(); toast('Hearing range: ' + VRL[vrange() - 1]); break;
       case 'ttsset': try { N.openTtsSettings(); } catch (e) {} break;
       case 'assistset': try { N.openAssistSettings(); } catch (e) {} break;
+      case 'dison': { const d = N.distressGet(); N.distressSet({ on: !d.on }); renderProfile(); if (!d.on && !(d.svc && d.call && d.contacts)) toast('Now allow the items below so it works with the screen off'); break; }
+      case 'disgesture': { const d = N.distressGet(); N.distressSet({ gesture: d.gesture === 'chord' ? 'vol4' : 'chord' }); renderProfile(); break; }
+      case 'disgrace': { const d = N.distressGet(); N.distressSet({ grace: d.grace === 2 ? 4 : d.grace === 4 ? 0 : 2 }); renderProfile(); break; }
+      case 'distest': { const q = ($('#dis-name') || {}).value || ''; N.distressSet({ name: q }); const r = N.distressTest(q), el = $('#dis-res');
+        const txt = r.error ? r.error : (r.list && r.list.length ? (r.ok ? 'Would call ' : 'Closest, but not sure: ') + r.list.map(x => x.n + ' · ' + x.p + ' (' + x.s + '%)').join('  /  ') : 'No contact like “' + q + '”. Check the spelling or save the contact first');
+        if (el) el.textContent = txt; toast(r.ok ? 'Match found' : 'No confident match'); break; }
+      case 'disa11y': N.openSystem('a11y'); break;
+      case 'disperm': try { if (window.ClinPhone) { ClinPhone.ask('contacts'); setTimeout(() => ClinPhone.ask('call'), 1200); } } catch (e) {} break;
+      case 'discall': { const b = $('#dis-call'); if (b && !b.dataset.arm) { b.dataset.arm = 1; b.querySelector('.val').textContent = 'TAP AGAIN'; setTimeout(() => { if (b.isConnected) { delete b.dataset.arm; b.querySelector('.val').textContent = 'CALL ›'; } }, 4000); break; }
+        toast('Calling…'); N.distressCall(); break; }
       case 'assistmode': cfg.assist = (cfg.assist || 'command') === 'command' ? 'note' : 'command'; save(); renderProfile(); break;
       case 'voxget': N.openUrl('https://github.com/CodeBySonu95/VoxSherpa-TTS/releases'); break;
       case 'kvol': { const i = KV.findIndex(x => x[0] === cfg.kvol); cfg.kvol = KV[(i + 1) % KV.length][0]; save(); kvolApply(); try { N.keyClick(0); } catch (e) {} renderProfile(); break; }

@@ -60,6 +60,12 @@ class RecentsGestureService : AccessibilityService() {
         if (!offReg) { try { registerReceiver(offReceiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF)); offReg = true } catch (_: Throwable) {} }
     }
 
+    /** Distress gesture: volume-key events reach us even with the screen off. We only watch them, never consume them. */
+    override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
+        try { Distress.onKey(this, event) } catch (_: Throwable) {}
+        return false
+    }
+
     override fun onDestroy() {
         if (offReg) { try { unregisterReceiver(offReceiver) } catch (_: Throwable) {}; offReg = false }
         super.onDestroy()
