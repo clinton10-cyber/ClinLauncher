@@ -13,6 +13,8 @@ class BootReceiver : BroadcastReceiver() {
         val a = intent?.action ?: return
         if (a != Intent.ACTION_BOOT_COMPLETED && a != Intent.ACTION_LOCKED_BOOT_COMPLETED &&
             a != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        // bring the distress-gesture listener back after a reboot or update (not during the locked early boot: prefs aren't readable yet)
+        if (a != Intent.ACTION_LOCKED_BOOT_COMPLETED) try { if (Distress.enabled(context)) Distress.sync(context) } catch (_: Throwable) {}
         try {
             val i = Intent(context, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
