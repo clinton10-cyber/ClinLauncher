@@ -281,6 +281,15 @@ body.nolbl .app .lbl{display:none}
 .sg{flex:1;min-width:0;border:1.4px solid var(--ink);border-radius:10px;font-family:var(--sans);font-size:1rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 8px;background:var(--paper);color:var(--ink)}
 .sg.e{border-color:transparent}
 .kt button.on{background:var(--ink);color:var(--paper)}
+.kr.big .k{height:64px;font-size:1.75rem}
+.kr.big .k.fn,.kr.big .k.go{font-size:1.05rem}
+.kec{display:flex;gap:4px;margin-bottom:6px}
+.et{flex:1;height:38px;border:1.4px solid var(--ink);border-radius:10px;font-size:1.15rem;display:grid;place-items:center;background:var(--paper)}
+.et.on{background:var(--ink)}
+.kgrid{height:176px;overflow-y:auto;display:grid;grid-template-columns:repeat(8,1fr);grid-auto-rows:44px;gap:2px;margin-bottom:7px;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.kgrid .ce{grid-column:1/-1}
+.eg{font-size:1.5rem;display:grid;place-items:center;border-radius:8px;background:transparent}
+.eg.dn{background:var(--ink2)!important}
 .kclip{height:164px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:7px;touch-action:pan-y}
 .ci{flex:none;text-align:left;border:1.4px solid var(--ink);border-radius:10px;padding:10px 12px;font-family:var(--mono);font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--paper);color:var(--ink)}
 .ce{padding:18px;text-align:center;font-family:var(--mono);font-size:.66rem;letter-spacing:.14em;color:var(--ink2);text-transform:uppercase}

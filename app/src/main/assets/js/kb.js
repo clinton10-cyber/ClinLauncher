@@ -3,11 +3,25 @@
 (function () {
   const el = document.getElementById('kb'), body = document.body;
   const R = {
-    abc: [['q','w','e','r','t','y','u','i','o','p'], ['a','s','d','f','g','h','j','k','l'], ['shift','z','x','c','v','b','n','m','bksp'], ['sym','comma','space','dot','enter']],
-    sym: [['1','2','3','4','5','6','7','8','9','0'], ['@','#','$','_','&','-','+','(',')','/'], ['more','*','"',"'",':',';','!','?','bksp'], ['abc','comma','space','dot','enter']],
-    more: [['~','`','|','{','}','[',']','<','>','='], ['%','^','\\','€','£','¥','•','°','±','÷'], ['sym','×','§','…','¡','¿','«','»','bksp'], ['abc','comma','space','dot','enter']],
+    abc: [['q','w','e','r','t','y','u','i','o','p'], ['a','s','d','f','g','h','j','k','l'], ['shift','z','x','c','v','b','n','m','bksp'], ['num','emoji','comma','space','dot','enter']],
+    /* big number pad */
+    num: [['1','2','3','-','/'], ['4','5','6','+','*'], ['7','8','9','=','bksp'], ['abc','sym','comma','0','dot','enter']],
+    /* symbols */
+    sym: [['@','#','$','%','&','*','-','+','=','/'], ['(',')','[',']','{','}','<','>','|','\\'], ['~','_','^','"',"'",':',';','!','?','bksp'], ['abc','num','comma','space','dot','enter']],
   };
-  const LBL = { shift: '⇧', bksp: '⌫', sym: '123', abc: 'ABC', more: '#+=', comma: ',', dot: '.', space: 'clinton tech' };
+  /* emoji pages: tab icon + list */
+  const EMO = [
+    ['🕘', ''],
+    ['😀', '😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 🤥 😶 😐 😑 😬 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👿 👹 💀 👻 👽 🤖 💩'],
+    ['👍', '👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐 🖖 👋 🤝 🙏 🙌 👏 🤲 💪 🦾 ✍️ 🤳 💅 👀 👁 👅 👄 🧠 🦷 👂 👃 🫶 🫡 🤌 🤏 🫰'],
+    ['❤️', '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ♥️ 💋 💯 💢 💥 💫 💦 💨 🔥 ✨ ⭐ 🌟 ⚡ ☀️ 🌈 ☁️ ❄️ ⛄ 🎄 🎅 🎁 🎉 🎊 🕊 ✝️ ☮️ ☯️'],
+    ['🐶', '🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🐺 🐴 🦄 🐝 🐛 🦋 🐌 🐞 🐢 🐍 🐙 🐠 🐬 🐳 🦈 🐘 🦒 🐑 🐐 🐓 🌳 🌴 🌵 🌷 🌹 🌻 🍀 🍁'],
+    ['🍕', '🍎 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥑 🍆 🥔 🥕 🌽 🌶 🍞 🧀 🍗 🍖 🍔 🍟 🍕 🌭 🌮 🍝 🍜 🍚 🍛 🍣 🍤 🍩 🍪 🎂 🍰 🍫 🍬 🍭 ☕ 🍵 🥤 🍺 🍷 🥂 🍾'],
+    ['🎉', '⚽ 🏀 🏈 ⚾ 🎾 🏐 🎱 🏆 🥇 🎮 🎧 🎤 🎸 🎹 🥁 📱 💻 📷 🎥 📺 📚 ✏️ 📌 📎 🔑 🔒 💡 🔋 💰 💳 💎 ⏰ 🚗 🚕 🚌 🏍 ✈️ 🚀 🏠 🏫 ⛪ 🕌 🌍 🇳🇬 🇬🇭 🏁 ✅ ❌ ⚠️ ❓ ❗ ➕ ➖ 🔔 🔊'],
+  ];
+  let emoCat = 1, recent = [];
+  try { recent = JSON.parse(localStorage.getItem('kb.emo') || '[]') || []; } catch (e) { recent = []; }
+  const LBL = { shift: '⇧', bksp: '⌫', num: '123', sym: '#+=', abc: 'ABC', emoji: '😊', comma: ',', dot: '.', space: 'clinton tech' };
   let t = null, page = 'abc', shift = 0, startVal = '', lastShift = 0, rep = null, repT = null;
   let clipOpen = false, clips = [], pins = [], sugg = [];
   try { clips = JSON.parse(localStorage.getItem('kb.clips') || '[]') || []; pins = JSON.parse(localStorage.getItem('kb.pins') || '[]') || []; } catch (e) { clips = []; pins = []; }
@@ -32,7 +46,8 @@
   function keyHTML(k) {
     let cls = 'k', label = LBL[k] || k;
     if (k === 'space') cls += ' w4 sp'; else if (k === 'shift' || k === 'bksp') cls += ' w15 fn';
-    else if (k === 'sym' || k === 'abc' || k === 'more') cls += ' w16 fn';
+    else if (k === 'sym' || k === 'abc' || k === 'num' || k === 'emoji') cls += ' w16 fn';
+    else if (k === '0' && page === 'num') cls += ' w15';
     else if (k === 'enter') { if (t && t.tagName === 'TEXTAREA') { cls += ' w16 fn'; label = '↵'; } else { cls += ' w16 go'; label = (t && t.dataset.enter) || 'go'; } }
     if (k === 'shift' && shift) cls += ' on';
     if (page === 'abc' && k.length === 1 && shift) label = k.toUpperCase();
@@ -40,9 +55,9 @@
     return `<button class="${cls}" data-k="${ea(k)}">${ea(label)}</button>`;
   }
   function render() {
-    const body = clipOpen ? clipHTML() : R[page].map(r => `<div class="kr">${r.map(keyHTML).join('')}</div>`).join('');
+    const body = clipOpen ? clipHTML() : page === 'emoji' ? emojiHTML() : R[page].map(r => `<div class="kr${page === 'num' ? ' big' : ''}">${r.map(keyHTML).join('')}</div>`).join('');
     el.innerHTML = `<div class="kt"><span class="kbrand">Clinton Tech · Keyboard</span><button data-k="ai">AI</button><button data-k="clip"${clipOpen ? ' class="on"' : ''}>CLIP</button><button data-k="paste">PASTE</button><button data-k="hide" aria-label="Hide keyboard">${ico('down')}</button></div>` +
-      (clipOpen ? '' : `<div class="ks">${suggHTML()}</div>`) + body;
+      (clipOpen || page !== 'abc' ? '' : `<div class="ks">${suggHTML()}</div>`) + body;
   }
 
   /* ---- suggestions ---- */
@@ -80,6 +95,18 @@
   }
   function learnPrev() { /* called right after a separator was typed */
     if (!t) return; const pos = t.selectionStart == null ? t.value.length : t.selectionStart, m = t.value.slice(0, pos - 1).match(/[A-Za-z']+$/); if (m) learn(m[0]);
+  }
+
+  /* ---- emoji ---- */
+  function emojiHTML() {
+    const list = emoCat === 0 ? recent : EMO[emoCat][1].split(' ');
+    const tabs = EMO.map((c, i) => `<button class="et${i === emoCat ? ' on' : ''}" data-k="ec:${i}">${c[0]}</button>`).join('');
+    const cells = list.length ? list.map(e => `<button class="eg" data-k="em:${esc2(e)}">${e}</button>`).join('') : '<div class="ce">Emoji you use show up here</div>';
+    return `<div class="kec">${tabs}</div><div class="kgrid">${cells}</div><div class="kr kcb"><button class="k fn w16" data-k="abc">ABC</button><button class="k sp w4" data-k="space">clinton tech</button><button class="k fn w15" data-k="bksp">⌫</button></div>`;
+  }
+  function useEmoji(e) {
+    insert(e); recent = [e].concat(recent.filter(x => x !== e)).slice(0, 24);
+    try { localStorage.setItem('kb.emo', JSON.stringify(recent)); } catch (er) {}
   }
 
   /* ---- clipboard history: kept on the phone between sessions; pinned clips survive CLEAR ---- */
@@ -146,7 +173,8 @@
     try { Native.haptic(); Native.keyClick && Native.keyClick(k === 'space' ? 1 : k === 'bksp' ? 2 : k === 'enter' ? 3 : 0); } catch (e) {}
     switch (k) {
       case 'shift': { const n = Date.now(); shift = (n - lastShift < 350) ? 2 : (shift ? 0 : 1); lastShift = n; render(); return; }
-      case 'sym': case 'abc': case 'more': page = k; render(); return;
+      case 'sym': case 'abc': case 'num': page = k; render(); document.documentElement.style.setProperty('--kbh', el.offsetHeight + 'px'); return;
+      case 'emoji': page = 'emoji'; emoCat = recent.length ? 0 : 1; render(); document.documentElement.style.setProperty('--kbh', el.offsetHeight + 'px'); return;
       case 'bksp': back(); return;
       case 'space': insert(' '); return;
       case 'comma': insert(','); return;
@@ -159,6 +187,8 @@
       case 'paste': { let c = ''; try { c = Native.getClipboard ? Native.getClipboard() : ''; } catch (e) {} if (c) insert(c.replace(/[\r\n]+/g, ' ').trim()); return; }
       case 'enter': { if (t && t.tagName === 'TEXTAREA') { insert('\n'); return; } const x = t; if (x) x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); if (!(x && x.dataset.keep)) hide(); return; }
       default:
+        if (k.startsWith('ec:')) { emoCat = +k.slice(3); render(); return; }
+        if (k.startsWith('em:')) { useEmoji(k.slice(3)); return; }
         if (k.startsWith('sg:')) { applySugg(+k.slice(3)); return; }
         if (k.startsWith('cp:')) { const c = clipAll()[+k.slice(3)]; if (c) { pins = pins.includes(c) ? pins.filter(x => x !== c) : [c].concat(pins).slice(0, 20); if (!clips.includes(c)) clips.unshift(c); saveClips(); render(); } return; }
         if (k.startsWith('cx:')) { const c = clipAll()[+k.slice(3)]; if (c) { clips = clips.filter(x => x !== c); pins = pins.filter(x => x !== c); saveClips(); render(); } return; }
@@ -212,13 +242,14 @@
   el.addEventListener('pointerdown', e => {
     e.preventDefault(); const b = e.target.closest('[data-k]'); if (!b) return;
     const k = b.dataset.k; b.classList.add('dn');
+    if (k.startsWith('em:')) { cur = { b, k, fired: false }; return; }
     if (k.length === 1 && altsOf(k)) { cur = { b, k, fired: false }; const x = e.clientX; lpT = setTimeout(() => { if (!cur) return; cur.fired = true; try { Native.haptic(); } catch (er) {} showAlt(b, altsOf(k), x); }, 380); return; }
     press(k); if (k === 'bksp') startRep();
   });
   el.addEventListener('pointermove', e => { if (altEl) altPick(e.clientX); });
   el.addEventListener('pointerup', () => endKey(true));
   ['pointercancel', 'pointerleave'].forEach(ev => el.addEventListener(ev, () => endKey(false)));
-  el.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  el.addEventListener('touchstart', e => { if (e.target.closest && e.target.closest('.kgrid,.kclip')) return; if (e.cancelable) e.preventDefault(); }, { passive: false });
 
   document.addEventListener('focusin', e => {
     const inp = e.target; if (!inp.matches || !inp.matches('input[data-kb],textarea[data-kb]')) return;
